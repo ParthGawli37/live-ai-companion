@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -11,7 +13,7 @@ from fastapi.testclient import TestClient
 from companion import ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
-from companion.launcher import SOURCE, install
+from companion.launcher import install
 from companion.personalities import conversation, read_all
 from companion.router import Router, recent
 from companion.server import create_app
@@ -376,9 +378,34 @@ def test_install_writes_the_command_for_windows(tmp_path):
     assert path == tmp_path / "Microsoft" / "WindowsApps" / "companion.cmd"
     raw = path.read_bytes()
     assert raw.count(b"\n") == raw.count(b"\r\n") > 5
-    text = raw.decode()
-    assert text.count(SOURCE) == 2
-    assert text.index("--refresh-package") < text.index(":run")
+    assert "\\\\" not in raw.decode()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the shell version of the command")
+def test_command_updates_keeps_working_offline_and_survives_a_bad_update(tmp_path):
+    command = install({"HOME": str(tmp_path)}, "linux")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    # Stand-ins: git reports $LATEST, and uvx fails for a version named "broken".
+    (tools / "git").write_text('#!/bin/sh\n[ -n "$LATEST" ] && printf "$LATEST\\tref\\n"\n')
+    (tools / "uvx").write_text(
+        '#!/bin/sh\ncase "$3" in *broken) exit 1;; esac\necho "ran ${3##*@} $5"\n'
+    )
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+
+    def run(latest, *args):
+        env = {"HOME": str(tmp_path), "PATH": f"{tools}:/usr/bin:/bin", "LATEST": latest}
+        done = subprocess.run([command, *args], env=env, capture_output=True, text=True)
+        return done.returncode, done.stdout.splitlines()
+
+    assert run("")[0] == 1
+    assert run("one") == (0, ["Getting the newest version...", "ran one "])
+    assert run("one") == (0, ["ran one "])
+    assert run("") == (0, ["Could not check for updates.", "ran one "])
+    assert run("two", "--no-update") == (0, ["ran one --no-update"])
+    assert run("broken")[1][-1] == "ran one "
+    assert run("two")[1][-1] == "ran two "
 
 
 @pytest.mark.parametrize(

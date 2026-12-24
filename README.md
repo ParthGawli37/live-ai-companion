@@ -20,7 +20,7 @@ companion
 
 That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `companion --no-update` skips the update.
 
-Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. The only file it adds is `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too. Delete that file to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. It adds `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete both to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
 
 The command follows the `live` branch.
 

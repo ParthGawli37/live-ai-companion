@@ -11,31 +11,65 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-SOURCE = "git+https://github.com/ParthGawli37/live-ai-companion@live"
-UPDATE = f"uvx -q --refresh-package live-ai-companion --from {SOURCE} companion --version"
-RUN = f"uvx -q --from {SOURCE} companion"
-OFFLINE = "Could not check for updates. Starting the version already on this computer."
+REPO = "https://github.com/ParthGawli37/live-ai-companion"
+BRANCH = "refs/heads/live"
 
+# The newest commit is looked up first and then started by its exact id. uv can start an exact
+# version it already has without internet, which it cannot do for a branch. The id is saved only
+# once that version has been fetched and runs, so a bad download never replaces a working one.
 WINDOWS = f"""\
 @echo off
 setlocal
 set GIT_TERMINAL_PROMPT=0
+set "HERE=%LOCALAPPDATA%\\live-ai-companion"
+set "NEW="
+set "NOW="
+if not exist "%HERE%" mkdir "%HERE%"
+if exist "%HERE%\\version.txt" set /p NOW=<"%HERE%\\version.txt"
 if /i "%~1"=="--no-update" goto run
-echo Checking for updates...
-call {UPDATE} >nul 2>nul
-if errorlevel 1 echo {OFFLINE}
+for /f "tokens=1" %%i in ('git ls-remote {REPO} {BRANCH} 2^>nul') do set "NEW=%%i"
+if not defined NEW echo Could not check for updates.
+if not defined NEW goto run
+if "%NEW%"=="%NOW%" goto run
+echo Getting the newest version...
+call uvx -q --from git+{REPO}@%NEW% companion --version >nul
+if errorlevel 1 goto failed
+>"%HERE%\\version.txt" echo %NEW%
+set "NOW=%NEW%"
+goto run
+:failed
+echo The update did not work, so nothing was changed.
 :run
-{RUN} %*
+if not defined NOW echo Nothing is installed yet. Connect to the internet and try again.
+if not defined NOW exit /b 1
+uvx -q --from git+{REPO}@%NOW% companion %*
 """
 
 UNIX = f"""\
 #!/bin/sh
 export GIT_TERMINAL_PROMPT=0
+here="$HOME/.local/share/live-ai-companion"
+mkdir -p "$here"
+now=$(cat "$here/version.txt" 2>/dev/null)
 if [ "$1" != "--no-update" ]; then
-  echo "Checking for updates..."
-  {UPDATE} >/dev/null 2>&1 || echo "{OFFLINE}"
+  new=$(git ls-remote {REPO} {BRANCH} 2>/dev/null | cut -f1)
+  if [ -z "$new" ]; then
+    echo "Could not check for updates."
+  elif [ "$new" != "$now" ]; then
+    echo "Getting the newest version..."
+    if uvx -q --from "git+{REPO}@$new" companion --version >/dev/null; then
+      echo "$new" > "$here/version.txt"
+      now=$new
+    else
+      echo "The update did not work, so nothing was changed."
+    fi
+  fi
 fi
-exec {RUN} "$@"
+if [ -z "$now" ]; then
+  echo "Nothing is installed yet. Connect to the internet and try again."
+  exit 1
+fi
+exec uvx -q --from "git+{REPO}@$now" companion "$@"
 """
 
 

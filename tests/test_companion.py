@@ -275,7 +275,28 @@ def test_shipped_personalities_are_all_readable_and_honest():
     inspired = [p for p in people.values() if p.inspired_by]
     assert len(inspired) >= 5
     for p in inspired:
-        assert f"you are an AI, not {p.inspired_by}" in p.prompt("rules")
+        prompt = p.prompt("rules")
+        if p.character_from:
+            assert f"{p.inspired_by}, a fictional character from {p.character_from}" in prompt
+        else:
+            assert f"you are an AI, not {p.inspired_by}" in prompt
+
+
+def test_template_is_hidden_but_valid_once_copied(tmp_path):
+    template = ROOT / "personalities" / "_template.toml"
+    assert "_template" not in read_all([ROOT / "personalities"])[0]
+    text = template.read_text(encoding="utf-8")
+    (tmp_path / "plain.toml").write_text(text, encoding="utf-8")
+    # Every optional setting it describes must work when its # is removed.
+    options = ("inspired_by", "character_from", "accent", "temperature", "[[ex", "them", "you")
+    full = "\n".join(
+        line[2:] if line[2:].startswith(options) else line for line in text.splitlines()
+    )
+    (tmp_path / "full.toml").write_text(full, encoding="utf-8")
+    people, problems = read_all([tmp_path])
+    assert problems == []
+    assert people["full"].character_from == "Title"
+    assert len(people["full"].examples) == 1
 
 
 def test_prompt_carries_thinking_speech_and_accent(tmp_path):

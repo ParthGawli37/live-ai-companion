@@ -77,12 +77,13 @@ main {
 /* The cast list: names set large, the chosen one lit like the lamps below. */
 #people {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: 0.35rem 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.2rem 0.8rem;
   margin: 1.6rem -0.8rem 0;
 }
 
 #people button {
+  align-self: start;
   padding: 0.5rem 0.8rem;
   border: 0;
   border-radius: 0.9rem;
@@ -92,8 +93,8 @@ main {
 
 #people button:hover { background: var(--raised); }
 #people button[aria-pressed="true"] { background: var(--lamp); color: #1d2352; }
-#people strong { display: block; font-size: 1.5rem; font-weight: 400; line-height: 1.25; }
-#people span { font-size: 0.95rem; color: var(--soft); }
+#people strong { display: block; font-size: 1.35rem; font-weight: 400; line-height: 1.25; }
+#people span { display: block; font-size: 0.95rem; line-height: 1.35; color: var(--soft); }
 #people button[aria-pressed="true"] span { color: inherit; }
 
 h1 {

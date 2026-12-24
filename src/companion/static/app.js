@@ -15,8 +15,10 @@ const person = () => people.find((p) => p.id === $("person").value);
 function choosePerson(id) {
   $("person").value = id;
   localStorage.setItem("person", id);
-  const { name, inspired_by } = person();
-  $("inspired").textContent = inspired_by ? `An AI inspired by ${inspired_by}` : "";
+  const { name, inspired_by, character_from } = person();
+  $("inspired").textContent = inspired_by
+    ? `An AI inspired by ${inspired_by}${character_from ? `, a character from ${character_from}` : ""}`
+    : "";
   input.placeholder = `Say something to ${name}`;
   for (const button of $("people").children) {
     button.setAttribute("aria-pressed", String(button.dataset.person === id));

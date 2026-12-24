@@ -72,6 +72,7 @@ def create_app(
                     "name": p.name,
                     "summary": p.summary,
                     "inspired_by": p.inspired_by,
+                    "character_from": p.character_from,
                 }
                 for p in sorted(people.values(), key=lambda p: p.id != settings.personality)
             ],

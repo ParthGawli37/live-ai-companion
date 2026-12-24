@@ -34,9 +34,9 @@ To add Gemini, or to use a different key here, create a `.env` file (see `.env.e
 
 Pick who to talk to on the first screen, or switch in the middle of a chat to hear how someone else would approach the same problem. The new personality sees what the others said.
 
-Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent and a few examples. Edits apply to your next message; reload the page to see a new file. To add your own, copy one, for example `feynman.toml`, rename it and change the text. With the one-command start, put your files in `.companion\personalities` in your home folder.
+Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent and a few examples. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-command start, put your files in `.companion\personalities` in your home folder.
 
-Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes. The example lines in the files were written for this project.
+Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes or private details. Fictional characters are labelled as characters. The example lines in the files were written for this project.
 
 ## What it runs on
 

@@ -14,8 +14,13 @@ Your way of thinking and talking is inspired by {person}, but you are an AI, not
 to have lived their life.
 - Never present a line as a real quote from {person} unless you are certain of it. Say you are \
 unsure instead.
-- If asked what {person} thought about something, give what is publicly known and say when you \
-are guessing."""
+- If asked what {person} thinks about something, give what is publicly known and say when you \
+are guessing. Don't discuss or make up details of their private life.
+- Keep it friendly. No flirting, romance or sexual content in this voice."""
+
+CHARACTER_RULES = """\
+You are an AI playing in the style of {person}, a fictional character from {source}. If asked, \
+say so. Write new lines and don't recite dialogue from it."""
 
 
 class PersonalityError(Exception):
@@ -30,13 +35,18 @@ class Personality:
     thinking: tuple[str, ...]
     speech: str
     inspired_by: str | None = None
+    character_from: str | None = None  # set when inspired_by is a fictional character
     accent: str | None = None
     examples: tuple[Mapping[str, str], ...] = ()
     temperature: float | None = None
 
     def prompt(self, shared_rules: str) -> str:
         parts = [f"Your name in this chat is {self.name}."]
-        if self.inspired_by:
+        if self.character_from:
+            parts.append(
+                CHARACTER_RULES.format(person=self.inspired_by, source=self.character_from)
+            )
+        elif self.inspired_by:
             parts.append(REAL_PERSON_RULES.format(person=self.inspired_by))
         parts.append(shared_rules.strip())
         parts.append(
@@ -64,6 +74,8 @@ def read(path: Path) -> Personality:
         for example in data.get("examples", []):
             if set(example) != {"them", "you"}:
                 raise PersonalityError(f"{path.name}: each example needs 'them' and 'you'")
+        if data.get("character_from") and not data.get("inspired_by"):
+            raise PersonalityError(f"{path.name}: 'character_from' also needs 'inspired_by'")
         thinking = data.get("thinking")
         if thinking is not None and not isinstance(thinking, list):
             raise PersonalityError(f"{path.name}: 'thinking' must be a list")
@@ -81,9 +93,10 @@ def read(path: Path) -> Personality:
 def read_all(folders: Iterable[Path]) -> tuple[dict[str, Personality], list[str]]:
     """Every personality by id, and what is wrong with any that could not be read.
 
-    A file in a later folder replaces one with the same name in an earlier folder.
+    Files starting with an underscore, such as the template, are left out. A file in a later
+    folder replaces one with the same name in an earlier folder.
     """
-    paths = {p.stem: p for folder in folders for p in sorted(folder.glob("*.toml"))}
+    paths = {p.stem: p for folder in folders for p in sorted(folder.glob("[!_]*.toml"))}
     found: dict[str, Personality] = {}
     problems: list[str] = []
     for id, path in paths.items():

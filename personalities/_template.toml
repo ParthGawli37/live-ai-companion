@@ -1,0 +1,31 @@
+# Copy this file, give the copy a short name such as einstein.toml, and fill it in.
+# Files that start with an underscore are ignored. Reload the page to see a new one.
+
+name = "Name"                       # shown in the chat
+summary = "A few words on what they're like to talk to"
+
+# For someone real, remove the # below. The app then always presents them as an AI inspired by
+# that person. For a character from a book, film or show, fill in character_from as well.
+# inspired_by = "Full Name"
+# character_from = "Title"
+
+# How they approach a problem. This shapes the answers more than anything else.
+thinking = [
+    "What they look at first",
+    "How they work through it",
+    "What they refuse to do",
+]
+
+# Pace, sentence length, humour, favourite kinds of comparison, things they never say.
+speech = "Short description"
+
+# Optional: word choice and rhythm that suggest an accent.
+# accent = "Description, with a few typical words"
+
+# Optional: 0.3 is steady, 0.9 is surprising.
+# temperature = 0.8
+
+# Optional but very effective: one or two sample exchanges you wrote yourself.
+# [[examples]]
+# them = "Something you might say"
+# you = "How they would answer"

@@ -8,8 +8,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from companion import ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
+from companion.launcher import SOURCE, install
 from companion.personalities import conversation, read_all
 from companion.router import Router, recent
 from companion.server import create_app
@@ -367,3 +369,32 @@ def test_chosen_personality_reaches_the_model(tmp_path):
     assert sent[0]["temperature"] == 0.1
     assert sent[1]["messages"][0]["content"] == "shared"
     assert sum(len(m["content"]) for m in sent[2]["messages"][1:]) < 14_000
+
+
+def test_install_writes_the_command_for_windows(tmp_path):
+    path = install({"LOCALAPPDATA": str(tmp_path)}, "win32")
+    assert path == tmp_path / "Microsoft" / "WindowsApps" / "companion.cmd"
+    raw = path.read_bytes()
+    assert raw.count(b"\n") == raw.count(b"\r\n") > 5
+    text = raw.decode()
+    assert text.count(SOURCE) == 2
+    assert text.index("--refresh-package") < text.index(":run")
+
+
+@pytest.mark.parametrize(
+    ("program", "running", "local", "expected"),
+    [
+        ("ollama", False, True, 1),
+        (None, False, True, 0),
+        ("ollama", True, True, 0),
+        ("ollama", False, False, 0),
+    ],
+)
+def test_ollama_is_started_only_when_needed(monkeypatch, program, running, local, expected):
+    started = []
+    monkeypatch.setattr(ollama.shutil, "which", lambda name: program)
+    monkeypatch.setattr(ollama, "listening", lambda port: running)
+    monkeypatch.setattr(ollama.subprocess, "Popen", lambda args, **kw: started.append(args))
+    home = Route("l", "L", "http://127.0.0.1:11434/v1", "m", local=True)
+    ollama.start(Settings((home if local else route("a"),), "x"))
+    assert len(started) == expected

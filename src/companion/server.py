@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -9,6 +10,7 @@ import threading
 import webbrowser
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -21,8 +23,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from companion import ollama
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
+from companion.launcher import install
+from companion.ollama import listening
 from companion.personalities import conversation, read_all
 from companion.router import Router, recent
 
@@ -108,7 +113,35 @@ def create_app(
     return app
 
 
+def already_running(url: str) -> bool:
+    try:
+        return "personalities" in httpx.get(f"{url}/api/personalities", timeout=2).json()
+    except (httpx.HTTPError, ValueError, TypeError):
+        return False
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="companion", description="Your live AI companion.")
+    parser.add_argument("--install", action="store_true", help="set up the one-word command")
+    parser.add_argument("--no-update", action="store_true", help="start without updating first")
+    parser.add_argument("--version", action="version", version=version("live-ai-companion"))
+    options = parser.parse_args()
+    if options.install:
+        print(f"Saved {install()}")
+        print("Done. Open a new terminal and type:  companion")
+        return
+
+    port = int(os.environ.get("COMPANION_PORT", "8420"))
+    url = f"http://127.0.0.1:{port}"
+    show = not os.environ.get("COMPANION_NO_BROWSER")
+    if listening(port):
+        if not already_running(url):
+            sys.exit(f"Another program is using port {port}. Set COMPANION_PORT to a free one.")
+        print(f"Your companion is already running at {url}")
+        if show:
+            webbrowser.open(url)
+        return
+
     places = find_places(Path(__file__).resolve().parent, Path.home())
     try:
         settings = load(places.config)
@@ -121,14 +154,19 @@ def main() -> None:
         print("No API keys found, so only the model on this computer can answer.")
     for problem in read_all(places.personalities)[1]:
         print(f"Skipped a personality. {problem}")
-    port = int(os.environ.get("COMPANION_PORT", "8420"))
-    url = f"http://127.0.0.1:{port}"
-    print(f"Your companion is at {url} (press Ctrl+C to stop)")
-    if not os.environ.get("COMPANION_NO_BROWSER"):
+    local_model = ollama.start(settings)
+    if local_model:
+        print("Started Ollama for the model on this computer")
+    print(f"Your companion is at {url} (press Ctrl+C to stop)", flush=True)
+    if show:
         threading.Timer(1.0, webbrowser.open, [url]).start()
-    uvicorn.run(
-        create_app(settings, keys, places.personalities),
-        host="127.0.0.1",
-        port=port,
-        log_level="warning",
-    )
+    try:
+        uvicorn.run(
+            create_app(settings, keys, places.personalities),
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
+        )
+    finally:
+        if local_model:
+            local_model.terminate()

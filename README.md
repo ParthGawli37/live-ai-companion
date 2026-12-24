@@ -4,20 +4,32 @@ A live AI companion that replies fast, switches between free APIs and a model on
 
 **Now:** streaming text chat with automatic switching, and personalities you can edit. **Next:** live voice, then memory. Chats are not saved yet, so reloading the page starts a new one.
 
-## Start it with one command (Windows, PowerShell)
+## Start it with one word (Windows)
+
+Set it up once, in PowerShell:
 
 ```powershell
-uvx --refresh-package live-ai-companion --from git+https://github.com/ParthGawli37/live-ai-companion@personalities companion
+uvx --refresh-package live-ai-companion --from git+https://github.com/ParthGawli37/live-ai-companion@live companion --install
 ```
 
-This gets the newest version from GitHub each time and needs no project folder. It needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+Then open a new terminal, whenever you like, and type:
+
+```
+companion
+```
+
+That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `companion --no-update` skips the update.
+
+Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. The only file it adds is `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too. Delete that file to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+
+The command follows the `live` branch.
 
 To change settings, put your own `config.toml` or `.env` in a folder called `.companion` in your home folder. If you use a copy of the project instead, edit the files there.
 
 ## Or work from a copy of the project
 
 ```powershell
-git clone -b personalities https://github.com/ParthGawli37/live-ai-companion
+git clone -b live https://github.com/ParthGawli37/live-ai-companion
 cd live-ai-companion
 uv run companion
 ```
@@ -28,13 +40,13 @@ The chat opens at <http://127.0.0.1:8420>. Only your own computer can reach it.
 
 Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automatically, whether you used `sentinel keys set` or `setx`. The companion prints which ones it found when it starts, never the keys themselves.
 
-To add Gemini, or to use a different key here, create a `.env` file (see `.env.example`) in the project folder, or in `.companion` if you use the one-command start. Keys in `.env` win over Sentinel's.
+To add Gemini, or to use a different key here, create a `.env` file (see `.env.example`) in the project folder, or in `.companion` if you use the one-word start. Keys in `.env` win over Sentinel's.
 
 ## Personalities
 
 Pick who to talk to on the first screen, or switch in the middle of a chat to hear how someone else would approach the same problem. The new personality sees what the others said.
 
-Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent and a few examples. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-command start, put your files in `.companion\personalities` in your home folder.
+Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent and a few examples. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
 
 Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes or private details. Fictional characters are labelled as characters. The example lines in the files were written for this project.
 

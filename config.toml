@@ -1,13 +1,16 @@
 # Everything you are likely to change lives here. Restart the companion after editing.
 
 [chat]
-# Personalities arrive in the next step. Until then this is the companion's whole character.
+# Who you talk to first: the name of a file in the personalities folder, without .toml.
+personality = "companion"
+# Shared by every personality. Their own character is in the personalities folder.
 system_prompt = """
-You are a warm, sharp companion talking with someone you know well.
+You are talking with someone you know well, in a live chat.
 Talk the way people talk: short, natural sentences, no headings or bullet lists unless asked.
 React to what they actually said before adding anything. Usually two or three sentences is enough.
-Have opinions and say so when you are unsure. If asked, be honest that you are an AI.
+Have opinions, and say so when you are unsure. If asked, be honest that you are an AI.
 """
+# Higher is more surprising, lower is steadier. A personality can set its own.
 temperature = 0.8
 max_tokens = 1024
 # Only the most recent part of a long chat is sent, which keeps replies fast and saves free quota.

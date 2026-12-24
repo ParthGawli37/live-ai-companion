@@ -2,12 +2,12 @@
 
 A live AI companion that replies fast, switches between free APIs and a model on your own computer, and can take on configurable personalities.
 
-**Now:** streaming text chat with automatic switching. **Next:** personalities as config files, then live voice, then memory. Chats are not saved yet, so reloading the page starts a new one.
+**Now:** streaming text chat with automatic switching, and personalities you can edit. **Next:** live voice, then memory. Chats are not saved yet, so reloading the page starts a new one.
 
 ## Start it with one command (Windows, PowerShell)
 
 ```powershell
-uvx --refresh-package live-ai-companion --from git+https://github.com/ParthGawli37/live-ai-companion@fast-text-chat companion
+uvx --refresh-package live-ai-companion --from git+https://github.com/ParthGawli37/live-ai-companion@personalities companion
 ```
 
 This gets the newest version from GitHub each time and needs no project folder. It needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
@@ -17,7 +17,7 @@ To change settings, put your own `config.toml` or `.env` in a folder called `.co
 ## Or work from a copy of the project
 
 ```powershell
-git clone -b fast-text-chat https://github.com/ParthGawli37/live-ai-companion
+git clone -b personalities https://github.com/ParthGawli37/live-ai-companion
 cd live-ai-companion
 uv run companion
 ```
@@ -30,7 +30,15 @@ Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automaticall
 
 To add Gemini, or to use a different key here, create a `.env` file (see `.env.example`) in the project folder, or in `.companion` if you use the one-command start. Keys in `.env` win over Sentinel's.
 
-## Who answers
+## Personalities
+
+Pick who to talk to on the first screen, or switch in the middle of a chat to hear how someone else would approach the same problem. The new personality sees what the others said.
+
+Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent and a few examples. Edits apply to your next message; reload the page to see a new file. To add your own, copy one, for example `feynman.toml`, rename it and change the text. With the one-command start, put your files in `.companion\personalities` in your home folder.
+
+Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes. The example lines in the files were written for this project.
+
+## What it runs on
 
 Routes in `config.toml` are tried from top to bottom. If one is out of quota, down or slow to start, the next answers and the failed one rests for a while. Reorder or edit them freely.
 

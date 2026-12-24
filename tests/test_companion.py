@@ -8,8 +8,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from companion.config import ConfigError, Route, Settings, find_files, load
+from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
+from companion.personalities import conversation, read_all
 from companion.router import Router, recent
 from companion.server import create_app
 
@@ -250,12 +251,98 @@ def test_settings_location_ignores_the_current_folder(tmp_path, monkeypatch):
     monkeypatch.chdir(elsewhere)
     home = tmp_path / "home"
 
-    assert find_files(ROOT / "src" / "companion", home) == (ROOT / "config.toml", ROOT / ".env")
+    here = find_places(ROOT / "src" / "companion", home)
+    assert here.config == ROOT / "config.toml"
+    assert here.env == ROOT / ".env"
 
     installed = tmp_path / "site-packages" / "companion"
-    env = home / ".companion" / ".env"
-    assert find_files(installed, home) == (installed / "default_config.toml", env)
-    own = home / ".companion" / "config.toml"
-    own.parent.mkdir(parents=True)
-    own.touch()
-    assert find_files(installed, home) == (own, env)
+    own = home / ".companion"
+    places = find_places(installed, home)
+    assert places.config == installed / "default_config.toml"
+    assert places.personalities == (installed / "personalities", own / "personalities")
+    own.mkdir(parents=True)
+    (own / "config.toml").touch()
+    assert find_places(installed, home).config == own / "config.toml"
+
+
+GOOD = 'name="{n}"\nsummary="s"\nthinking=["t"]\nspeech="sp"\n'
+
+
+def test_shipped_personalities_are_all_readable_and_honest():
+    people, problems = read_all([ROOT / "personalities"])
+    assert problems == []
+    assert load(ROOT / "config.toml").personality in people
+    inspired = [p for p in people.values() if p.inspired_by]
+    assert len(inspired) >= 5
+    for p in inspired:
+        assert f"you are an AI, not {p.inspired_by}" in p.prompt("rules")
+
+
+def test_prompt_carries_thinking_speech_and_accent(tmp_path):
+    text = GOOD.format(n="Zed") + 'accent="Scottish"\n[[examples]]\nthem="hi"\nyou="aye"\n'
+    (tmp_path / "zed.toml").write_text(text, encoding="utf-8")
+    prompt = read_all([tmp_path])[0]["zed"].prompt("SHARED")
+    for part in ("Zed", "SHARED", "- t", "sp", "Scottish", "You: aye"):
+        assert part in prompt
+    assert "inspired by" not in prompt
+
+
+def test_broken_personality_is_reported_and_own_files_replace_shipped(tmp_path):
+    shipped, own = tmp_path / "a", tmp_path / "b"
+    shipped.mkdir()
+    own.mkdir()
+    (shipped / "x.toml").write_text(GOOD.format(n="Old"))
+    (own / "x.toml").write_text(GOOD.format(n="New"))
+    (own / "typo.toml").write_text(GOOD.format(n="T") + 'acent="x"')
+    (own / "string.toml").write_text(GOOD.format(n="T").replace('["t"]', '"t"'))
+    (own / "empty.toml").write_text("")
+    people, problems = read_all([shipped, own, tmp_path / "missing"])
+    assert {id: p.name for id, p in people.items()} == {"x": "New"}
+    assert len(problems) == 3
+    assert any("typo.toml" in p and "acent" in p for p in problems)
+
+
+def test_other_voices_become_reported_speech():
+    chat = [
+        {"role": "user", "content": "q"},
+        {"role": "assistant", "content": "one", "by": "a"},
+        {"role": "user", "content": "and you?"},
+    ]
+    assert conversation(chat, "a", {"a": "Ann"})[1] == {"role": "assistant", "content": "one"}
+    seen = conversation(chat, "b", {"a": "Ann"})
+    assert [m["role"] for m in seen] == ["user"]
+    assert "Ann, another voice in this chat, replied: one" in seen[0]["content"]
+
+
+def test_chosen_personality_reaches_the_model(tmp_path):
+    (tmp_path / "zed.toml").write_text(GOOD.format(n="Zed") + "temperature=0.1")
+    sent = []
+
+    def handle(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, text=sse("ok"))
+
+    real = httpx.AsyncClient
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            "companion.server.httpx.AsyncClient",
+            lambda **kw: real(transport=httpx.MockTransport(handle)),
+        )
+        app = create_app(Settings((route("a"),), "shared"), ENV, (tmp_path,))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert client.get("/api/personalities").json()["personalities"][0]["name"] == "Zed"
+        client.post("/api/chat", json={"messages": HI, "personality": "zed"})
+        client.post("/api/chat", json={"messages": HI, "personality": "gone"})
+        long = [
+            m
+            for i in range(60)
+            for m in (
+                {"role": "user", "content": "q" * 500},
+                {"role": "assistant", "content": "a" * 500, "by": "someone"},
+            )
+        ]
+        client.post("/api/chat", json={"messages": [*long, *HI], "personality": "zed"})
+    assert "Zed" in sent[0]["messages"][0]["content"]
+    assert sent[0]["temperature"] == 0.1
+    assert sent[1]["messages"][0]["content"] == "shared"
+    assert sum(len(m["content"]) for m in sent[2]["messages"][1:]) < 14_000

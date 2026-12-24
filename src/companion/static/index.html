@@ -9,12 +9,17 @@
 </head>
 <body>
   <header>
+    <div id="with" hidden>
+      <label>Talking with <select id="person"></select></label>
+      <span id="inspired"></span>
+    </div>
     <button id="new-chat" type="button" hidden>New chat</button>
   </header>
 
   <main id="scroll">
     <div id="welcome">
-      <h1>What’s on your mind?</h1>
+      <h1>Who do you want to talk to?</h1>
+      <div id="people"></div>
       <p id="setup" hidden></p>
     </div>
     <div id="chat" role="log" aria-label="Conversation"></div>
@@ -26,7 +31,7 @@
       <button id="send" type="submit">Send</button>
     </form>
     <fieldset id="routes">
-      <legend>Who answers</legend>
+      <legend>Runs on</legend>
     </fieldset>
     <p id="note" role="status"></p>
   </footer>

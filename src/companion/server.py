@@ -21,9 +21,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from companion.config import ConfigError, Settings, find_files, load
+from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
-from companion.router import Router
+from companion.personalities import conversation, read_all
+from companion.router import Router, recent
 
 STATIC = Path(__file__).parent / "static"
 
@@ -31,14 +32,18 @@ STATIC = Path(__file__).parent / "static"
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: Annotated[str, Field(min_length=1, max_length=50_000)]
+    by: str | None = None  # which personality wrote a reply
 
 
 class ChatRequest(BaseModel):
     messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=2000)]
     route: str | None = None
+    personality: str | None = None
 
 
-def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
+def create_app(
+    settings: Settings, env: Mapping[str, str], folders: tuple[Path, ...] = ()
+) -> FastAPI:
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
     router = Router(settings, client, env)
@@ -56,12 +61,42 @@ def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
     async def routes() -> list[dict]:
         return router.status()
 
+    @app.get("/api/personalities")
+    def personalities() -> dict:
+        people, problems = read_all(folders)
+        return {
+            "default": settings.personality,
+            "personalities": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "summary": p.summary,
+                    "inspired_by": p.inspired_by,
+                }
+                for p in sorted(people.values(), key=lambda p: p.id != settings.personality)
+            ],
+            "problems": problems,
+        }
+
     @app.post("/api/chat")
     async def chat(request: ChatRequest) -> StreamingResponse:
-        messages = [m.model_dump() for m in request.messages]
+        people, _ = read_all(folders)
+        person = people.get(request.personality or settings.personality)
+        speaker = person.id if person else ""
+        messages = conversation(
+            # Trimmed before other voices are folded in, so a long chat stays short after a switch.
+            recent([m.model_dump() for m in request.messages], settings.history_chars),
+            speaker,
+            {p.id: p.name for p in people.values()},
+        )
 
         async def lines() -> AsyncIterator[str]:
-            async for event in router.reply(messages, request.route):
+            async for event in router.reply(
+                messages,
+                request.route,
+                system=person.prompt(settings.system_prompt) if person else None,
+                temperature=person.temperature if person else None,
+            ):
                 yield json.dumps(event) + "\n"
 
         return StreamingResponse(
@@ -73,19 +108,26 @@ def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
 
 
 def main() -> None:
-    config_path, env_path = find_files(Path(__file__).resolve().parent, Path.home())
+    places = find_places(Path(__file__).resolve().parent, Path.home())
     try:
-        settings = load(config_path)
+        settings = load(places.config)
     except ConfigError as exc:
         sys.exit(str(exc))
-    keys, sources = gather(settings, dotenv_values(env_path), os.environ)
+    keys, sources = gather(settings, dotenv_values(places.env), os.environ)
     for label, source in sources.items():
         print(f"{label} key found ({source})")
     if not sources:
         print("No API keys found, so only the model on this computer can answer.")
+    for problem in read_all(places.personalities)[1]:
+        print(f"Skipped a personality. {problem}")
     port = int(os.environ.get("COMPANION_PORT", "8420"))
     url = f"http://127.0.0.1:{port}"
     print(f"Your companion is at {url} (press Ctrl+C to stop)")
     if not os.environ.get("COMPANION_NO_BROWSER"):
         threading.Timer(1.0, webbrowser.open, [url]).start()
-    uvicorn.run(create_app(settings, keys), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(
+        create_app(settings, keys, places.personalities),
+        host="127.0.0.1",
+        port=port,
+        log_level="warning",
+    )

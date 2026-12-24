@@ -4,7 +4,54 @@ const scroller = $("scroll");
 
 let messages = [];
 let routes = [];
+let people = [];
+let lastSpeaker = null;
 let active = null; // the AbortController of the reply being written, if any
+
+// ---- Who you talk to ----
+
+const person = () => people.find((p) => p.id === $("person").value);
+
+function choosePerson(id) {
+  $("person").value = id;
+  localStorage.setItem("person", id);
+  const { name, inspired_by } = person();
+  $("inspired").textContent = inspired_by ? `An AI inspired by ${inspired_by}` : "";
+  input.placeholder = `Say something to ${name}`;
+  for (const button of $("people").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.person === id));
+  }
+}
+
+async function loadPeople() {
+  const data = await (await fetch("/api/personalities")).json();
+  people = data.personalities;
+  if (data.problems.length) {
+    $("note").textContent = `Skipped a personality. ${data.problems.join(". ")}`;
+  }
+  if (!people.length) return;
+  for (const p of people) {
+    $("person").append(new Option(p.name, p.id));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.person = p.id;
+    line(button, "strong", "", p.name);
+    line(button, "span", "", p.summary);
+    button.addEventListener("click", () => {
+      choosePerson(p.id);
+      input.focus();
+    });
+    $("people").append(button);
+  }
+  const saved = localStorage.getItem("person");
+  choosePerson((people.find((p) => p.id === saved) ?? people[0]).id);
+  $("with").hidden = false;
+}
+
+$("person").addEventListener("change", () => {
+  choosePerson($("person").value);
+  input.focus();
+});
 
 // ---- Who answers ----
 
@@ -98,6 +145,15 @@ async function ask(text) {
 
   messages.push({ role: "user", content: text });
   add("user", text);
+  const speaker = person();
+  // Name the speaker only when it changes, so a normal chat stays uncluttered.
+  let nameTag = null;
+  const previousSpeaker = lastSpeaker;
+  if (speaker && speaker.id !== lastSpeaker) {
+    nameTag = add("speaker", speaker.name);
+    nameTag.className = "speaker";
+    lastSpeaker = speaker.id;
+  }
   const bubble = add("assistant");
   bubble.classList.add("waiting");
   const words = document.createTextNode("");
@@ -111,7 +167,7 @@ async function ask(text) {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, route: chosenRoute() }),
+      body: JSON.stringify({ messages, route: chosenRoute(), personality: speaker?.id }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`The message could not be sent (${response.status}).`);
@@ -145,13 +201,17 @@ async function ask(text) {
   light(null);
   bubble.classList.remove("waiting");
   if (words.data) {
-    messages.push({ role: "assistant", content: words.data });
+    messages.push({ role: "assistant", content: words.data, by: speaker?.id });
   } else {
     // Nothing came back, so leave the message out of the history and put it back in the box.
     messages.pop();
     if (!input.value) input.value = text;
     resize();
-    if (!problem) bubble.remove();
+    if (!problem) {
+      bubble.remove();
+      nameTag?.remove();
+      lastSpeaker = previousSpeaker;
+    }
   }
   if (switched.length && answeredBy) {
     line(bubble, "small", "", `Switched automatically. ${switched.join(". ")}.`);
@@ -192,6 +252,7 @@ $("new-chat").addEventListener("click", () => {
   active = null;
   running?.abort();
   messages = [];
+  lastSpeaker = null;
   $("chat").replaceChildren();
   $("welcome").hidden = false;
   $("new-chat").hidden = true;
@@ -201,6 +262,6 @@ $("new-chat").addEventListener("click", () => {
   input.focus();
 });
 
-loadRoutes().catch(() => {
+Promise.all([loadPeople(), loadRoutes()]).catch(() => {
   $("note").textContent = "The companion is not running. Start it, then reload this page.";
 });

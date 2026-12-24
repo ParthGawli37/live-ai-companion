@@ -81,12 +81,17 @@ class Router:
         return [chosen, *(r for r in routes if r is not chosen)]
 
     async def reply(
-        self, messages: list[Message], choice: str | None = None
+        self,
+        messages: list[Message],
+        choice: str | None = None,
+        *,
+        system: str | None = None,
+        temperature: float | None = None,
     ) -> AsyncIterator[Event]:
         """Yields events: `switch` (moving on), `start`, `token`, then `done` or `error`."""
         started = self._clock()
         prompt = [
-            {"role": "system", "content": self._settings.system_prompt.strip()},
+            {"role": "system", "content": system or self._settings.system_prompt.strip()},
             *recent(messages, self._settings.history_chars),
         ]
         failures: list[str] = []
@@ -104,7 +109,7 @@ class Router:
                 route,
                 route.api_key(self._env),
                 prompt,
-                temperature=self._settings.temperature,
+                temperature=self._settings.temperature if temperature is None else temperature,
                 max_tokens=self._settings.max_tokens,
             )
             try:

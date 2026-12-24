@@ -38,25 +38,37 @@ class Route:
 class Settings:
     routes: tuple[Route, ...]
     system_prompt: str
+    personality: str = "companion"
     temperature: float = 0.8
     max_tokens: int = 1024
     history_chars: int = 12000
 
 
-def find_files(package: Path, home: Path) -> tuple[Path, Path]:
-    """Where to read config.toml and .env from.
+@dataclass(frozen=True)
+class Places:
+    config: Path
+    env: Path
+    personalities: tuple[Path, ...]
+
+
+def find_places(package: Path, home: Path) -> Places:
+    """Where settings, keys and personalities are read from.
 
     In a copy of the project they sit in its top folder. When started straight from GitHub there
-    is no such folder, so an optional `.companion` folder in the person's home is used, then the
-    settings that ship with the app. The current folder is never searched, because it may belong
-    to another project.
+    is no such folder, so an optional `.companion` folder in the person's home is used on top of
+    what ships with the app. The current folder is never searched, because it may belong to
+    another project.
     """
     project = package.parents[1]
     if (project / "pyproject.toml").is_file() and package.parent.name == "src":
-        return project / "config.toml", project / ".env"
+        return Places(project / "config.toml", project / ".env", (project / "personalities",))
     own = home / ".companion"
     config = own / "config.toml"
-    return config if config.is_file() else package / "default_config.toml", own / ".env"
+    return Places(
+        config if config.is_file() else package / "default_config.toml",
+        own / ".env",
+        (package / "personalities", own / "personalities"),
+    )
 
 
 def load(path: Path) -> Settings:

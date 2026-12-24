@@ -26,8 +26,25 @@ body {
 header {
   min-height: 3.25rem;
   padding: 0.6rem 1.25rem;
-  text-align: right;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
 }
+
+#with { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; }
+
+#person {
+  padding: 0.2rem 0.5rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: var(--raised);
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+}
+
+#inspired { font-size: 0.9rem; color: var(--soft); }
 
 button, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -35,6 +52,7 @@ button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
 
 #new-chat {
+  margin-left: auto;
   border: 0;
   padding: 0.25rem 0.5rem;
   background: none;
@@ -54,11 +72,33 @@ main {
   margin-inline: auto;
 }
 
-#welcome { padding-top: 24vh; }
+#welcome { padding-block: 5vh 2rem; }
+
+/* The cast list: names set large, the chosen one lit like the lamps below. */
+#people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 0.35rem 1.5rem;
+  margin: 1.6rem -0.8rem 0;
+}
+
+#people button {
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-radius: 0.9rem;
+  background: none;
+  text-align: left;
+}
+
+#people button:hover { background: var(--raised); }
+#people button[aria-pressed="true"] { background: var(--lamp); color: #1d2352; }
+#people strong { display: block; font-size: 1.5rem; font-weight: 400; line-height: 1.25; }
+#people span { font-size: 0.95rem; color: var(--soft); }
+#people button[aria-pressed="true"] span { color: inherit; }
 
 h1 {
   margin: 0;
-  font-size: clamp(2.2rem, 7vw, 3.4rem);
+  font-size: clamp(1.9rem, 5vw, 2.6rem);
   font-weight: 400;
   line-height: 1.1;
   letter-spacing: -0.015em;
@@ -85,6 +125,8 @@ h1 {
 
 /* The companion speaks at a larger size, with no box around it: it is a voice, not a widget. */
 .assistant { font-size: 1.25rem; line-height: 1.5; }
+
+.speaker { margin: 0 0 -1.1rem; font-size: 0.95rem; font-weight: 700; color: var(--soft); }
 
 .assistant.waiting::before {
   content: "";

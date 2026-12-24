@@ -1,6 +1,7 @@
 import { Lines, el, format, onlyEmoji, plain } from "./format.js";
 
 const $ = (id) => document.getElementById(id);
+const APP = document.title;
 const input = $("input");
 const log = $("log");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -96,7 +97,7 @@ function drawContacts() {
   );
   if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
   const unread = Object.values(chats).reduce((sum, chat) => sum + chat.unread, 0);
-  document.title = unread ? `(${unread}) Companion` : "Companion";
+  document.title = unread ? `(${unread}) ${APP}` : APP;
 }
 
 // ---- Open chat ----

@@ -1,4 +1,4 @@
-"""One-time setup: makes `companion` a command that works in any new terminal.
+"""One-time setup: makes `kin` a command that works in any new terminal.
 
 The command is a small script outside Python, so it can fetch a new version before the app
 starts. It follows the `live` branch, which always holds the version meant for everyday use.
@@ -7,12 +7,18 @@ starts. It follows the `live` branch, which always holds the version meant for e
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import sysconfig
 from collections.abc import Mapping
 from pathlib import Path
 
+from companion import NAME
+
 REPO = "https://github.com/ParthGawli37/live-ai-companion"
 BRANCH = "refs/heads/live"
+# `companion` was the first command and keeps working.
+COMMANDS = (NAME.lower(), "companion")
 
 # The newest commit is looked up first and then started by its exact id. uv can start an exact
 # version it already has without internet, which it cannot do for a branch. The id is saved only
@@ -73,15 +79,48 @@ exec uvx -q --from "git+{REPO}@$now" companion "$@"
 """
 
 
-def install(env: Mapping[str, str] = os.environ, platform: str = sys.platform) -> Path:
-    """Writes the command into a folder that is already on the person's PATH."""
+def location(command: str, env: Mapping[str, str], platform: str) -> Path:
+    """Where a command goes: a folder that is already on the person's PATH."""
     if platform == "win32":
-        folder = Path(env["LOCALAPPDATA"]) / "Microsoft" / "WindowsApps"
-        path, text, newline = folder / "companion.cmd", WINDOWS, "\r\n"
-    else:
-        folder = Path(env["HOME"]) / ".local" / "bin"
-        path, text, newline = folder / "companion", UNIX, "\n"
-    folder.mkdir(parents=True, exist_ok=True)
+        return Path(env["LOCALAPPDATA"]) / "Microsoft" / "WindowsApps" / f"{command}.cmd"
+    return Path(env["HOME"]) / ".local" / "bin" / command
+
+
+def is_ours(path: Path) -> bool:
+    return path.is_file() and REPO.encode() in path.read_bytes()
+
+
+def save(command: str, env: Mapping[str, str], platform: str) -> Path | None:
+    """Writes the command, unless another program already uses that word."""
+    path = location(command, env, platform)
+    # uv puts this app's own environment, with a `kin` in it, at the front of PATH.
+    own = Path(sysconfig.get_path("scripts"))
+    folders = [f for f in env.get("PATH", "").split(os.pathsep) if f and Path(f) != own]
+    other = shutil.which(command, path=os.pathsep.join(folders))
+    if any(p.exists() and not is_ours(p) for p in (path, Path(other or path))):
+        return None
+    text, newline = (WINDOWS, "\r\n") if platform == "win32" else (UNIX, "\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline=newline)
     path.chmod(0o755)
     return path
+
+
+def install(env: Mapping[str, str] = os.environ, platform: str = sys.platform) -> list[Path]:
+    """Writes every command that is free to use, the short one first."""
+    return [path for command in COMMANDS if (path := save(command, env, platform))]
+
+
+def add_missing(env: Mapping[str, str] = os.environ, platform: str = sys.platform) -> list[Path]:
+    """Gives someone who did the setup earlier the commands that were added since.
+
+    Existing scripts are left alone, because one of them may be running right now.
+    """
+    try:
+        paths = {command: location(command, env, platform) for command in COMMANDS}
+        if not any(is_ours(path) for path in paths.values()):
+            return []
+        missing = [command for command, path in paths.items() if not path.exists()]
+        return [path for command in missing if (path := save(command, env, platform))]
+    except (OSError, KeyError):
+        return []

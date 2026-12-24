@@ -13,6 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
+kin = "companion.server:main"
 companion = "companion.server:main"
 
 [dependency-groups]

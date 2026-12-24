@@ -4,16 +4,18 @@ import asyncio
 import json
 import subprocess
 import sys
+import sysconfig
+import tomllib
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from companion import ollama
+from companion import NAME, ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
-from companion.launcher import install
+from companion.launcher import COMMANDS, add_missing, install
 from companion.personalities import conversation, read_all
 from companion.router import Router, recent
 from companion.server import create_app
@@ -375,16 +377,50 @@ def test_chosen_personality_reaches_the_model(tmp_path):
 
 
 def test_install_writes_the_command_for_windows(tmp_path):
-    path = install({"LOCALAPPDATA": str(tmp_path)}, "win32")
-    assert path == tmp_path / "Microsoft" / "WindowsApps" / "companion.cmd"
-    raw = path.read_bytes()
-    assert raw.count(b"\n") == raw.count(b"\r\n") > 5
-    assert "\\\\" not in raw.decode()
+    paths = install({"LOCALAPPDATA": str(tmp_path)}, "win32")
+    folder = tmp_path / "Microsoft" / "WindowsApps"
+    assert paths == [folder / "kin.cmd", folder / "companion.cmd"]
+    for path in paths:
+        raw = path.read_bytes()
+        assert raw.count(b"\n") == raw.count(b"\r\n") > 5
+        assert "\\\\" not in raw.decode()
+
+
+def test_the_name_is_the_same_everywhere():
+    scripts = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["scripts"]
+    assert set(scripts) == set(COMMANDS)
+    assert f"<title>{NAME}</title>" in (ROOT / "src/companion/static/index.html").read_text("utf-8")
+
+
+def test_a_command_that_belongs_to_another_program_is_left_alone(tmp_path):
+    env = {"HOME": str(tmp_path / "home"), "PATH": str(tmp_path / "other")}
+    theirs = tmp_path / "other" / "kin"
+    theirs.parent.mkdir()
+    theirs.write_text("#!/bin/sh\n")
+    theirs.chmod(0o755)
+    assert [path.name for path in install(env, "linux")] == ["companion"]
+    assert theirs.read_text() == "#!/bin/sh\n"
+
+
+def test_the_apps_own_environment_is_not_another_program(tmp_path):
+    env = {"HOME": str(tmp_path), "PATH": sysconfig.get_path("scripts")}
+    assert [path.name for path in install(env, "linux")] == ["kin", "companion"]
+
+
+def test_an_earlier_setup_gets_the_new_command_on_the_next_start(tmp_path):
+    env = {"LOCALAPPDATA": str(tmp_path)}
+    assert add_missing(env, "win32") == []
+    kin, companion = install(env, "win32")
+    kin.unlink()
+    before = companion.stat().st_mtime_ns
+    assert add_missing(env, "win32") == [kin]
+    assert add_missing(env, "win32") == []
+    assert companion.stat().st_mtime_ns == before
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="runs the shell version of the command")
 def test_command_updates_keeps_working_offline_and_survives_a_bad_update(tmp_path):
-    command = install({"HOME": str(tmp_path)}, "linux")
+    command = install({"HOME": str(tmp_path)}, "linux")[0]
     tools = tmp_path / "tools"
     tools.mkdir()
     # Stand-ins: git reports $LATEST, and uvx fails for a version named "broken".

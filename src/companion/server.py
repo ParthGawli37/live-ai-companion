@@ -24,11 +24,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from companion import ollama
+from companion import NAME, ollama
 from companion.calls import SPOKEN_RULES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
-from companion.launcher import install
+from companion.launcher import add_missing, install
 from companion.ollama import listening
 from companion.personalities import conversation, read_all
 from companion.router import Router
@@ -84,7 +84,7 @@ def create_app(
         yield
         await client.aclose()
 
-    app = FastAPI(title="Live AI companion", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title=NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
     # Stops other websites from reaching this server through a made-up host name.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -150,15 +150,21 @@ def already_running(url: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="companion", description="Your live AI companion.")
+    parser = argparse.ArgumentParser(prog=NAME.lower(), description="Your live AI companion.")
     parser.add_argument("--install", action="store_true", help="set up the one-word command")
     parser.add_argument("--no-update", action="store_true", help="start without updating first")
     parser.add_argument("--version", action="version", version=version("live-ai-companion"))
     options = parser.parse_args()
     if options.install:
-        print(f"Saved {install()}")
-        print("Done. Open a new terminal and type:  companion")
+        saved = install()
+        if not saved:
+            sys.exit("Other programs already use these commands, so nothing was changed.")
+        for path in saved:
+            print(f"Saved {path}")
+        print(f"Done. Open a new terminal and type:  {saved[0].stem}")
         return
+    for path in add_missing():
+        print(f"New: you can also start this by typing  {path.stem}")
 
     port = int(os.environ.get("COMPANION_PORT", "8420"))
     url = f"http://127.0.0.1:{port}"
@@ -166,7 +172,7 @@ def main() -> None:
     if listening(port):
         if not already_running(url):
             sys.exit(f"Another program is using port {port}. Set COMPANION_PORT to a free one.")
-        print(f"Your companion is already running at {url}")
+        print(f"{NAME} is already running at {url}")
         if show:
             webbrowser.open(url)
         return
@@ -186,7 +192,7 @@ def main() -> None:
     local_model = ollama.start(settings)
     if local_model:
         print("Started Ollama for the model on this computer")
-    print(f"Your companion is at {url} (press Ctrl+C to stop)", flush=True)
+    print(f"{NAME} is at {url} (press Ctrl+C to stop)", flush=True)
     if show:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     try:

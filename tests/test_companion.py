@@ -1,0 +1,207 @@
+"""Runs the real app and router against stand-in APIs, so no keys or network are needed."""
+
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from companion.config import ConfigError, Route, Settings, load
+from companion.router import Router, recent
+from companion.server import create_app
+
+ROOT = Path(__file__).parents[1]
+HI = [{"role": "user", "content": "hi"}]
+ENV = {"A_KEY": "a", "B_KEY": "b"}
+
+
+def route(id, **kw):
+    kw.setdefault("key_env", None if kw.get("local") else f"{id.upper()}_KEY")
+    return Route(id=id, label=id.upper(), base_url=f"http://{id}.test/v1", model="m", **kw)
+
+
+def sse(*texts, done=True):
+    lines = [f"data: {json.dumps({'choices': [{'delta': {'content': t}}]})}\n\n" for t in texts]
+    return "".join(lines) + ("data: [DONE]\n\n" if done else "")
+
+
+def ok(*texts):
+    return lambda request: httpx.Response(200, text=sse(*texts))
+
+
+def status(code, **headers):
+    return lambda request: httpx.Response(code, headers=headers)
+
+
+class Harness:
+    def __init__(self, routes, handlers, env=ENV, **settings):
+        self.now = 0.0
+        self.calls = []
+        self.bodies = []
+
+        async def handle(request):
+            id = request.url.host.split(".")[0]
+            self.calls.append(id)
+            self.bodies.append(json.loads(request.content))
+            result = handlers[id](request)
+            return await result if asyncio.iscoroutine(result) else result
+
+        self.handlers = handlers
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+        self.router = Router(
+            Settings(tuple(routes), "be kind", **settings), client, env, lambda: self.now
+        )
+
+    def ask(self, messages=HI, choice=None):
+        async def run():
+            return [e async for e in self.router.reply(messages, choice)]
+
+        return asyncio.run(run())
+
+
+def said(events):
+    return "".join(e["text"] for e in events if e["type"] == "token")
+
+
+def test_streams_from_the_first_route():
+    h = Harness([route("a"), route("b")], {"a": ok("Hel", "lo"), "b": ok("no")})
+    events = h.ask()
+    assert [e["type"] for e in events] == ["start", "token", "token", "done"]
+    assert said(events) == "Hello"
+    assert h.calls == ["a"]
+    assert h.bodies[0]["messages"][0] == {"role": "system", "content": "be kind"}
+
+
+@pytest.mark.parametrize(
+    ("handler", "reason"),
+    [
+        (status(429), "free limit reached"),
+        (status(401), "key was refused"),
+        (status(503), "service is having trouble"),
+        (status(400), "request was rejected (400)"),
+        (ok(), "sent an empty reply"),
+        (
+            lambda r: httpx.Response(200, text="data: nope\n\n"),
+            "sent a reply that could not be read",
+        ),
+        (
+            lambda r: httpx.Response(200, text='data: {"error": {"code": 502}}\n\n'),
+            "service is having trouble",
+        ),
+    ],
+)
+def test_switches_when_a_route_fails(handler, reason):
+    h = Harness([route("a"), route("b")], {"a": handler, "b": ok("B here")})
+    events = h.ask()
+    assert events[0] == {"type": "switch", "route": "a", "label": "A", "reason": reason}
+    assert said(events) == "B here"
+
+
+def test_switches_when_a_route_is_slow():
+    async def slow(request):
+        await asyncio.sleep(5)
+
+    h = Harness([route("a", first_token_timeout=0.05), route("b")], {"a": slow, "b": ok("quick")})
+    events = h.ask()
+    assert events[0]["reason"] == "too slow to start"
+    assert said(events) == "quick"
+
+
+def test_failed_route_rests_for_retry_after_then_returns():
+    h = Harness(
+        [route("a"), route("b")], {"a": status(429, **{"retry-after": "120"}), "b": ok("b")}
+    )
+    h.ask()
+    h.handlers["a"] = ok("a")
+    h.now = 119
+    assert said(h.ask()) == "b"
+    h.now = 121
+    assert said(h.ask()) == "a"
+    assert h.calls == ["a", "b", "b", "a"]
+
+
+def test_does_not_switch_models_mid_sentence():
+    class Broken(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield sse("Half a", done=False).encode()
+            raise httpx.ReadError("gone")
+
+    h = Harness(
+        [route("a"), route("b")],
+        {"a": lambda r: httpx.Response(200, stream=Broken()), "b": ok("b")},
+    )
+    events = h.ask()
+    assert said(events) == "Half a"
+    assert events[-1]["type"] == "error"
+    assert h.calls == ["a"]
+    assert said(h.ask()) == "b"
+
+
+def test_missing_key_is_skipped_and_never_called():
+    h = Harness([route("a"), route("b")], {"b": ok("b")}, env={"B_KEY": "b", "A_KEY": " "})
+    assert said(h.ask()) == "b"
+    assert h.calls == ["b"]
+
+
+def test_chosen_route_goes_first_with_the_rest_as_backup():
+    h = Harness([route("a"), route("b")], {"a": ok("a"), "b": ok("b")})
+    assert said(h.ask(choice="b")) == "b"
+    h.handlers["b"] = status(500)
+    assert said(h.ask(choice="b")) == "a"
+
+
+def test_choosing_local_never_reaches_a_cloud_route():
+    def refuse(request):
+        raise httpx.ConnectError("refused")
+
+    h = Harness([route("a"), route("home", local=True)], {"a": ok("cloud"), "home": refuse})
+    events = h.ask(choice="home")
+    assert h.calls == ["home"]
+    assert events[-1]["type"] == "error"
+    assert "Ollama is not running" in events[-1]["message"]
+
+
+def test_no_keys_says_what_to_do():
+    events = Harness([route("a")], {}, env={}).ask()
+    assert [e["type"] for e in events] == ["error"]
+    assert ".env" in events[0]["message"]
+
+
+def test_recent_keeps_newest_and_starts_with_the_person():
+    chat = [
+        {"role": "user", "content": "x" * 50},
+        {"role": "assistant", "content": "y" * 10},
+        {"role": "user", "content": "z" * 10},
+    ]
+    assert recent(chat, 1000) == chat
+    assert recent(chat, 25) == chat[2:]
+    assert recent(chat, 1) == chat[2:]
+
+
+def test_shipped_config_loads_and_ends_with_the_local_model():
+    settings = load(ROOT / "config.toml")
+    assert settings.routes[-1].local
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for r in settings.routes:
+        assert r.key_env is None or f"{r.key_env}=" in example
+
+
+def test_config_mistakes_are_explained(tmp_path):
+    bad = tmp_path / "config.toml"
+    bad.write_text('[chat]\nsystem_prompt="x"\n[[routes]]\nid="a"\nlable="A"\n', encoding="utf-8")
+    with pytest.raises(ConfigError, match="lable"):
+        load(bad)
+
+
+def test_server_page_routes_and_host_check():
+    app = create_app(Settings((route("a"),), "x"), {})
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert "<title>" in client.get("/").text
+        listed = client.get("/api/routes").json()
+        assert listed[0]["configured"] is False
+        reply = client.post("/api/chat", json={"messages": HI})
+        assert json.loads(reply.text)["type"] == "error"
+        assert client.post("/api/chat", json={"messages": []}).status_code == 422
+        assert client.get("/", headers={"host": "evil.example"}).status_code == 400

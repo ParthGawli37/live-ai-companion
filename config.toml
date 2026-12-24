@@ -1,0 +1,65 @@
+# Everything you are likely to change lives here. Restart the companion after editing.
+
+[chat]
+# Personalities arrive in the next step. Until then this is the companion's whole character.
+system_prompt = """
+You are a warm, sharp companion talking with someone you know well.
+Talk the way people talk: short, natural sentences, no headings or bullet lists unless asked.
+React to what they actually said before adding anything. Usually two or three sentences is enough.
+Have opinions and say so when you are unsure. If asked, be honest that you are an AI.
+"""
+temperature = 0.8
+max_tokens = 1024
+# Only the most recent part of a long chat is sent, which keeps replies fast and saves free quota.
+history_chars = 12000
+
+# Routes are tried from top to bottom. Reorder, remove or add blocks freely: any service with an
+# OpenAI-compatible API works. A route whose key is missing from .env is skipped.
+# Free limits and model names change often. These were checked on 24 December 2026.
+
+[[routes]]
+id = "groq"
+label = "Groq"
+base_url = "https://api.groq.com/openai/v1"
+model = "openai/gpt-oss-20b"
+key_env = "GROQ_API_KEY"
+first_token_timeout = 6
+extra = { reasoning_effort = "low", include_reasoning = false }
+
+[[routes]]
+id = "gemini"
+label = "Gemini"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+model = "gemini-3.5-flash-lite"
+key_env = "GEMINI_API_KEY"
+first_token_timeout = 8
+extra = { reasoning_effort = "low" }
+
+[[routes]]
+id = "nvidia"
+label = "NVIDIA"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+key_env = "NVIDIA_API_KEY"
+first_token_timeout = 8
+extra = { chat_template_kwargs = { enable_thinking = false } }
+
+[[routes]]
+id = "openrouter"
+label = "OpenRouter"
+base_url = "https://openrouter.ai/api/v1"
+model = "openrouter/free"
+key_env = "OPENROUTER_API_KEY"
+first_token_timeout = 12
+
+# The model on your own computer, through Ollama. Pick a size that suits your machine:
+#   qwen3.5:2b  about 3 GB     qwen3.5:4b  about 3.5 GB     qwen3.5:9b  about 7 GB
+# The first reply is slow because the model has to load, so this route gets a long timeout.
+[[routes]]
+id = "local"
+label = "This computer"
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen3.5:4b"
+local = true
+first_token_timeout = 90
+extra = { reasoning_effort = "none" }

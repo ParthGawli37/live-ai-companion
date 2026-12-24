@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Companion</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f0a81c'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <button id="new-chat" type="button" hidden>New chat</button>
+  </header>
+
+  <main id="scroll">
+    <div id="welcome">
+      <h1>What’s on your mind?</h1>
+      <p id="setup" hidden></p>
+    </div>
+    <div id="chat" role="log" aria-label="Conversation"></div>
+  </main>
+
+  <footer>
+    <form id="composer">
+      <textarea id="input" rows="1" aria-label="Your message" placeholder="Say something" autofocus></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <fieldset id="routes">
+      <legend>Who answers</legend>
+    </fieldset>
+    <p id="note" role="status"></p>
+  </footer>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

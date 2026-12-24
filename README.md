@@ -4,10 +4,19 @@ A live AI companion that replies fast, switches between free APIs and a model on
 
 **Now:** streaming text chat with automatic switching. **Next:** personalities as config files, then live voice, then memory. Chats are not saved yet, so reloading the page starts a new one.
 
-## Start it (Windows, PowerShell)
+## Start it with one command (Windows, PowerShell)
 
 ```powershell
-winget install astral-sh.uv        # once, then open a new terminal
+uvx --refresh-package live-ai-companion --from git+https://github.com/ParthGawli37/live-ai-companion@fast-text-chat companion
+```
+
+This gets the newest version from GitHub each time and needs no project folder. It needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+
+To change settings, put your own `config.toml` or `.env` in a folder called `.companion` in your home folder. If you use a copy of the project instead, edit the files there.
+
+## Or work from a copy of the project
+
+```powershell
 git clone -b fast-text-chat https://github.com/ParthGawli37/live-ai-companion
 cd live-ai-companion
 uv run companion
@@ -19,7 +28,7 @@ The chat opens at <http://127.0.0.1:8420>. Only your own computer can reach it.
 
 Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automatically, whether you used `sentinel keys set` or `setx`. The companion prints which ones it found when it starts, never the keys themselves.
 
-To add Gemini, or to use a different key here, run `copy .env.example .env` and paste the key into `.env`. Keys in `.env` win over Sentinel's.
+To add Gemini, or to use a different key here, create a `.env` file (see `.env.example`) in the project folder, or in `.companion` if you use the one-command start. Keys in `.env` win over Sentinel's.
 
 ## Who answers
 

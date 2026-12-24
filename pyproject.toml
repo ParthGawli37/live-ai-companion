@@ -25,6 +25,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/companion"]
 
+# Lets the companion start straight from GitHub, with no project folder.
+[tool.hatch.build.targets.wheel.force-include]
+"config.toml" = "companion/default_config.toml"
+
 [tool.ruff]
 line-length = 100
 

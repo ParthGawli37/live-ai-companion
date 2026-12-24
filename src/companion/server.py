@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from companion.config import ConfigError, Settings, load
+from companion.config import ConfigError, Settings, find_files, load
 from companion.keys import gather
 from companion.router import Router
 
@@ -73,11 +73,12 @@ def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
 
 
 def main() -> None:
+    config_path, env_path = find_files(Path(__file__).resolve().parent, Path.home())
     try:
-        settings = load(Path("config.toml"))
+        settings = load(config_path)
     except ConfigError as exc:
         sys.exit(str(exc))
-    keys, sources = gather(settings, dotenv_values(Path(".env")), os.environ)
+    keys, sources = gather(settings, dotenv_values(env_path), os.environ)
     for label, source in sources.items():
         print(f"{label} key found ({source})")
     if not sources:

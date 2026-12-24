@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from companion.config import ConfigError, Route, Settings, load
+from companion.config import ConfigError, Route, Settings, find_files, load
 from companion.keys import from_sentinel, gather
 from companion.router import Router, recent
 from companion.server import create_app
@@ -241,3 +241,21 @@ def test_shipped_config_uses_sentinels_names():
     assert names["NVIDIA_API_KEY"] == "nim"
     assert names["GROQ_API_KEY"] == "groq"
     assert names["OPENROUTER_API_KEY"] == "openrouter"
+
+
+def test_settings_location_ignores_the_current_folder(tmp_path, monkeypatch):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "config.toml").write_text("not ours")
+    monkeypatch.chdir(elsewhere)
+    home = tmp_path / "home"
+
+    assert find_files(ROOT / "src" / "companion", home) == (ROOT / "config.toml", ROOT / ".env")
+
+    installed = tmp_path / "site-packages" / "companion"
+    env = home / ".companion" / ".env"
+    assert find_files(installed, home) == (installed / "default_config.toml", env)
+    own = home / ".companion" / "config.toml"
+    own.parent.mkdir(parents=True)
+    own.touch()
+    assert find_files(installed, home) == (own, env)

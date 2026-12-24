@@ -43,11 +43,27 @@ class Settings:
     history_chars: int = 12000
 
 
+def find_files(package: Path, home: Path) -> tuple[Path, Path]:
+    """Where to read config.toml and .env from.
+
+    In a copy of the project they sit in its top folder. When started straight from GitHub there
+    is no such folder, so an optional `.companion` folder in the person's home is used, then the
+    settings that ship with the app. The current folder is never searched, because it may belong
+    to another project.
+    """
+    project = package.parents[1]
+    if (project / "pyproject.toml").is_file() and package.parent.name == "src":
+        return project / "config.toml", project / ".env"
+    own = home / ".companion"
+    config = own / "config.toml"
+    return config if config.is_file() else package / "default_config.toml", own / ".env"
+
+
 def load(path: Path) -> Settings:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise ConfigError(f"{path} not found. Run the companion from the project folder.") from None
+        raise ConfigError(f"{path} not found.") from None
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
     try:

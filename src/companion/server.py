@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 
 import httpx
 import uvicorn
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion.config import ConfigError, Settings, load
+from companion.keys import gather
 from companion.router import Router
 
 STATIC = Path(__file__).parent / "static"
@@ -72,14 +73,18 @@ def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
 
 
 def main() -> None:
-    load_dotenv(Path(".env"))
     try:
         settings = load(Path("config.toml"))
     except ConfigError as exc:
         sys.exit(str(exc))
+    keys, sources = gather(settings, dotenv_values(Path(".env")), os.environ)
+    for label, source in sources.items():
+        print(f"{label} key found ({source})")
+    if not sources:
+        print("No API keys found, so only the model on this computer can answer.")
     port = int(os.environ.get("COMPANION_PORT", "8420"))
     url = f"http://127.0.0.1:{port}"
     print(f"Your companion is at {url} (press Ctrl+C to stop)")
     if not os.environ.get("COMPANION_NO_BROWSER"):
         threading.Timer(1.0, webbrowser.open, [url]).start()
-    uvicorn.run(create_app(settings, os.environ), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(settings, keys), host="127.0.0.1", port=port, log_level="warning")

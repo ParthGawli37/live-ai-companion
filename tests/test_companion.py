@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from companion.config import ConfigError, Route, Settings, load
+from companion.keys import from_sentinel, gather
 from companion.router import Router, recent
 from companion.server import create_app
 
@@ -205,3 +206,38 @@ def test_server_page_routes_and_host_check():
         assert json.loads(reply.text)["type"] == "error"
         assert client.post("/api/chat", json={"messages": []}).status_code == 422
         assert client.get("/", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_keys_come_from_dotenv_then_sentinel_then_environment():
+    settings = Settings((route("a", sentinel_key="nim"), route("b", sentinel_key="b")), "x")
+    environ = {"A_KEY": "env-a", "B_KEY": "env-b"}
+    saved = {"nim": "saved-a"}
+    keys, sources = gather(settings, {"A_KEY": "", "B_KEY": None}, environ, saved.get)
+    assert keys == {"A_KEY": "saved-a", "B_KEY": "env-b"}
+    assert sources == {"A": "Sentinel", "B": "environment variable"}
+    keys, sources = gather(settings, {"A_KEY": "mine"}, environ, saved.get)
+    assert keys["A_KEY"] == "mine"
+    assert sources["A"] == ".env"
+
+
+def test_reads_the_entry_sentinel_writes(monkeypatch):
+    import keyring
+    from keyring.errors import NoKeyringError
+
+    store = {("sentinel", "nim"): "saved"}
+    monkeypatch.setattr(keyring, "get_password", lambda service, name: store.get((service, name)))
+    assert from_sentinel("nim") == "saved"
+    assert from_sentinel("groq") is None
+
+    def missing(service, name):
+        raise NoKeyringError
+
+    monkeypatch.setattr(keyring, "get_password", missing)
+    assert from_sentinel("nim") is None
+
+
+def test_shipped_config_uses_sentinels_names():
+    names = {r.key_env: r.sentinel_key for r in load(ROOT / "config.toml").routes if r.key_env}
+    assert names["NVIDIA_API_KEY"] == "nim"
+    assert names["GROQ_API_KEY"] == "groq"
+    assert names["OPENROUTER_API_KEY"] == "openrouter"

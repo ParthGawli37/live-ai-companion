@@ -29,7 +29,7 @@ async function loadRoutes() {
   const saved = localStorage.getItem("route") ?? "";
   $("routes").append(routeLabel("", "Automatic"));
   for (const r of routes) {
-    const hint = r.configured ? r.model : `Add ${r.key_env} to the .env file to use this`;
+    const hint = r.configured ? r.model : `No key found. Add ${r.key_env} to the .env file to use this`;
     $("routes").append(routeLabel(r.id, r.label, { disabled: !r.configured, hint }));
   }
   const radios = [...document.querySelectorAll("#routes input:enabled")];
@@ -38,7 +38,7 @@ async function loadRoutes() {
   if (!routes.some((r) => r.configured && !r.local)) {
     $("setup").textContent =
       "No free API keys found, so only the model on this computer can answer. " +
-      "Add a key to the .env file and restart for faster replies.";
+      "Save a key in Sentinel or add one to the .env file, then restart for faster replies.";
     $("setup").hidden = false;
   }
 }

@@ -151,5 +151,8 @@ class Router:
         if failures:
             message = "Nothing could answer. " + ". ".join(failures) + "."
         else:
-            message = "No API keys found. Add one to the .env file, then restart the companion."
+            message = (
+                "No API keys found. Save one in Sentinel or add it to the .env file, "
+                "then restart the companion."
+            )
         yield {"type": "error", "message": message}

@@ -22,6 +22,7 @@ class Route:
     base_url: str
     model: str
     key_env: str | None = None
+    sentinel_key: str | None = None  # the name Sentinel saved this key under
     local: bool = False
     first_token_timeout: float = 10.0
     extra: dict[str, Any] = field(default_factory=dict)

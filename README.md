@@ -10,12 +10,16 @@ A live AI companion that replies fast, switches between free APIs and a model on
 winget install astral-sh.uv        # once, then open a new terminal
 git clone -b fast-text-chat https://github.com/ParthGawli37/live-ai-companion
 cd live-ai-companion
-copy .env.example .env
-notepad .env                       # paste at least one free key
 uv run companion
 ```
 
 The chat opens at <http://127.0.0.1:8420>. Only your own computer can reach it.
+
+## API keys
+
+Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automatically, whether you used `sentinel keys set` or `setx`. The companion prints which ones it found when it starts, never the keys themselves.
+
+To add Gemini, or to use a different key here, run `copy .env.example .env` and paste the key into `.env`. Keys in `.env` win over Sentinel's.
 
 ## Who answers
 

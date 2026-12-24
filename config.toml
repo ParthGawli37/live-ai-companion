@@ -27,6 +27,17 @@ max_tokens = 1024
 # Only the most recent part of a long chat is sent, which keeps replies fast and saves free quota.
 history_chars = 12000
 
+# Live calls. Groq hears you and Fish Audio speaks.
+[voice]
+# The free model. Without "-free" the same voice costs money for every reply.
+fish_model = "s3-pro-free"
+# Each has its own free daily limit. The second takes over when the first runs out.
+listen_models = ["whisper-large-v3-turbo", "whisper-large-v3"]
+# What you speak, such as "en", "hi" or "mr". Empty works it out, but mishears short replies.
+language = "en"
+# How long you must be silent before it answers, in milliseconds. Raise it if it cuts you off.
+pause_ms = 700
+
 # Routes are tried from top to bottom. Reorder, remove or add blocks freely: any service with an
 # OpenAI-compatible API works. A route with no key is skipped.
 # Keys come from .env, then the ones saved in Sentinel (sentinel_key), then environment variables.

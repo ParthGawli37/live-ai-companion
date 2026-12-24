@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import ollama
+from companion.calls import SPOKEN_RULES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
 from companion.launcher import install
@@ -62,6 +63,7 @@ class ChatRequest(BaseModel):
     route: str | None = None
     personality: str | None = None
     nudge: Literal["open", "quiet"] | None = None
+    call: bool = False  # the reply will be spoken aloud
 
     @model_validator(mode="after")
     def someone_speaks(self) -> ChatRequest:
@@ -115,8 +117,9 @@ def create_app(
         messages = [m.model_dump() for m in request.messages]
         if request.nudge:
             messages.append({"role": "user", "content": NUDGES[request.nudge]})
-        rules = f"{settings.system_prompt.strip()}\n\n{settings.texting.strip()}".strip()
-        system = person.prompt(rules, texting=True) if person else rules
+        style = SPOKEN_RULES if request.call else settings.texting
+        rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
+        system = person.prompt(rules, texting=not request.call) if person else rules
         system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
 
         async def lines() -> AsyncIterator[str]:
@@ -132,6 +135,9 @@ def create_app(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
+    app.include_router(
+        call_routes(Caller(settings.voice, client, env), lambda: read_all(folders)[0])
+    )
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
 
@@ -173,7 +179,7 @@ def main() -> None:
     keys, sources = gather(settings, dotenv_values(places.env), os.environ)
     for label, source in sources.items():
         print(f"{label} key found ({source})")
-    if not sources:
+    if not any(route.api_key(keys) for route in settings.routes):
         print("No API keys found, so only the model on this computer can answer.")
     for problem in read_all(places.personalities)[1]:
         print(f"Skipped a personality. {problem}")

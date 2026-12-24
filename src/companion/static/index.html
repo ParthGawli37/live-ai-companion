@@ -6,6 +6,7 @@
   <title>Companion</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f0a81c'/></svg>">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="call.css">
 </head>
 <body>
   <aside>
@@ -31,6 +32,9 @@
       </div>
       <!-- Buttons for this chat. The call button goes first. -->
       <div id="actions">
+        <button id="call" type="button" class="icon" aria-label="Voice call" title="Voice call">
+          <svg viewBox="0 0 24 24"><path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4.5 6a2 2 0 0 1 2-2z"/></svg>
+        </button>
         <button id="clear" type="button" class="icon" aria-label="Clear this chat" title="Clear this chat">
           <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
         </button>
@@ -59,6 +63,23 @@
     <p>Chats are saved in this browser only. Online services see the messages you send through them.</p>
     <form method="dialog"><button>Done</button></form>
   </dialog>
+  <dialog id="call-screen" aria-labelledby="call-name">
+    <h2 id="call-name"></h2>
+    <p id="call-about"></p>
+    <p id="call-time"></p>
+    <div id="call-face" class="avatar" aria-hidden="true"></div>
+    <p id="call-state" role="status"></p>
+    <div id="call-words">
+      <p id="call-you"></p>
+      <p id="call-them"></p>
+    </div>
+    <p id="call-note" role="alert"></p>
+    <div id="call-buttons">
+      <button id="call-mute" type="button" aria-pressed="false">Mute</button>
+      <button id="call-end" type="button">End call</button>
+    </div>
+  </dialog>
   <script src="app.js" type="module"></script>
+  <script src="call.js" type="module"></script>
 </body>
 </html>

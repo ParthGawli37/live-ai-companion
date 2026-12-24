@@ -35,6 +35,16 @@ class Route:
 
 
 @dataclass(frozen=True)
+class Voice:
+    """Settings for live calls."""
+
+    fish_model: str = "s3-pro-free"
+    listen_models: tuple[str, ...] = ("whisper-large-v3-turbo", "whisper-large-v3")
+    language: str = "en"  # empty: work it out from the speech
+    pause_ms: int = 700
+
+
+@dataclass(frozen=True)
 class Settings:
     routes: tuple[Route, ...]
     system_prompt: str
@@ -43,6 +53,7 @@ class Settings:
     temperature: float = 0.8
     max_tokens: int = 1024
     history_chars: int = 12000
+    voice: Voice = Voice()
 
 
 @dataclass(frozen=True)
@@ -81,7 +92,9 @@ def load(path: Path) -> Settings:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
     try:
         routes = tuple(Route(**r) for r in data.get("routes", []))
-        settings = Settings(routes=routes, **data.get("chat", {}))
+        settings = Settings(
+            routes=routes, voice=Voice(**data.get("voice", {})), **data.get("chat", {})
+        )
     except TypeError as exc:
         raise ConfigError(f"{path} has a missing or misspelled setting: {exc}") from exc
     if not routes:

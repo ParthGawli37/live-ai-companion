@@ -1,0 +1,72 @@
+#call-screen {
+  width: min(26rem, 100vw);
+  height: min(42rem, 100dvh);
+  max-width: none;
+  max-height: none;
+  padding: 2rem 1.5rem 1.5rem;
+  border: 0;
+  border-radius: 1.5rem;
+  background: #1c2145;
+  color: #eef0fc;
+  text-align: center;
+}
+
+#call-screen[open] { display: flex; flex-direction: column; align-items: center; }
+#call-screen::backdrop { background: rgb(10 12 30 / 0.7); }
+#call-screen p { margin: 0; }
+#call-name { margin: 0; font-size: 1.8rem; font-weight: 400; line-height: 1.2; }
+#call-about, #call-time, #call-you { color: #aab1dc; }
+#call-about { font-size: 0.95rem; }
+#call-time { min-height: 1.5em; font-variant-numeric: tabular-nums; }
+
+#call-face {
+  display: grid;
+  place-items: center;
+  width: 8rem;
+  height: 8rem;
+  margin: 1.4rem 0 1.2rem;
+  border-radius: 50%;
+  background: hsl(var(--hue) 45% 38%);
+  font-size: 3.4rem;
+  transition: background 0.3s, color 0.3s, box-shadow 0.3s;
+}
+
+/* The face lights up like the lamps on the page while the companion speaks. */
+[data-state="speaking"] #call-face {
+  background: #f0a81c;
+  color: #1d2352;
+  animation: call-glow 1.6s ease-in-out infinite;
+}
+
+[data-state="listening"] #call-face { box-shadow: 0 0 0 0.35rem #aab1dc; }
+[data-state="thinking"] #call-face, [data-state="calling"] #call-face { animation: call-wait 1.4s ease-in-out infinite; }
+
+@keyframes call-glow {
+  0%, 100% { box-shadow: 0 0 0 0.3rem rgb(240 168 28 / 0.35); }
+  50% { box-shadow: 0 0 0 1.1rem rgb(240 168 28 / 0.12); }
+}
+@keyframes call-wait { 50% { opacity: 0.6; } }
+
+#call-state { font-weight: 700; color: inherit; }
+
+#call-words {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin-block: 0.8rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+#call-them { margin-top: 0.5rem !important; font-size: 1.15rem; color: inherit; }
+#call-note { min-height: 1.4em; font-size: 0.9rem; color: #ffcf9f; }
+
+#call-buttons { display: flex; gap: 0.8rem; margin-top: 0.8rem; }
+#call-buttons button { min-width: 7.5rem; padding: 0.6rem 1.2rem; border: 0; border-radius: 1.5rem; font-weight: 700; }
+#call-mute { background: #3a427c; color: inherit; }
+#call-mute[aria-pressed="true"] { background: #eef0fc; color: #1c2145; }
+#call-end { background: #c9304f; color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  #call-screen #call-face { animation: none; }
+}

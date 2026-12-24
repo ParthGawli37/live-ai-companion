@@ -293,7 +293,7 @@ def test_template_is_hidden_but_valid_once_copied(tmp_path):
     text = template.read_text(encoding="utf-8")
     (tmp_path / "plain.toml").write_text(text, encoding="utf-8")
     # Every optional setting it describes must work when its # is removed.
-    options = ("inspired_by", "character_from", "accent", "texting", "temperature")
+    options = ("inspired_by", "character_from", "accent", "texting", "voice", "temperature")
     options += ("[[ex", "them", "you", "How they would", "Each line is sent")
     full = "\n".join(
         line[2:] if line[2:].startswith(options) else line for line in text.splitlines()

@@ -8,6 +8,9 @@ from companion.config import Settings
 
 SENTINEL_SERVICE = "sentinel"
 
+# Used by calls whatever the routes are: label, variable name, name in Sentinel.
+CALL_KEYS = (("Groq", "GROQ_API_KEY", "groq"), ("Fish Audio", "FISH_API_KEY", None))
+
 
 def from_sentinel(name: str) -> str | None:
     """A key saved with `sentinel keys set`, from Windows Credential Manager."""
@@ -26,24 +29,25 @@ def gather(
     environ: Mapping[str, str],
     sentinel: Callable[[str], str | None] = from_sentinel,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Returns the keys by variable name, and where each route's key came from.
+    """Returns the keys by variable name, and where each one came from.
 
     The companion's own .env wins. After that the order matches Sentinel's: its saved keys, then
     Windows environment variables.
     """
     keys: dict[str, str] = {}
     sources: dict[str, str] = {}
-    for route in settings.routes:
-        if not route.key_env:
+    wanted = [(r.label, r.key_env, r.sentinel_key) for r in settings.routes if r.key_env]
+    for label, key_env, saved_as in (*wanted, *CALL_KEYS):
+        if key_env in keys:
             continue
         places = (
-            (".env", lambda name=route.key_env: dotenv.get(name)),
-            ("Sentinel", lambda name=route.sentinel_key: sentinel(name) if name else None),
-            ("environment variable", lambda name=route.key_env: environ.get(name)),
+            (".env", lambda name=key_env: dotenv.get(name)),
+            ("Sentinel", lambda name=saved_as: sentinel(name) if name else None),
+            ("environment variable", lambda name=key_env: environ.get(name)),
         )
         for source, find in places:
             if value := (find() or "").strip():
-                keys[route.key_env] = value
-                sources[route.label] = source
+                keys[key_env] = value
+                sources[label] = source
                 break
     return keys, sources

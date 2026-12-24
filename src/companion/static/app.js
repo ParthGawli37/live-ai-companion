@@ -187,7 +187,7 @@ function openChat(id, { focus = true } = {}) {
 
 const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
 
-async function* events(response) {
+export async function* events(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
@@ -464,4 +464,10 @@ export const chat = {
     changed(id, { arrived: true });
   },
   busy: () => Boolean(live[current]?.typing),
+  isLocal: () => Boolean(routes.find((r) => r.id === chosenRoute())?.local),
+  // Stops a reply being typed, and any message they were about to send first.
+  hush() {
+    stop(current);
+    changed(current);
+  },
 };

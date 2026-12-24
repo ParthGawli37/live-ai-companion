@@ -25,6 +25,12 @@ speech = "Short description"
 # Optional: how they text. Emoji or none, message length, capitals, favourite abbreviations.
 # texting = "Short description"
 
+# Optional: the voice in calls. A few words to find it by, ending in male or female.
+# voice = "british male"
+# Or one exact voice: open it on fish.audio and copy the id from its address. Pick one that
+# is not a copy of a real person.
+# voice_id = "0123456789abcdef0123456789abcdef"
+
 # Optional: 0.3 is steady, 0.9 is surprising.
 # temperature = 0.8
 

@@ -38,6 +38,8 @@ class Personality:
     character_from: str | None = None  # set when inspired_by is a fictional character
     accent: str | None = None
     texting: str | None = None
+    voice: str | None = None  # words to find a Fish Audio voice by, for calls
+    voice_id: str | None = None  # one exact Fish Audio voice
     examples: tuple[Mapping[str, str], ...] = ()
     temperature: float | None = None
 

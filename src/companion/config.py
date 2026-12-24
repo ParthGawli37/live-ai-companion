@@ -38,6 +38,7 @@ class Route:
 class Settings:
     routes: tuple[Route, ...]
     system_prompt: str
+    texting: str = ""
     personality: str = "companion"
     temperature: float = 0.8
     max_tokens: int = 1024

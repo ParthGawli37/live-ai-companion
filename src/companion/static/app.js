@@ -1,128 +1,191 @@
+import { Lines, el, format, onlyEmoji, plain } from "./format.js";
+
 const $ = (id) => document.getElementById(id);
 const input = $("input");
-const scroller = $("scroll");
+const log = $("log");
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-let messages = [];
-let routes = [];
+const KEEP = 400; // messages kept per chat
+const PICKS = "😂 🤣 😭 😅 😊 😍 🥰 😘 😎 🤔 🙄 😏 😬 😴 🤯 😡 🥺 😳 🤡 💀 👀 🔥 ✨ 💯 ❤️ 💔 👍 👎 👏 🙏 💪 🤝 🎉 🚀 ☕ 🍕 🫶 🤷 🤦 👋".split(" ");
+
 let people = [];
-let lastSpeaker = null;
-let active = null; // the AbortController of the reply being written, if any
+let routes = [];
+let current = null; // id of the open chat
+let lastKey = 0;
+const chats = load();
+const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
 
-// ---- Who you talk to ----
+// ---- Saved chats ----
+// Each chat is { log: [{ role, text, at, reaction }], unread }.
 
-const person = () => people.find((p) => p.id === $("person").value);
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem("chats")) ?? {};
+  } catch {
+    return {};
+  }
+}
 
-function choosePerson(id) {
-  $("person").value = id;
+function save() {
+  for (const chat of Object.values(chats)) chat.log.splice(0, chat.log.length - KEEP);
+  try {
+    localStorage.setItem("chats", JSON.stringify(chats));
+  } catch {
+    // Storage is full or blocked. The chat still works until the page closes.
+  }
+}
+
+const chatOf = (id) => (chats[id] ??= { log: [], unread: 0 });
+const personOf = (id) => people.find((p) => p.id === id);
+const runOf = (id) => (live[id] ??= {});
+
+// ---- Times ----
+
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function day(at) {
+  const midnight = (d) => new Date(d).setHours(0, 0, 0, 0);
+  const ago = Math.round((midnight(Date.now()) - midnight(at)) / 86_400_000);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  return new Date(at).toLocaleDateString([], { day: "numeric", month: "long" });
+}
+
+function timeTag(at, text = clock(at)) {
+  const tag = el("time", "", text);
+  tag.dateTime = new Date(at).toISOString();
+  return tag;
+}
+
+// ---- Contacts ----
+
+function face(node, person) {
+  let hue = 7;
+  for (const letter of person.id) hue = (hue * 31 + letter.codePointAt(0)) % 360;
+  node.style.setProperty("--hue", hue);
+  node.textContent = person.name[0];
+}
+
+function drawContacts() {
+  const wanted = $("search").value.trim().toLowerCase();
+  const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? 0;
+  const shown = people
+    .filter((p) => `${p.name} ${p.inspired_by ?? ""}`.toLowerCase().includes(wanted))
+    .sort((a, b) => latest(b) - latest(a));
+  const focused = document.activeElement?.dataset?.person;
+  $("contacts").replaceChildren(
+    ...shown.map((p) => {
+      const last = chats[p.id]?.log.at(-1);
+      const unread = chats[p.id]?.unread ?? 0;
+      const row = el("button", "contact");
+      row.type = "button";
+      row.dataset.person = p.id;
+      row.setAttribute("aria-current", String(p.id === current));
+      const avatar = el("span", "avatar");
+      avatar.setAttribute("aria-hidden", "true");
+      face(avatar, p);
+      let preview = p.summary;
+      if (live[p.id]?.typing) preview = "typing…";
+      else if (last) preview = (last.role === "user" ? "You: " : "") + plain(last.text);
+      row.append(avatar, el("strong", "", p.name), el("span", "last", preview));
+      if (last) row.append(timeTag(last.at, day(last.at) === "Today" ? clock(last.at) : day(last.at)));
+      if (unread) row.append(el("span", "badge", String(unread)));
+      row.addEventListener("click", () => openChat(p.id));
+      return row;
+    }),
+  );
+  if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
+  const unread = Object.values(chats).reduce((sum, chat) => sum + chat.unread, 0);
+  document.title = unread ? `(${unread}) Companion` : "Companion";
+}
+
+// ---- Open chat ----
+
+const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 150;
+const toBottom = () => log.scrollTo(0, log.scrollHeight);
+
+function bubble(message, previous) {
+  const mine = message.role === "user";
+  const node = el("div", `bubble ${mine ? "mine" : "theirs"}`);
+  if (previous?.role !== message.role) node.classList.add("first");
+  if (onlyEmoji(message.text)) node.classList.add("big");
+  format(message.text, node);
+  node.append(timeTag(message.at));
+  if (message.reaction) {
+    node.classList.add("reacted");
+    node.append(el("span", "reaction", message.reaction));
+  }
+  return node;
+}
+
+function drawChat() {
+  const messages = chatOf(current).log;
+  const nodes = [];
+  messages.forEach((message, i) => {
+    const previous = messages[i - 1];
+    if (!previous || day(previous.at) !== day(message.at)) nodes.push(el("p", "day", day(message.at)));
+    nodes.push(bubble(message, previous));
+  });
+  const run = live[current];
+  if (run?.typing) {
+    const dots = el("div", "bubble theirs first typing");
+    dots.append(el("i"), el("i"), el("i"));
+    nodes.push(dots);
+  }
+  if (run?.problem) {
+    const note = el("p", "note", `${run.problem} `);
+    const again = el("button", "", "Try again");
+    again.type = "button";
+    again.addEventListener("click", () => reply(current, run.nudge));
+    note.append(again);
+    nodes.push(note);
+  }
+  log.replaceChildren(...nodes);
+  drawStatus();
+}
+
+function drawStatus() {
+  const p = personOf(current);
+  let about = "AI companion";
+  if (p.inspired_by) {
+    about = `AI inspired by ${p.inspired_by}`;
+    if (p.character_from) about += `, a character from ${p.character_from}`;
+  }
+  $("status").textContent = live[current]?.typing ? "typing…" : about;
+}
+
+// Redraws whatever a change to chat `id` touches.
+function changed(id, { arrived = false } = {}) {
+  if (id === current) {
+    const follow = nearBottom();
+    drawChat();
+    if (arrived) [...log.querySelectorAll(".bubble:not(.typing)")].at(-1)?.classList.add("new");
+    if (follow || arrived) toBottom();
+  }
+  drawContacts();
+}
+
+function openChat(id, { focus = true } = {}) {
+  clearTimeout(live[current]?.idle);
+  current = id;
   localStorage.setItem("person", id);
-  const { name, inspired_by, character_from } = person();
-  $("inspired").textContent = inspired_by
-    ? `An AI inspired by ${inspired_by}${character_from ? `, a character from ${character_from}` : ""}`
-    : "";
-  input.placeholder = `Say something to ${name}`;
-  for (const button of $("people").children) {
-    button.setAttribute("aria-pressed", String(button.dataset.person === id));
-  }
+  document.body.classList.toggle("in-chat", focus);
+  const p = personOf(id);
+  face($("avatar"), p);
+  $("name").textContent = p.name;
+  chatOf(id).unread = 0;
+  save();
+  drawChat();
+  drawContacts();
+  toBottom();
+  if (focus) input.focus();
+  // Someone who opens an empty chat and lingers gets a first message.
+  if (!chatOf(id).log.length) textFirst(id, "open", 4000);
 }
 
-async function loadPeople() {
-  const data = await (await fetch("/api/personalities")).json();
-  people = data.personalities;
-  if (data.problems.length) {
-    $("note").textContent = `Skipped a personality. ${data.problems.join(". ")}`;
-  }
-  if (!people.length) return;
-  for (const p of people) {
-    $("person").append(new Option(p.name, p.id));
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.person = p.id;
-    line(button, "strong", "", p.name);
-    line(button, "span", "", p.summary);
-    button.addEventListener("click", () => {
-      choosePerson(p.id);
-      input.focus();
-    });
-    $("people").append(button);
-  }
-  const saved = localStorage.getItem("person");
-  choosePerson((people.find((p) => p.id === saved) ?? people[0]).id);
-  $("with").hidden = false;
-}
+// ---- Replies ----
 
-$("person").addEventListener("change", () => {
-  choosePerson($("person").value);
-  input.focus();
-});
-
-// ---- Who answers ----
-
-function routeLabel(value, text, { disabled = false, hint = "" } = {}) {
-  const label = document.createElement("label");
-  label.dataset.route = value;
-  label.title = hint;
-  const radio = document.createElement("input");
-  Object.assign(radio, { type: "radio", name: "route", value, disabled });
-  const lamp = document.createElement("span");
-  lamp.className = "lamp";
-  label.append(radio, ...(value ? [lamp] : []), text);
-  return label;
-}
-
-function chosenRoute() {
-  return document.querySelector("#routes input:checked")?.value || null;
-}
-
-async function loadRoutes() {
-  routes = await (await fetch("/api/routes")).json();
-  const saved = localStorage.getItem("route") ?? "";
-  $("routes").append(routeLabel("", "Automatic"));
-  for (const r of routes) {
-    const hint = r.configured ? r.model : `No key found. Add ${r.key_env} to the .env file to use this`;
-    $("routes").append(routeLabel(r.id, r.label, { disabled: !r.configured, hint }));
-  }
-  const radios = [...document.querySelectorAll("#routes input:enabled")];
-  (radios.find((x) => x.value === saved) ?? radios[0]).checked = true;
-
-  if (!routes.some((r) => r.configured && !r.local)) {
-    $("setup").textContent =
-      "No free API keys found, so only the model on this computer can answer. " +
-      "Save a key in Sentinel or add one to the .env file, then restart for faster replies.";
-    $("setup").hidden = false;
-  }
-}
-
-$("routes").addEventListener("change", () => {
-  localStorage.setItem("route", chosenRoute() ?? "");
-  const local = routes.find((r) => r.id === chosenRoute())?.local;
-  $("note").textContent = local ? "Messages stay on this computer." : "";
-});
-
-function light(id) {
-  for (const label of document.querySelectorAll("#routes label")) {
-    label.classList.toggle("lit", Boolean(id) && label.dataset.route === id);
-  }
-}
-
-// ---- Conversation ----
-
-function add(role, text = "") {
-  const p = document.createElement("p");
-  p.className = `message ${role}`;
-  p.textContent = text;
-  $("chat").append(p);
-  return p;
-}
-
-function line(parent, tag, className, text) {
-  const el = document.createElement(tag);
-  el.className = className;
-  el.textContent = text;
-  parent.append(el);
-}
-
-const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
-const toBottom = () => scroller.scrollTo(0, scroller.scrollHeight);
+const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
 
 async function* events(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -137,133 +200,268 @@ async function* events(response) {
   }
 }
 
-async function ask(text) {
-  const controller = new AbortController();
-  active = controller;
-  $("welcome").hidden = true;
-  $("new-chat").hidden = false;
-  $("send").textContent = "Stop";
-  $("note").textContent = "";
+function stop(id) {
+  const run = runOf(id);
+  clearTimeout(run.timer);
+  clearTimeout(run.idle);
+  run.controller?.abort();
+  run.controller = null;
+  run.typing = false;
+  run.problem = "";
+}
 
-  messages.push({ role: "user", content: text });
-  add("user", text);
-  const speaker = person();
-  // Name the speaker only when it changes, so a normal chat stays uncluttered.
-  let nameTag = null;
-  const previousSpeaker = lastSpeaker;
-  if (speaker && speaker.id !== lastSpeaker) {
-    nameTag = add("speaker", speaker.name);
-    nameTag.className = "speaker";
-    lastSpeaker = speaker.id;
+function send(text) {
+  const id = current;
+  // A new message interrupts a reply in progress. What already arrived stays, and the next reply
+  // takes everything into account, as it would with a person.
+  stop(id);
+  chatOf(id).log.push({ role: "user", text, at: Date.now() });
+  save();
+  changed(id, { arrived: true });
+  answerSoon(id);
+}
+
+// Waits a moment in case another message follows straight away.
+function answerSoon(id) {
+  runOf(id).timer = setTimeout(() => {
+    const stillTyping = id === current && input.value.trim() && Date.now() - lastKey < 2000;
+    if (stillTyping) answerSoon(id);
+    else reply(id);
+  }, 500);
+}
+
+// The model marks an emoji reaction to the last message as [react 😂].
+const REACT = /^\[react\s+(\p{RGI_Emoji})\]\s*/v;
+
+async function reply(id, nudge = null) {
+  stop(id);
+  const run = runOf(id);
+  const controller = (run.controller = new AbortController());
+  const { name } = personOf(id);
+  const chat = chatOf(id);
+  run.nudge = nudge;
+  run.typing = true;
+  changed(id);
+
+  let shownAt = 0;
+  async function deliver(line) {
+    let text = line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:\\s+`), "");
+    const reaction = text.match(REACT);
+    if (reaction) {
+      const target = chat.log.findLast((m) => m.role === "user");
+      if (target) target.reaction = reaction[1];
+      text = text.slice(reaction[0].length);
+    }
+    if (text) {
+      // The first message lands at once. Later ones take roughly as long as typing them quickly.
+      const pause = shownAt ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
+      if (pause > 0) await sleep(pause);
+      if (controller.signal.aborted) return;
+      shownAt = Date.now();
+      chat.log.push({ role: "assistant", text, at: shownAt });
+      if (id !== current || document.hidden) chat.unread += 1;
+    }
+    save();
+    changed(id, { arrived: Boolean(text) });
   }
-  const bubble = add("assistant");
-  bubble.classList.add("waiting");
-  const words = document.createTextNode("");
-  bubble.append(words);
-  toBottom();
 
-  const switched = [];
-  let answeredBy = "";
+  const lines = new Lines();
   let problem = "";
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, route: chosenRoute(), personality: speaker?.id }),
+      body: JSON.stringify({
+        messages: chat.log.map((m) => ({ role: m.role, content: m.text })),
+        route: chosenRoute(),
+        personality: id,
+        nudge,
+      }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`The message could not be sent (${response.status}).`);
+    const switched = [];
     for await (const event of events(response)) {
-      const follow = nearBottom();
-      if (event.type === "switch") {
-        switched.push(`${event.label}: ${event.reason}`);
-      } else if (event.type === "start") {
-        bubble.classList.remove("waiting");
-        light(event.route);
-        answeredBy = `${event.label} answered in ${(event.wait_ms / 1000).toFixed(1)} s`;
-      } else if (event.type === "token") {
-        words.data += event.text;
-      } else if (event.type === "error") {
-        problem = event.message;
+      if (event.type === "switch") switched.push(`${event.label}: ${event.reason}.`);
+      if (event.type === "error") problem = event.message;
+      if (event.type === "start") {
+        const seconds = (event.wait_ms / 1000).toFixed(1);
+        $("last-route").textContent =
+          `Last reply: ${event.label}, started in ${seconds} s. ${switched.join(" ")}`;
       }
-      if (follow) toBottom();
+      if (event.type === "token") {
+        for (const line of lines.push(event.text)) await deliver(line);
+      }
+      if (controller.signal.aborted) return;
     }
+    if (!problem) for (const line of lines.rest()) await deliver(line);
   } catch (error) {
-    if (error.name !== "AbortError") {
-      problem = error instanceof TypeError
-        ? "The companion is not running. Start it again, then resend."
+    if (controller.signal.aborted) return;
+    problem =
+      error instanceof TypeError
+        ? "The companion is not running. Start it again."
         : error.message;
-    }
   }
-
-  // "New chat" was pressed while this reply was still arriving.
-  if (active !== controller) return;
-  active = null;
-  $("send").textContent = "Send";
-  light(null);
-  bubble.classList.remove("waiting");
-  if (words.data) {
-    messages.push({ role: "assistant", content: words.data, by: speaker?.id });
-  } else {
-    // Nothing came back, so leave the message out of the history and put it back in the box.
-    messages.pop();
-    if (!input.value) input.value = text;
-    resize();
-    if (!problem) {
-      bubble.remove();
-      nameTag?.remove();
-      lastSpeaker = previousSpeaker;
-    }
-  }
-  if (switched.length && answeredBy) {
-    line(bubble, "small", "", `Switched automatically. ${switched.join(". ")}.`);
-  }
-  if (problem) line(bubble, "span", "problem", problem);
-  $("note").textContent = answeredBy;
-  toBottom();
+  if (controller.signal.aborted) return;
+  run.controller = null;
+  run.typing = false;
+  // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
+  run.problem = nudge ? "" : problem;
+  changed(id);
+  if (!nudge && !problem) textFirst(id, "quiet", 100_000 + Math.random() * 120_000);
 }
+
+// ---- Texting first ----
+
+// Sends at most one unprompted message, and none if the person left, is typing or turned it off.
+function textFirst(id, kind, delay) {
+  const run = runOf(id);
+  clearTimeout(run.idle);
+  run.idle = setTimeout(() => {
+    const busy = run.typing || input.value.trim() || document.hidden || id !== current;
+    if (!busy && $("texts-first").checked) reply(id, kind);
+  }, delay);
+}
+
+// ---- Writing ----
 
 function resize() {
   input.style.height = "auto";
   input.style.height = `${input.scrollHeight}px`;
 }
 
-input.addEventListener("input", resize);
+function showEmoji(show) {
+  $("emoji").hidden = !show;
+  $("open-emoji").setAttribute("aria-expanded", String(show));
+}
+
+input.addEventListener("input", () => {
+  lastKey = Date.now();
+  resize();
+});
+
 input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    if (!active) $("composer").requestSubmit();
+    $("composer").requestSubmit();
   }
 });
 
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (active) {
-    active.abort();
-    return;
-  }
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || !current) return;
   input.value = "";
   resize();
-  ask(text);
-});
-
-$("new-chat").addEventListener("click", () => {
-  const running = active;
-  active = null;
-  running?.abort();
-  messages = [];
-  lastSpeaker = null;
-  $("chat").replaceChildren();
-  $("welcome").hidden = false;
-  $("new-chat").hidden = true;
-  $("send").textContent = "Send";
-  $("note").textContent = "";
-  light(null);
+  showEmoji(false);
+  send(text);
   input.focus();
 });
 
-Promise.all([loadPeople(), loadRoutes()]).catch(() => {
-  $("note").textContent = "The companion is not running. Start it, then reload this page.";
+for (const emoji of PICKS) {
+  const button = el("button", "", emoji);
+  button.type = "button";
+  button.addEventListener("click", () => {
+    input.setRangeText(emoji, input.selectionStart, input.selectionEnd, "end");
+    input.focus();
+  });
+  $("emoji").append(button);
+}
+$("open-emoji").addEventListener("click", () => showEmoji($("emoji").hidden));
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("#emoji, #open-emoji")) showEmoji(false);
 });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") showEmoji(false);
+});
+
+// ---- Everything else ----
+
+$("search").addEventListener("input", drawContacts);
+$("back").addEventListener("click", () => document.body.classList.remove("in-chat"));
+$("open-settings").addEventListener("click", () => $("settings").showModal());
+
+// Asks for a second click instead of a pop-up, because clearing cannot be undone.
+$("clear").addEventListener("click", () => {
+  const button = $("clear");
+  if (!button.classList.contains("sure")) {
+    button.classList.add("sure");
+    $("status").textContent = "Click the bin again to clear this chat";
+    setTimeout(() => {
+      button.classList.remove("sure");
+      drawStatus();
+    }, 3000);
+    return;
+  }
+  button.classList.remove("sure");
+  stop(current);
+  delete chats[current];
+  save();
+  changed(current);
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && current) {
+    chatOf(current).unread = 0;
+    save();
+    drawContacts();
+  }
+});
+
+$("texts-first").checked = localStorage.getItem("texts-first") !== "no";
+$("texts-first").addEventListener("change", (event) => {
+  localStorage.setItem("texts-first", event.target.checked ? "yes" : "no");
+});
+
+function drawRoutes() {
+  const choices = [{ id: "", label: "Automatic", model: "the first one that can answer", configured: true }, ...routes];
+  const saved = localStorage.getItem("route") ?? "";
+  for (const r of choices) {
+    const label = el("label");
+    const radio = el("input");
+    Object.assign(radio, { type: "radio", name: "route", value: r.id, disabled: !r.configured });
+    radio.checked = r.configured && r.id === saved;
+    label.append(radio, `${r.label} `, el("small", "", r.configured ? r.model : `needs ${r.key_env}`));
+    $("routes").append(label);
+  }
+  if (!document.querySelector("#routes :checked")) document.querySelector("#routes input").checked = true;
+  $("routes").addEventListener("change", () => localStorage.setItem("route", chosenRoute() ?? ""));
+}
+
+async function start() {
+  const get = async (path) => (await fetch(path)).json();
+  const [cast, status] = await Promise.all([get("/api/personalities"), get("/api/routes")]);
+  people = cast.personalities;
+  routes = status;
+  drawRoutes();
+  if (!people.length) throw new Error("There are no personalities to talk to.");
+  const saved = localStorage.getItem("person");
+  openChat((personOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });
+  const notes = cast.problems.map((p) => `Skipped a personality. ${p}`);
+  if (!routes.some((r) => r.configured && !r.local)) {
+    notes.push("No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.");
+  }
+  for (const text of notes) log.prepend(el("p", "note", text));
+}
+
+start().catch((error) => {
+  const offline = error instanceof TypeError;
+  log.replaceChildren(
+    el("p", "note", offline ? "The companion is not running. Start it, then reload this page." : error.message),
+  );
+});
+
+// For features that live in their own file, such as voice calls.
+export const chat = {
+  person: () => personOf(current),
+  route: chosenRoute,
+  history: () => chatOf(current).log.map((m) => ({ role: m.role, content: m.text })),
+  // Adds one finished message to a chat, on the page and in what is saved.
+  show(role, text, id = current) {
+    clearTimeout(runOf(id).idle);
+    chatOf(id).log.push({ role, text, at: Date.now() });
+    save();
+    changed(id, { arrived: true });
+  },
+  busy: () => Boolean(live[current]?.typing),
+};

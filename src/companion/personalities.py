@@ -37,10 +37,11 @@ class Personality:
     inspired_by: str | None = None
     character_from: str | None = None  # set when inspired_by is a fictional character
     accent: str | None = None
+    texting: str | None = None
     examples: tuple[Mapping[str, str], ...] = ()
     temperature: float | None = None
 
-    def prompt(self, shared_rules: str) -> str:
+    def prompt(self, shared_rules: str, *, texting: bool = False) -> str:
         parts = [f"Your name in this chat is {self.name}."]
         if self.character_from:
             parts.append(
@@ -59,11 +60,13 @@ class Personality:
                 f"\nAccent, shown through word choice and rhythm only: {self.accent}"
                 "\nUse signature words lightly, not in every reply."
             )
+        if texting and self.texting:
+            voice += f"\nHow you text: {self.texting}"
         parts.append(voice)
         if self.examples:
             parts.append(
                 "Examples of the style. Do not reuse these lines:\n"
-                + "\n".join(f"Them: {e['them']}\nYou: {e['you']}" for e in self.examples)
+                + "\n".join(f"Them: {e['them']}\nYou:\n{e['you']}" for e in self.examples)
             )
         return "\n\n".join(parts)
 
@@ -107,23 +110,15 @@ def read_all(folders: Iterable[Path]) -> tuple[dict[str, Personality], list[str]
     return found, problems
 
 
-def conversation(
-    messages: list[dict[str, str | None]], speaker: str, names: Mapping[str, str]
-) -> list[dict[str, str]]:
-    """The chat as `speaker` should see it.
-
-    Replies from other personalities become reported speech, so the current one can respond to
-    them without mistaking them for its own words and copying their voice.
-    """
+def conversation(messages: Iterable[Mapping[str, str]]) -> list[dict[str, str]]:
+    """The chat in the strict user, assistant, user order that some APIs insist on."""
     out: list[dict[str, str]] = []
     for message in messages:
-        role, content, by = message["role"], message["content"], message.get("by")
-        if role == "assistant" and by and by != speaker:
-            role = "user"
-            content = f"({names.get(by, by)}, another voice in this chat, replied: {content})"
+        role, content = message["role"], message["content"]
         if out and out[-1]["role"] == role:
-            # Some APIs insist that roles alternate.
-            out[-1]["content"] += f"\n\n{content}"
+            out[-1]["content"] += f"\n{content}"
         else:
+            if not out and role == "assistant":
+                out.append({"role": "user", "content": "(You texted first.)"})
             out.append({"role": role, "content": content})
     return out

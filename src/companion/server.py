@@ -10,6 +10,7 @@ import threading
 import webbrowser
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
@@ -18,9 +19,9 @@ import httpx
 import uvicorn
 from dotenv import dotenv_values
 from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import ollama
@@ -29,21 +30,44 @@ from companion.keys import gather
 from companion.launcher import install
 from companion.ollama import listening
 from companion.personalities import conversation, read_all
-from companion.router import Router, recent
+from companion.router import Router
 
 STATIC = Path(__file__).parent / "static"
+
+# What the model is told when it writes without being written to.
+NUDGES = {
+    "open": "(They just opened your chat and haven't written yet. Text first, the way you would "
+    "with a friend: one or two short messages, something specific to you. Never 'how can I help'.)",
+    "quiet": "(They went quiet for a few minutes. Send one short, light message: a new thought, or "
+    "something about what you were discussing. Never ask where they went or guilt them.)",
+}
+
+
+class Pages(StaticFiles):
+    """Has the browser check for a newer page each time, so updates show up at once."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: Annotated[str, Field(min_length=1, max_length=50_000)]
-    by: str | None = None  # which personality wrote a reply
 
 
 class ChatRequest(BaseModel):
-    messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=2000)]
+    messages: Annotated[list[ChatMessage], Field(max_length=2000)]
     route: str | None = None
     personality: str | None = None
+    nudge: Literal["open", "quiet"] | None = None
+
+    @model_validator(mode="after")
+    def someone_speaks(self) -> ChatRequest:
+        if not self.messages and not self.nudge:
+            raise ValueError("send at least one message")
+        return self
 
 
 def create_app(
@@ -88,19 +112,18 @@ def create_app(
     async def chat(request: ChatRequest) -> StreamingResponse:
         people, _ = read_all(folders)
         person = people.get(request.personality or settings.personality)
-        speaker = person.id if person else ""
-        messages = conversation(
-            # Trimmed before other voices are folded in, so a long chat stays short after a switch.
-            recent([m.model_dump() for m in request.messages], settings.history_chars),
-            speaker,
-            {p.id: p.name for p in people.values()},
-        )
+        messages = [m.model_dump() for m in request.messages]
+        if request.nudge:
+            messages.append({"role": "user", "content": NUDGES[request.nudge]})
+        rules = f"{settings.system_prompt.strip()}\n\n{settings.texting.strip()}".strip()
+        system = person.prompt(rules, texting=True) if person else rules
+        system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
 
         async def lines() -> AsyncIterator[str]:
             async for event in router.reply(
-                messages,
+                conversation(messages),
                 request.route,
-                system=person.prompt(settings.system_prompt) if person else None,
+                system=system,
                 temperature=person.temperature if person else None,
             ):
                 yield json.dumps(event) + "\n"
@@ -109,7 +132,7 @@ def create_app(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
-    app.mount("/", StaticFiles(directory=STATIC, html=True))
+    app.mount("/", Pages(directory=STATIC, html=True))
     return app
 
 

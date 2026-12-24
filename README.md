@@ -2,7 +2,9 @@
 
 A live AI companion that replies fast, switches between free APIs and a model on your own computer, and can take on configurable personalities.
 
-**Now:** streaming text chat with automatic switching, and personalities you can edit. **Next:** live voice, then memory. Chats are not saved yet, so reloading the page starts a new one.
+**Now:** a messenger-style chat with personalities that text like people, and automatic switching between APIs. **Next:** live voice calls, then long-term memory.
+
+Chats are saved in your browser, on your computer. The bin at the top of a chat clears it. The person you are chatting with may text first, at most once until you answer; turn that off in Settings.
 
 ## Start it with one word (Windows)
 
@@ -44,11 +46,13 @@ To add Gemini, or to use a different key here, create a `.env` file (see `.env.e
 
 ## Personalities
 
-Pick who to talk to on the first screen, or switch in the middle of a chat to hear how someone else would approach the same problem. The new personality sees what the others said.
+Each personality is a contact with a chat of its own.
 
-Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent and a few examples. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
+Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent, how they text and an example. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
 
 Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes or private details. Fictional characters are labelled as characters. The example lines in the files were written for this project.
+
+The rules for good company and for texting that everyone shares are `system_prompt` and `texting` in `config.toml`.
 
 ## What it runs on
 
@@ -62,7 +66,7 @@ Routes in `config.toml` are tried from top to bottom. If one is out of quota, do
 | OpenRouter | 50 requests a day | <https://openrouter.ai/keys> |
 | This computer | none | none |
 
-Limits change often and depend on your account. Free services may keep what you send: Google says it uses free-tier Gemini chats to improve its products. For anything private, choose **This computer**. That choice never falls back to an online service.
+Limits change often and depend on your account. Free services may keep what you send: Google says it uses free-tier Gemini chats to improve its products. For anything private, choose **This computer** in Settings. That choice never falls back to an online service.
 
 ### The model on your computer
 

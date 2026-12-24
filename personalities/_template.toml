@@ -22,10 +22,15 @@ speech = "Short description"
 # Optional: word choice and rhythm that suggest an accent.
 # accent = "Description, with a few typical words"
 
+# Optional: how they text. Emoji or none, message length, capitals, favourite abbreviations.
+# texting = "Short description"
+
 # Optional: 0.3 is steady, 0.9 is surprising.
 # temperature = 0.8
 
 # Optional but very effective: one or two sample exchanges you wrote yourself.
 # [[examples]]
 # them = "Something you might say"
-# you = "How they would answer"
+# you = """
+# How they would answer
+# Each line is sent as its own message"""

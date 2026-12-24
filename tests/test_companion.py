@@ -205,6 +205,7 @@ def test_server_page_routes_and_host_check():
     app = create_app(Settings((route("a"),), "x"), {})
     with TestClient(app, base_url="http://127.0.0.1") as client:
         assert "<title>" in client.get("/").text
+        assert client.get("/app.js").headers["cache-control"] == "no-cache"
         listed = client.get("/api/routes").json()
         assert listed[0]["configured"] is False
         reply = client.post("/api/chat", json={"messages": HI})
@@ -292,7 +293,8 @@ def test_template_is_hidden_but_valid_once_copied(tmp_path):
     text = template.read_text(encoding="utf-8")
     (tmp_path / "plain.toml").write_text(text, encoding="utf-8")
     # Every optional setting it describes must work when its # is removed.
-    options = ("inspired_by", "character_from", "accent", "temperature", "[[ex", "them", "you")
+    options = ("inspired_by", "character_from", "accent", "texting", "temperature")
+    options += ("[[ex", "them", "you", "How they would", "Each line is sent")
     full = "\n".join(
         line[2:] if line[2:].startswith(options) else line for line in text.splitlines()
     )
@@ -307,7 +309,7 @@ def test_prompt_carries_thinking_speech_and_accent(tmp_path):
     text = GOOD.format(n="Zed") + 'accent="Scottish"\n[[examples]]\nthem="hi"\nyou="aye"\n'
     (tmp_path / "zed.toml").write_text(text, encoding="utf-8")
     prompt = read_all([tmp_path])[0]["zed"].prompt("SHARED")
-    for part in ("Zed", "SHARED", "- t", "sp", "Scottish", "You: aye"):
+    for part in ("Zed", "SHARED", "- t", "sp", "Scottish", "You:\naye"):
         assert part in prompt
     assert "inspired by" not in prompt
 
@@ -327,20 +329,22 @@ def test_broken_personality_is_reported_and_own_files_replace_shipped(tmp_path):
     assert any("typo.toml" in p and "acent" in p for p in problems)
 
 
-def test_other_voices_become_reported_speech():
+def test_conversation_always_alternates_and_starts_with_the_person():
     chat = [
-        {"role": "user", "content": "q"},
-        {"role": "assistant", "content": "one", "by": "a"},
-        {"role": "user", "content": "and you?"},
+        {"role": "assistant", "content": "hey"},
+        {"role": "assistant", "content": "you up?"},
+        {"role": "user", "content": "yes"},
+        {"role": "user", "content": "why"},
     ]
-    assert conversation(chat, "a", {"a": "Ann"})[1] == {"role": "assistant", "content": "one"}
-    seen = conversation(chat, "b", {"a": "Ann"})
-    assert [m["role"] for m in seen] == ["user"]
-    assert "Ann, another voice in this chat, replied: one" in seen[0]["content"]
+    assert conversation(chat) == [
+        {"role": "user", "content": "(You texted first.)"},
+        {"role": "assistant", "content": "hey\nyou up?"},
+        {"role": "user", "content": "yes\nwhy"},
+    ]
 
 
 def test_chosen_personality_reaches_the_model(tmp_path):
-    (tmp_path / "zed.toml").write_text(GOOD.format(n="Zed") + "temperature=0.1")
+    (tmp_path / "zed.toml").write_text(GOOD.format(n="Zed") + "temperature=0.1\ntexting='all caps'")
     sent = []
 
     def handle(request):
@@ -358,19 +362,16 @@ def test_chosen_personality_reaches_the_model(tmp_path):
         assert client.get("/api/personalities").json()["personalities"][0]["name"] == "Zed"
         client.post("/api/chat", json={"messages": HI, "personality": "zed"})
         client.post("/api/chat", json={"messages": HI, "personality": "gone"})
-        long = [
-            m
-            for i in range(60)
-            for m in (
-                {"role": "user", "content": "q" * 500},
-                {"role": "assistant", "content": "a" * 500, "by": "someone"},
-            )
-        ]
-        client.post("/api/chat", json={"messages": [*long, *HI], "personality": "zed"})
+        client.post("/api/chat", json={"messages": [], "personality": "zed", "nudge": "open"})
+        said_hey = [{"role": "assistant", "content": "hey"}]
+        client.post("/api/chat", json={"messages": said_hey, "nudge": "quiet"})
     assert "Zed" in sent[0]["messages"][0]["content"]
     assert sent[0]["temperature"] == 0.1
-    assert sent[1]["messages"][0]["content"] == "shared"
-    assert sum(len(m["content"]) for m in sent[2]["messages"][1:]) < 14_000
+    assert "all caps" in sent[0]["messages"][0]["content"]
+    assert sent[1]["messages"][0]["content"].startswith("shared")
+    assert "opened your chat" in sent[2]["messages"][-1]["content"]
+    assert [m["role"] for m in sent[3]["messages"]] == ["system", "user", "assistant", "user"]
+    assert "quiet" in sent[3]["messages"][-1]["content"]
 
 
 def test_install_writes_the_command_for_windows(tmp_path):

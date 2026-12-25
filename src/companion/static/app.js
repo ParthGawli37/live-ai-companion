@@ -2,7 +2,7 @@ import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
-import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
+import { back, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { changePicture, deletePerson, drawDeleted, editPerson } from "./people.js";
 import { dropOn, pickPicture } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
@@ -526,7 +526,7 @@ function openChat(id, { focus = true } = {}) {
     input.value = chatOf(id).draft ?? "";
   }
   $("search").value = "";
-  if (["new-chat", "person", "group", "deleted"].includes(place())) go("chats", { focus: false });
+  if (inSettings() || ["new-chat", "person", "group"].includes(place())) go("chats", { focus: false });
   document.body.classList.add("open");
   document.body.classList.toggle("in-chat", focus);
   resize(); // only now, because a hidden box has no height
@@ -759,7 +759,7 @@ async function reply(id, nudge = null) {
       });
       spoke.add(by ?? id);
       run.typing = true;
-      if (id !== current || document.hidden) chat.unread += 1;
+      if (id !== current || document.hidden || inSettings()) chat.unread += 1;
       const { name: from, picture } = contactOf(id);
       notify(from, (by ? `${nameOf(by)}: ` : "") + preview(chat.log.at(-1)), picture, () => openChat(id));
     }
@@ -1301,13 +1301,15 @@ function editCurrent() {
   else editPerson(p, personEvents);
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && current) {
-    chatOf(current).unread = 0;
-    save();
-    drawContacts();
-  }
-});
+// What arrived in the open chat counts as read once you can see it again.
+function seen() {
+  if (document.hidden || inSettings() || !current) return;
+  chatOf(current).unread = 0;
+  save();
+  drawContacts();
+}
+document.addEventListener("visibilitychange", seen);
+document.addEventListener("left-settings", seen);
 window.addEventListener("pagehide", () => {
   keepDraft();
   save();
@@ -1320,7 +1322,11 @@ const PRESSED = {
     go("chats", { focus: false });
     $("search").focus();
   },
-  F: () => current && openDrawer("find"),
+  F: () => {
+    if (!current) return;
+    if (inSettings()) go("chats", { focus: false });
+    openDrawer("find");
+  },
   S: () => go("settings"),
 };
 
@@ -1335,7 +1341,8 @@ document.addEventListener("keydown", (event) => {
   // Esc closes the nearest thing. A search box with text in it is emptied by the browser first.
   if (event.key !== "Escape" || event.isComposing || recording) return;
   if (event.target.type === "search" && event.target.value) return;
-  if (!$("emoji").hidden) showEmoji(false);
+  if (inSettings()) back();
+  else if (!$("emoji").hidden) showEmoji(false);
   else if (drawer) closeDrawer();
   else if (!back() && current) closeChat();
 });
@@ -1399,10 +1406,19 @@ async function start() {
   }
 }
 
-start().catch((error) => {
-  go("chats", { focus: false });
-  notice(error instanceof TypeError ? `${APP} is not running. Start it, then reload this page.` : error.message);
-});
+start()
+  .catch((error) => {
+    go("chats", { focus: false });
+    if (!(error instanceof TypeError)) return notice(error.message);
+    // A TypeError is either the server not answering or something here that broke.
+    console.error(error);
+    notice(`${APP} could not open fully. Check that it is running, then refresh. If that does not help, reset the screen.`);
+    const fix = el("button", "plain", "Fix problems");
+    fix.type = "button";
+    fix.dataset.go = "repair";
+    $("notices").append(fix);
+  })
+  .finally(() => repair.started());
 
 // For features that live in their own file, such as voice calls.
 export const chat = {

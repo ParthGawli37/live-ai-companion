@@ -78,8 +78,8 @@ const LONGEST_NOTE = 160;
 
 // ---- Hidden lines in a reply ----
 
-const OPENING = /\[\s*(bond|remember)\b/i;
-const MAYBE = /\[\s*([a-z]*)$/i; // what could still become an opening when more text arrives
+const OPENING = /^\[\s*(bond|remember)\b/i;
+const SCORED = /\|\s*(?:trust|respect|compatibility|affection)\s*[:=]?\s*[-+−–]?\d/i; // some models leave out the word "bond"
 
 // Takes the hidden lines out of text that is still arriving, before any of it is shown or spoken.
 export class Marks {
@@ -95,21 +95,26 @@ export class Marks {
       this.#line = (this.#line + part).split("\n").at(-1);
     };
     for (;;) {
-      const match = this.#held.match(OPENING);
-      if (!match) {
-        const maybe = this.#held.match(MAYBE);
-        const could = maybe && ["bond", "remember"].some((word) => word.startsWith(maybe[1].toLowerCase()));
-        const cut = could ? maybe.index : this.#held.length;
-        show(this.#held.slice(0, cut));
-        this.#held = this.#held.slice(cut);
+      const open = this.#held.indexOf("[");
+      if (open < 0) {
+        show(this.#held);
+        this.#held = "";
         return shown;
       }
-      show(this.#held.slice(0, match.index));
-      this.#held = this.#held.slice(match.index);
+      show(this.#held.slice(0, open));
+      this.#held = this.#held.slice(open);
+      // Only the closing bracket or the end of the line tells what this is.
       const end = this.#held.search(/[\]\n]/);
+      const inner = this.#held.indexOf("[", 1);
+      if (inner > 0 && (end < 0 || inner < end) && !OPENING.test(this.#held)) {
+        show(this.#held.slice(0, inner));
+        this.#held = this.#held.slice(inner);
+        continue;
+      }
       if (end < 0) return shown;
-      this.#take(this.#held.slice(0, end));
-      this.#held = this.#held.slice(this.#held[end] === "]" ? end + 1 : end);
+      const closed = this.#held[end] === "]" ? end + 1 : end;
+      if (!this.#take(this.#held.slice(0, end))) show(this.#held.slice(0, closed));
+      this.#held = this.#held.slice(closed);
     }
   }
 
@@ -117,14 +122,15 @@ export class Marks {
   rest() {
     const left = this.#held;
     this.#held = "";
-    if (!OPENING.test(left)) return left;
-    this.#take(left);
-    return "";
+    return this.#take(left) ? "" : left;
   }
 
+  // Keeps `mark`, which starts with a bracket, if it is a hidden line.
   #take(mark) {
-    const [opening, kind] = mark.match(OPENING);
+    const [opening, kind] = mark.match(OPENING) ?? (SCORED.test(mark) ? ["[", "bond"] : []);
+    if (!kind) return false;
     this.found.push({ kind: kind.toLowerCase(), body: mark.slice(opening.length).trim(), before: this.#line });
+    return true;
   }
 }
 

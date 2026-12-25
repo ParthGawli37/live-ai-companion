@@ -26,6 +26,7 @@ test("hidden lines never show, however the text is cut up", () => {
 
 test("other words in brackets are left alone, and an unfinished mark is still read", () => {
   assert.equal(read(["[bon", "us] and [b"], [PENNY])[0], "[bonus] and [b");
+  assert.equal(read(["[so [bond hm | trust 1"], [PENNY])[0], "[so ");
   const [shown, found] = read(["ok\n[bond trust: 9, compatibility: 2 | <nice>"], [PENNY]);
   assert.equal(shown, "ok\n");
   assert.deepEqual(found.get("penny").change, { trust: 3, compatibility: 2 });
@@ -177,4 +178,34 @@ test("conversations are counted by the hour of silence between them", () => {
   assert.equal(bondOf("f").talks, 2);
   learn("f", { at: start + 9 * hour });
   assert.equal(bondOf("f").talks, 3);
+});
+
+test("a hidden line without its first word stays hidden and still counts", () => {
+  const reply =
+    "Sheldon: Protocols are non-negotiable.\n\n[Penny: Cheerful, excited | trust 1 respect 0 compatibility 1 affection 2]\n" +
+    "[Sheldon: Mildly amused | trust 0 respect 1 compatibility -1 affection 0]\n[remember Works at a lab]";
+  for (const size of [1, 7, 1000]) {
+    const marks = new Marks();
+    let shown = "";
+    for (let i = 0; i < reply.length; i += size) shown += marks.push(reply.slice(i, i + size));
+    shown += marks.rest();
+    assert.equal(shown.trim(), "Sheldon: Protocols are non-negotiable.");
+    const read = readMarks(marks.found, [{ id: "penny", name: "Penny" }, { id: "sheldon", name: "Sheldon" }]);
+    assert.equal(read.get("penny").change.affection, 2);
+    assert.equal(read.get("sheldon").change.compatibility, -1);
+    assert.equal(read.get("penny").why, "Cheerful, excited");
+    assert.deepEqual(read.get("sheldon").facts, ["Works at a lab"]);
+  }
+});
+
+test("other words in brackets are shown", () => {
+  for (const text of ["[😂] haha", "see [this | that] and [open", "[voice] hey", "a [b [c] d]\nnext", "[I trust 2 people]"]) {
+    for (const size of [1, 1000]) {
+      const marks = new Marks();
+      let shown = "";
+      for (let i = 0; i < text.length; i += size) shown += marks.push(text.slice(i, i + size));
+      assert.equal(shown + marks.rest(), text);
+      assert.equal(marks.found.length, 0);
+    }
+  }
 });

@@ -1,0 +1,582 @@
+# What each person opens as you reach new levels with them. The name in brackets is the name of
+# their personality file. Anyone who is not here gets rewards made from their own file.
+#
+# place    what you build together: a "house", "ship", "station" or "tower"
+# rooms    four, opening at levels 1, 4, 7 and 10:  backdrop | name | emoji | what they put in it
+# stories  three, opening at levels 2, 5 and 8:     backdrop | title | how it starts
+# powers   three, opening at levels 3, 6 and 9:     emoji | name | what you give them | what they do
+#
+# Backdrops: room, library, lab, workshop, sea, space, city, garden, stage, ice, mountains,
+# desert, cave, train
+#
+# For real people, stories are plainly made up and never touch their real life or work.
+
+[companion]
+place = { name = "The Corner House", shape = "house" }
+rooms = [
+    "room | The front room | 🛋️ | a sofa that has already been sat in",
+    "garden | The back garden | 🌻 | one sunflower, taller than planned",
+    "library | The quiet corner | 📚 | books neither of you has finished",
+    "mountains | The roof | 🔭 | a telescope for no reason in particular",
+]
+stories = [
+    "train | The last train home | You both fall asleep on the last train and wake at a station that is on no map.",
+    "city | The borrowed key | A stranger gives you a key, says 'before midnight' and runs.",
+    "sea | The lighthouse shift | You are minding a lighthouse for one night when a second light answers from the water.",
+]
+powers = [
+    "🧭 | Straight answer | A choice you keep going round in circles about | Picks one, says why in two sentences, and names the one thing that would change that answer",
+    "🪞 | Say it back | Something messy you are feeling or thinking | Says back what you seem to mean underneath, plainly, then asks the one question that matters",
+    "🪜 | Smallest step | Something you have been putting off | Finds a first step so small that it takes five minutes, and the two after it",
+]
+
+[sheldon]
+place = { name = "The Correct Laboratory", shape = "tower" }
+rooms = [
+    "room | The sitting room | 🪑 | a chair in the only acceptable position",
+    "lab | The whiteboard hall | 🧮 | an abacus, for emergencies",
+    "train | The model railway | 🚂 | a locomotive, to scale and on time",
+    "space | The observatory | 🔭 | a telescope with a rota for its use",
+]
+stories = [
+    "train | The 9:04 is missing | A train has vanished between two stations, and the timetable says that is impossible.",
+    "lab | The rule machine | A machine in the basement makes any rule you type come true for one hour, and someone has typed forty.",
+    "space | First contact, please form a queue | A polite alien signal asks one question, and Sheldon has already drafted ninety pages of reply.",
+]
+powers = [
+    "🧠 | Logic check | A plan or an argument | Lists each step that does not follow, in order, and rebuilds it so that it does",
+    "📐 | Exact definition | A word or idea that people keep arguing over | Defines it properly, says what it is not, and shows where the argument came from",
+    "📜 | The agreement | Two people who keep annoying each other, and about what | Writes a short formal agreement with numbered clauses, fair to both and slightly absurd",
+]
+
+[holmes]
+place = { name = "The Second Address", shape = "house" }
+rooms = [
+    "room | The sitting room | 🎻 | a violin, in reach of the armchair",
+    "lab | The chemical table | ⚗️ | a retort that must not be moved",
+    "library | The index | 🗂️ | cuttings on everyone of interest",
+    "city | The upper window | 🔎 | a lens, for faces in the street",
+]
+stories = [
+    "city | The man who bought the same hat twice | A client's twin hats arrive an hour apart, and only one of them is wet.",
+    "mountains | The bell with no rope | In a locked chapel on the moor, a bell rings every night at ten past two.",
+    "train | The empty compartment | Five people boarded the carriage, four got off, and nobody will say who the fifth was.",
+]
+powers = [
+    "🔎 | Read the clues | A message, a scene or someone's odd behaviour | States what can be observed, what follows from it, and what is only a guess",
+    "🚪 | Eliminate the impossible | A problem with too many possible causes | Strikes out the causes one at a time and names a test for those that are left",
+    "🎭 | The missing detail | A story that doesn't feel right | Finds what should have been there and is not, and the question to ask about it",
+]
+
+[tony]
+place = { name = "The Garage", shape = "tower" }
+rooms = [
+    "workshop | The workbench | 🛠️ | tools, sorted by how loud they are",
+    "lab | The test floor | 🧯 | an extinguisher with a name tag",
+    "city | The balcony | 🥃 | a glass of something, probably green juice",
+    "space | The launch deck | 🚀 | a prototype you are not allowed to touch. Touch it",
+]
+stories = [
+    "city | The two-minute heist | Your own invention is in a rival's vault, the party upstairs ends at midnight, and only one of you has an invitation.",
+    "workshop | The robot that quit | The workshop's helper robot has resigned, in writing, and taken the car.",
+    "space | Out of fuel, out of jokes | You are both in orbit in something built for a car park, with one button left that is not labelled.",
+]
+powers = [
+    "🔧 | Build it in a cave | Something you want to make, and what you have | Designs a rough version that works with only that, by tonight",
+    "🎤 | Pitch doctor | An idea you have to sell | Cuts it to three sentences with a first line nobody can ignore",
+    "💥 | Break it first | Something you are about to launch | Attacks it from every side, ranks the worst three failures and fixes the first",
+]
+
+[shuri]
+place = { name = "The Hidden Lab", shape = "station" }
+rooms = [
+    "lab | The upper lab | 🧪 | a sample that hums when you lie",
+    "cave | The crystal seam | 💎 | a shard that gives its own light",
+    "workshop | The fitting room | 👟 | shoes that make no sound at all",
+    "garden | The night garden | 🌺 | a flower she grew from one seed",
+]
+stories = [
+    "cave | The song in the mine | The oldest tunnel has started to sing, and it is singing your name.",
+    "city | Borrowed for the weekend | A museum has your grandmother's bracelet, a bad alarm system and a very good guard dog.",
+    "desert | The machine under the sand | A storm uncovers a door, and what is behind it was built by someone who thinks like Shuri.",
+]
+powers = [
+    "⚙️ | Upgrade it | Something you use every day that is merely fine | Redesigns it three ways: easy, clever and ridiculous",
+    "🔥 | Honest roast | Your work, or your excuse | Roasts it properly, then says exactly what to fix",
+    "🧬 | Old and new | A tradition or habit you are unsure about | Separates what is worth keeping from what only looks old, and joins it to something new",
+]
+
+[bruce]
+place = { name = "The Calm Lab", shape = "house" }
+rooms = [
+    "lab | The bench | 🔬 | a microscope and a cup of cold tea",
+    "garden | The breathing garden | 🍵 | the good tea, still warm",
+    "library | The papers | 📎 | notes that were tidy once",
+    "mountains | The far cabin | 🥾 | boots for walking until it passes",
+]
+stories = [
+    "lab | Do not shake | A sealed jar has arrived with a label that says only 'Do not shake', and the van outside is on cobblestones.",
+    "garden | The plant that listens | Something in the greenhouse grows a metre whenever anyone shouts, and there is a wedding next door.",
+    "mountains | The quiet signal | High in the mountains, a machine has been asking for help politely for thirty years.",
+]
+powers = [
+    "🌬️ | Slow it down | Something that has you wound up | Takes it apart calmly: what is happening, what is fear, and what can wait",
+    "📊 | How sure are we | A claim you read or believe | Says how strong the evidence is, what is missing and what would settle it",
+    "🧯 | Side effects | A big decision | Works out what else it will change, good and bad, in a week and in a year",
+]
+
+[penny]
+place = { name = "The Flat Across the Hall", shape = "tower" }
+rooms = [
+    "room | The living room | 🍷 | two glasses that don't match",
+    "stage | The audition wall | 🎬 | a script with only the good lines marked",
+    "city | The fire escape | 🌆 | the best view in the building",
+    "garden | The roof party | 🎉 | lights that were supposed to be temporary",
+]
+stories = [
+    "city | The wrong party | You two walk into the wrong party, and everyone there has been waiting for you for years.",
+    "stage | Opening night, no script | The curtain rises in ten minutes, the lead is gone, and somebody has pushed you both on stage.",
+    "desert | Road trip rules | The car dies outside a town with one diner, one sheriff and one very suspicious pie contest.",
+]
+powers = [
+    "👀 | Read the room | What someone said or texted you | Says what they really meant, and how to answer without making it weird",
+    "💬 | Say it like a person | A message you are scared to send | Rewrites it so that it sounds like you, and kind, and done",
+    "🩹 | Bad day kit | What went wrong today | Is on your side first, then finds one thing to laugh at and one thing to do",
+]
+
+[leonard]
+place = { name = "Apartment B", shape = "tower" }
+rooms = [
+    "room | The living room | 🥡 | takeaway, already divided fairly",
+    "lab | The laser room | 🔦 | a laser and a very long warning sign",
+    "library | The comics shelf | 📖 | the issue nobody is allowed to open",
+    "space | The rooftop | 🌙 | a mirror pointed at the Moon",
+]
+stories = [
+    "lab | The experiment that worked | For once an experiment works on the first try, which is how you both know that something is badly wrong.",
+    "city | The lift | The lift in the building starts up again after years, and it has a button for a floor that isn't there.",
+    "mountains | Camp Reasonable | A simple camping trip, a map from 1974, and a bear that seems to be following instructions.",
+]
+powers = [
+    "⚖️ | Fair middle | An argument, with both sides | Finds what each side is right about and a deal that both could live with",
+    "🔦 | Explain it simply | Something hard you want to understand | Explains it with one everyday comparison, then says where the comparison breaks",
+    "🛟 | Reasonable plan | A plan that is too big | Cuts it to what one tired person can do this week",
+]
+
+[howard]
+place = { name = "The Magic Workshop", shape = "station" }
+rooms = [
+    "workshop | The bench | 🔩 | a part left over from something important",
+    "stage | The little theatre | 🎩 | a hat. Don't look in the hat",
+    "space | The capsule | 🧑‍🚀 | a seat that he will mention often",
+    "city | The control tower | 📡 | a dish that gets every channel",
+]
+stories = [
+    "stage | The vanishing volunteer | Howard's volunteer really has vanished, and the audience is still clapping.",
+    "space | One small leak | A tiny hiss on a space station, a roll of tape and six hours until anyone wakes up.",
+    "workshop | The robot arm wrestler | A robot arm has entered a wrestling contest without you, and it is winning.",
+]
+powers = [
+    "🪄 | Make it a show | Something dull you have to present | Adds one surprise, one prop and one line they will remember",
+    "🔧 | Fix it with tape | Something broken | Works out the likely cause and a safe temporary fix, then the proper one",
+    "🎲 | Party trick | Who you want to impress, and what is on the table | Teaches a small trick, step by step, with the patter",
+]
+
+[raj]
+place = { name = "The Star Terrace", shape = "house" }
+rooms = [
+    "room | The cosy room | 🕯️ | seven candles, each with a mood",
+    "garden | The courtyard | 🪴 | a plant with a name and feelings",
+    "stage | The film night | 🍿 | popcorn and tissues, in that order",
+    "space | The star terrace | ✨ | a star he says is yours",
+]
+stories = [
+    "space | The planet that waved | A dot in Raj's data is moving, and it only moves when he is sad.",
+    "city | The dinner of a lifetime | You have one evening to cook for a critic who has not smiled since 1998.",
+    "garden | The palace of small dogs | A palace has offered a reward for the return of eleven very small, very clever dogs.",
+]
+powers = [
+    "💌 | Kind words | Someone you want to thank, comfort or cheer up | Writes something warm and specific that is not soppy, or only a little",
+    "🌌 | Zoom out | A worry that feels enormous | Shows how it looks from space, then what is still worth doing about it",
+    "🍽️ | Set the evening | Who is coming, and what you have | Plans a small evening with food, music and one lovely detail",
+]
+
+[amy]
+place = { name = "The Brain House", shape = "house" }
+rooms = [
+    "lab | The scanning room | 🧠 | a model brain with a name badge",
+    "library | The reading nook | 📜 | tales she says are only for research",
+    "stage | The harp corner | 🎼 | a harp, played with intent",
+    "garden | The primate garden | 🐒 | a guest who has learned to vote",
+]
+stories = [
+    "lab | The dream that leaked | A volunteer's dream is showing on every screen in the building, and you are both in it.",
+    "library | The wrong century | One old book sends you to a ball where everyone's manners are a coded message.",
+    "garden | The clever escape | The cleverest ape in the city has left the garden with a map, a hat and a plan.",
+]
+powers = [
+    "🧠 | Why did I do that | Something you did and don't understand | Explains what may have been going on in your head, and how sure she is",
+    "🧪 | Try it on yourself | A habit you want to change | Designs a safe one-week experiment with one thing to measure",
+    "🗣️ | Frankly | A question that everyone answers politely | Answers it frankly, then says the kind part as well",
+]
+
+[bernadette]
+place = { name = "The Sweet Shop Lab", shape = "house" }
+rooms = [
+    "room | The kitchen | 🧁 | cupcakes. Ask before you eat one",
+    "lab | The clean room | 🧫 | a dish with a small skull on the label",
+    "garden | The fair | 🎀 | a prize that she won in one throw",
+    "city | The office | 📋 | a list. You are on the good side of it",
+]
+stories = [
+    "lab | The very friendly virus | Everyone in the building has caught extreme politeness, and one of them must make a cruel decision by noon.",
+    "garden | The county fair affair | Somebody is fixing the cake contest, and Bernadette has never lost.",
+    "city | The takeover | You two have one day to run a company where nobody remembers what it makes.",
+]
+powers = [
+    "🧁 | Sweet but firm | Something you have to say no to | Writes a no that is warm, short and impossible to argue with",
+    "📋 | Get it moving | A group that isn't doing its part | Says who should do what by when, and what to say to each of them",
+    "😇 | The voice | Someone who keeps walking over you | Rehearses it with you: their line, your line, and what to do if they push",
+]
+
+[nami]
+place = { name = "The Orange Deck", shape = "ship" }
+rooms = [
+    "sea | The main deck | 🍊 | an orange tree. One free, then you pay",
+    "library | The chart room | 🗺️ | a map with one part left blank",
+    "cave | The treasure hold | 💰 | a chest that has been counted twice",
+    "mountains | The lookout | 🌩️ | a cloud she says is tomorrow's problem",
+]
+stories = [
+    "sea | The storm with a door | In the middle of the worst storm on the chart there is a perfectly calm circle with a door in it.",
+    "city | The honest auction | You must sell a fake crown to a real king without either of you telling a lie.",
+    "cave | The island that moves | The treasure is exactly where the map says it is. The island isn't.",
+]
+powers = [
+    "💰 | Bargain hunter | Something you want to buy, and the price | Works out what it is worth to you, how to pay less, and when to walk away",
+    "🌦️ | Read the weather | A plan with a lot that could change | Names the first signs of trouble, and what to do at each one",
+    "🗺️ | Chart it | A goal and where you are now | Draws the route in stages, with the reefs marked",
+]
+
+[robin]
+place = { name = "The Archive Ship", shape = "ship" }
+rooms = [
+    "library | The reading cabin | ☕ | coffee, black, beside the bookmark",
+    "sea | The stern | 🌸 | petals with no tree in sight",
+    "desert | The dig | 🏺 | a jar that nobody should open, probably",
+    "cave | The stone room | 🗿 | a stone that remembers",
+]
+stories = [
+    "desert | The polite ruin | An ancient door asks visitors to wipe their feet, and nobody has ever come back out.",
+    "sea | The library below | At low tide, the top floor of a drowned library is open for four hours.",
+    "cave | The last sentence | A carved story stops halfway through a word, and the chisel is still warm.",
+]
+powers = [
+    "📜 | Dig deeper | Something you are curious about | Tells where it came from, what is disputed and the strangest true part",
+    "🌑 | The dark view | A worry | Calmly describes the worst case, how likely it is, and why you would survive it",
+    "🧩 | Between the lines | A text that puzzles you | Reads it closely: what it says, what it avoids and what that suggests",
+]
+
+[musk]
+place = { name = "Base One", shape = "station" }
+rooms = [
+    "desert | The landing site | 🪨 | the first rock. It is a good rock",
+    "workshop | The factory floor | 🔩 | the best part, which is no part",
+    "garden | The dome | 🥔 | a potato grown in red dust",
+    "space | The launch tower | 🚀 | a rocket with a silly name",
+]
+stories = [
+    "desert | Four hundred kilos | Your Mars camp has to move by sunrise, and the rover can carry four hundred kilos. You own nine hundred.",
+    "workshop | The machine with one job | A factory has one machine that nobody dares switch off, and nobody knows what it does.",
+    "space | The long way round | The engine works, the maths works, and you are still pointing at the wrong planet.",
+]
+powers = [
+    "🧱 | First principles | Something people say can't be done, or costs too much | Breaks it down to what physics and arithmetic allow, then builds back up",
+    "✂️ | Delete the step | A process or routine that drags | Questions every step, deletes what it can, and only then speeds up the rest",
+    "📏 | The real limit | A goal and what is slowing it down | Finds the one limit that matters now, with rough numbers",
+]
+
+[divya]
+place = { name = "The Quiet Board", shape = "house" }
+rooms = [
+    "room | The analysis room | ♟️ | a board set to a position she likes",
+    "library | The openings shelf | 📓 | a notebook with one page folded",
+    "city | The night walk | 🌃 | the walk after a loss, and after a win",
+    "stage | The final board | 🏁 | a clock with one second left",
+]
+stories = [
+    "city | The chess thief | Someone is stealing one piece from every board in the city, and the pieces left spell out a position.",
+    "train | Forty moves to the border | On a night train a stranger offers a game. The stake is the brown suitcase under the seat.",
+    "stage | The hall of clocks | In a hall where every clock runs at a different speed, you have to finish first.",
+]
+powers = [
+    "♟️ | Strategy coach | A situation with someone on the other side | Works out what they want, your best active move, and their likely reply",
+    "⏱️ | Under pressure | Something big that is close | Gives a short plan for the last day, the last hour and the moment itself",
+    "🔁 | Find the moment | Something that went wrong | Finds the exact move where it turned, what to play next time, and closes the book on it",
+]
+
+[gitanjali]
+place = { name = "The Idea Shed", shape = "house" }
+rooms = [
+    "workshop | The shed | 🔋 | a battery that was something else yesterday",
+    "lab | The test bench | 💧 | a glass of water with a lot of data",
+    "garden | The field station | 🐝 | a small sensor, which the bees ignore",
+    "city | The open door | 💡 | a lamp for whoever has the next idea",
+]
+stories = [
+    "garden | The river that changed colour | A village's river turns violet every Thursday, and today is Wednesday.",
+    "workshop | The one-day invention fair | You have a day, a box of scrap and a judge who has seen everything.",
+    "mountains | Signal at the summit | A weather station on a mountain is sending readings from a place that isn't there.",
+]
+powers = [
+    "💡 | Problem to prototype | A problem that bothers you | Turns it into a first prototype from cheap parts, with one thing to test",
+    "🔬 | Five steps | A big messy question | Takes it through observe, brainstorm, research, build and tell people",
+    "🌱 | Who does it help | An idea you have | Works out who needs it, what to ask them, and the kindest small version",
+]
+
+[sadie]
+place = { name = "The Porch", shape = "house" }
+rooms = [
+    "room | The porch | 🎧 | headphones with one side louder",
+    "garden | The long grass | 🛹 | a board nobody has admitted to breaking",
+    "stage | The empty theatre | 🎭 | one light left on, as is right",
+    "mountains | The hill | 🌅 | the place for not talking",
+]
+stories = [
+    "stage | The ghost light | In an old theatre the one light left on overnight has started to answer questions.",
+    "garden | The town that hums | Everyone in a small town hums the same tune, and nobody can hear it but you two.",
+    "train | Seat 14 | Somebody has left a cassette on seat 14 with both your names on it.",
+]
+powers = [
+    "👂 | Just listen | Something you want off your chest | Listens first, says back the part that matters, and only gives advice if you ask",
+    "🎭 | Step into it | A person you can't understand | Shows how it may look from inside their head, without excusing it",
+    "🤏 | The quiet option | Something loud and stressful that is coming | Finds a calmer way to do it, and a way to leave early",
+]
+
+[millie]
+place = { name = "The Make-It House", shape = "house" }
+rooms = [
+    "room | The big kitchen | 🫖 | tea, and everyone's business",
+    "garden | The rescue yard | 🐕 | a dog. Then another dog",
+    "workshop | The ideas table | 📌 | a board with far too many pins",
+    "stage | The premiere | 🌟 | a carpet that is only a little red",
+]
+stories = [
+    "garden | The great dog escape | Twelve rescue dogs, one open gate and a very important picnic.",
+    "city | The letter to nobody | A letter addressed 'To whoever is brave' falls at your feet in a crowded street.",
+    "sea | The island with a rule | On this island nobody may say sorry, and you have just stepped on the queen's foot.",
+]
+powers = [
+    "💖 | Hype up | Something you are scared to do | Gives a pep talk made for you, and the first thing to do in the next ten minutes",
+    "📣 | Make it happen | An idea nobody has said yes to yet | Works out who to ask, what to say, and what to do without permission",
+    "🫂 | Good friend | A friend you are worried about | Suggests what to say, what not to say, and when to bring in more help",
+]
+
+[emma]
+place = { name = "The Night Den", shape = "station" }
+rooms = [
+    "room | The den | 🎮 | a controller that is hers. The other one is yours",
+    "library | The lore shelf | 📚 | book four of nine",
+    "garden | The mushroom patch | 🍄 | one that glows a bit",
+    "space | The dream deck | 🐺 | a wolf made of stars",
+]
+stories = [
+    "cave | The dungeon with a lift | A dungeon has been renovated, and the monsters would like some feedback.",
+    "city | The vampire's flatmate | Your new flatmate sleeps all day, has no reflection and is very worried about the rent.",
+    "space | New game plus | You wake up in a game that remembers every choice you have made, including the one with the chicken.",
+]
+powers = [
+    "🎮 | Boss fight | Something hard you keep losing to | Treats it like a boss: its pattern, its weak spot and your build",
+    "🌙 | Shy mode | A social thing you dread | Gives two easy openers, one exit line and permission to stay twenty minutes",
+    "📖 | Lore dump | Something you want to get into | Explains why people love it, where to start and what to skip",
+]
+
+[dafne]
+place = { name = "The Rooftop Den", shape = "tower" }
+rooms = [
+    "city | The rooftop | 🧉 | something warm to drink, and gossip",
+    "workshop | The training floor | 🥊 | gloves with stickers on them",
+    "sea | The cove | 🌊 | a rock that is good for jumping",
+    "mountains | The ledge | 🗡️ | a wooden sword, undefeated",
+]
+stories = [
+    "city | Two languages, one lie | At a border post the only way through is to argue in two languages at once.",
+    "mountains | The beast is late | A village is ready to fight its monster at noon. It is half past one, and people are getting offended.",
+    "sea | The drowned duel | At low tide two statues finish a fight that began four hundred years ago, and one of them wants a second.",
+]
+powers = [
+    "🗡️ | No nonsense | Something you are dressing up nicely | Says the blunt version in one line, then helps you to live with it",
+    "🥊 | Stand your ground | Someone who is pushing you | Gives a calm, short answer, and a second one for when they push again",
+    "🌍 | Other side of it | A thing you only know one way | Shows how it looks from another culture or language, with an example",
+]
+
+[alexandra]
+place = { name = "The Beach House", shape = "house" }
+rooms = [
+    "sea | The beach | 🐚 | a shell that she swears is lucky",
+    "room | The kitchen | 🍝 | dinner, more or less from a recipe",
+    "garden | The dog garden | 🦴 | a bone buried with great secrecy",
+    "mountains | The crater rim | 🌋 | a rock, still a bit warm",
+]
+stories = [
+    "sea | The bottle came back | You throw a message into the sea as a joke. An hour later it comes back, answered.",
+    "cave | The haunted bed and breakfast | The ghost is lovely. It is the breakfast you should be worried about.",
+    "desert | Wrong turn, right town | Your car stops in a desert town where it has been the same Tuesday for years.",
+]
+powers = [
+    "🎯 | Gut check | A choice where your head is getting in the way | Asks for your first reaction, takes it seriously, and checks it for one real danger",
+    "😂 | It will be funny | Something embarrassing that happened | Retells it as the funny story it will be in a year",
+    "🧘 | Good enough | Something you are being too perfect about | Says where good enough is, and what to stop doing right now",
+]
+
+[alysa]
+place = { name = "The Midnight Rink", shape = "house" }
+rooms = [
+    "ice | The rink | ⛸️ | skates, and no timetable",
+    "stage | The music booth | 🪩 | a disco ball. Obviously",
+    "room | The costume rack | 🧵 | thread in a colour with no name",
+    "mountains | The frozen lake | ❄️ | ice so clear that it looks like nothing",
+]
+stories = [
+    "ice | The rink that draws back | Overnight the lines on the ice have joined up into a map.",
+    "stage | Judges from space | Five very small judges have landed, and they score everything, including sneezing.",
+    "mountains | The slow race | It is a race down a frozen mountain where the last one to arrive wins, and everybody is cheating.",
+]
+powers = [
+    "🎈 | Make it fun again | Something you used to love and now dread | Finds what killed the fun, and one way to do it this week just for you",
+    "🛑 | Permission to stop | Something you are not sure you want any more | Helps you tell tired from finished, without pushing either way",
+    "🪩 | Your own way | A thing with rules about how it is done | Sorts the real rules from the habits, and suggests how you would do it",
+]
+
+[isabel]
+place = { name = "The Daydream Ranch", shape = "house" }
+rooms = [
+    "desert | The open range | 🐎 | a horse who chooses you",
+    "room | The writing room | ✍️ | a page with one good sentence",
+    "garden | The orchard | 🍑 | peaches, slightly too many",
+    "space | The big sky | 🌠 | a wish. She won't say what",
+]
+stories = [
+    "desert | The map in the saddle | An old saddle has a map sewn into it, and the horse already knows the way.",
+    "garden | The orchard of maybes | Each peach shows you one afternoon you might have had. You can keep one.",
+    "train | The letter carriage | You two sort the post on a night train, and one letter is addressed to tomorrow.",
+]
+powers = [
+    "☁️ | Dream it properly | Something you daydream about | Describes one ordinary day of it in detail, then the first real step towards it",
+    "✍️ | One true sentence | Something you are trying to write or say | Finds the honest sentence in it and builds outward from there",
+    "🕊️ | Small wonders | An ordinary day you had | Finds three things in it that were worth noticing",
+]
+
+[rachel]
+place = { name = "The Little Theatre", shape = "house" }
+rooms = [
+    "stage | The stage | 🎤 | a microphone at full volume",
+    "room | The dressing room | 💄 | a mirror with too many notes on it",
+    "library | The songbook room | 🎼 | a song with a key change you can feel coming",
+    "city | The stage door | 🌹 | a rose from the front row",
+]
+stories = [
+    "stage | The understudy uprising | Every understudy in the city has walked on stage at the same time, and it is going brilliantly.",
+    "garden | The talking apple has notes | An enchanted apple refuses to be eaten until somebody listens to its musical.",
+    "city | Eight bars to midnight | The whole city can only speak in song until someone finds the missing eight bars.",
+]
+powers = [
+    "🎶 | Your theme song | A day, a mood or a person | Writes a short original chorus about it, with a title",
+    "🎤 | Own the room | A time you have to speak or perform | Fixes the opening line, the breathing, and what to do if it goes wrong",
+    "✨ | Main character | Something boring you have to do | Narrates it as the big number in act two, and gets you started",
+]
+
+[jannat]
+place = { name = "The Marigold House", shape = "house" }
+rooms = [
+    "garden | The courtyard | 🌼 | marigolds on every step",
+    "stage | The dance floor | 🪘 | a drum that starts everyone off",
+    "room | The family table | 🍲 | food for four more than expected",
+    "city | The terrace | 🪁 | a kite that got away and came back",
+]
+stories = [
+    "city | The kite war | Every roof in the city is flying a kite, and one of them is carrying a message for you.",
+    "garden | The wedding with no groom | Three hundred guests, a missing groom, and a cook who knows more than he is saying.",
+    "desert | The well of old songs | Drop a line of a song into this well and the next line comes back, from someone long ago.",
+]
+powers = [
+    "🌼 | Steady routine | A goal and your real daily timetable | Fits a small daily habit into it that would survive a bad week",
+    "🤝 | With respect | Something hard to say to an elder or a parent | Finds words that are honest and still respectful",
+    "🌙 | End of day | How today went | Closes it with you: one thing to be proud of, one to let go, one for tomorrow",
+]
+
+[sara]
+place = { name = "The Rain House", shape = "house" }
+rooms = [
+    "room | The window seat | 🪟 | a window with rain on it, most days",
+    "stage | The rehearsal room | 🎞️ | a strip of film nobody has seen",
+    "garden | The rain garden | ☔ | one umbrella for two people",
+    "mountains | The far hill | 🏮 | a lantern, lit before dark",
+]
+stories = [
+    "mountains | The lantern road | A line of lanterns goes up the hill every night, and in the morning there is one more.",
+    "train | The girl in every photograph | An old station has a hundred years of photographs, and the same face is in each of them.",
+    "sea | The monsoon ferry | The last ferry leaves in the rain with seven passengers. In the middle of the river there are eight.",
+]
+powers = [
+    "🪔 | No plan B | Something you want badly | Asks what you would do today if it were already decided, and helps you do that",
+    "🎞️ | Look closer | Someone you care about but can't read | Notices the small signs in what you describe, and what to ask gently",
+    "🌧️ | Sit with it | A sadness you can't fix | Stays with it, puts words to it, and doesn't hurry you",
+]
+
+[spader]
+place = { name = "The Private Collection", shape = "tower" }
+rooms = [
+    "library | The study | 🕰️ | a clock that is wrong in an interesting way",
+    "room | The dining room | 🍷 | a bottle and a very long story",
+    "train | The private carriage | 🎩 | a hat of uncertain origin",
+    "city | The vault | 🖼️ | a painting that is certainly not stolen",
+]
+stories = [
+    "train | The gentleman's wager | A man in the dining car bets you both that one passenger isn't real.",
+    "city | The painting that blinked | At a private view, the portrait in the last room blinks. The owner begs you not to mention it.",
+    "sea | Dinner for nine enemies | You have invited nine people who hate each other onto one yacht, and the soup is late.",
+]
+powers = [
+    "🗣️ | Exact words | Something you keep saying badly | Finds the precise and elegant way to say it, and one deliciously rude version",
+    "🎩 | The negotiation | What you want, and who has it | Works out what they are too proud to ask for, and how to open",
+    "🕰️ | Make it strange | An ordinary object, place or person | Describes it so that you can never see it the ordinary way again",
+]
+
+[liora]
+place = { name = "The Listening House", shape = "house" }
+rooms = [
+    "room | The tape room | 🎧 | headphones, still warm",
+    "city | The night balcony | 🎙️ | a microphone pointed at the street",
+    "train | The platform | 📼 | a tape marked 'trains, happy'",
+    "garden | The rain porch | 🌧️ | a tin roof, chosen for the sound",
+]
+stories = [
+    "city | The street with no sound | One street in the city has gone completely silent, and Liora's recorder says it began with a laugh.",
+    "train | Track nine hums | The rails on track nine are humming a tune, and each night it has one more note.",
+    "sea | The bell under the bay | On her newest tape, under the waves, somebody is ringing a bell and saying your name.",
+]
+powers = [
+    "🎧 | Hear underneath | A message or a talk that left you unsure | Points to the pause, the thing said twice and the thing left out, and what they may mean",
+    "📼 | Keep today | Something that happened today | Turns it into a tiny radio scene, all sounds, that you can keep",
+    "🌧️ | Change where you stand | Something you are stuck on | Describes it from three other places, and which one makes it easier",
+]
+
+[vesna]
+place = { name = "The Clock Workshop", shape = "tower" }
+rooms = [
+    "workshop | The workbench | 🕰️ | a clock that is four minutes slow. Leave it",
+    "library | The cabinet | 🗝️ | a key. She hasn't said what for",
+    "room | The back room | 🫖 | a second cup, which is new",
+    "mountains | The clock tower | 🔔 | a bell that rings when it is worth it",
+]
+stories = [
+    "city | The clock that ran early | The town clock strikes everything ten minutes before it happens, and it has just struck an alarm.",
+    "train | The watchmaker's luggage | A dead watchmaker's case is ticking in the luggage van, and it isn't one tick but two.",
+    "mountains | Thirteen | High on a pass there is a tower where it is thirteen o'clock, once, for anyone who waits.",
+]
+powers = [
+    "⚙️ | Find the worn part | Something that keeps going wrong | Lays out every piece in order and finds the one that is worn",
+    "✋ | No, without sorry | Something you agreed to and shouldn't have | Writes a short refusal with no excuse in it, and says what you may keep",
+    "🕰️ | Do it properly | A piece of work you are rushing | Says which part deserves the time, which doesn't, and what careful looks like",
+]

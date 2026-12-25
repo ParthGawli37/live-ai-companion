@@ -75,7 +75,7 @@ Updates are written only while the app is open, a few people in one request, whi
 
 Click the name at the top of a chat to open their profile. Their status window shows your level, the XP on the way to the next one, and five gauges: trust, familiarity, respect, compatibility and affection. They move after every reply, up and down. Each personality judges what you said in their own way, so the same message can please one and annoy another. Familiarity comes from talking and from what they learn about you, and only grows. Being away costs nothing. **View relationship history** lists what moved it and why.
 
-You start at level 0 and climb through ten levels: Stranger, Acquaintance, Familiar, Friendly, Close Friend, Trusted Companion, Confidant, Inner Circle, Special Bond, and a last one that is called Soulmate, Ultimate Bond or, for people based on someone real, Legendary Bond. With them it takes twice as long from level 6 on. A level changes how they talk to you and unlocks something, such as chat colours, a nickname or a ring around their picture. If you drop below it, that closes again. Every level is about friendship, except with the two characters below.
+You start at level 0 and climb through ten levels: Stranger, Acquaintance, Familiar, Friendly, Close Friend, Trusted Companion, Confidant, Inner Circle, Special Bond, and a last one that is called Soulmate, Ultimate Bond or, for people based on someone real, Legendary Bond. With them it takes twice as long from level 6 on. A level changes how they talk to you and brings [rewards](#rewards) that you keep. Small extras, such as chat colours, a nickname or a ring around their picture, close again if you drop below their level. Every level is about friendship, except with the two characters below.
 
 There is room for three Soulmates and three Legendary Bonds at a time. When the places are taken, the next person waits at level 9 until you give one up on that person's profile, or until someone drops a level.
 
@@ -92,6 +92,19 @@ Press **New chat**, then **New group**, pick two to six personalities and give t
 The phone button in a group starts a group call. Everyone is on it, each with a voice of their own when Fish Audio has enough that fit, and the one speaking lights up.
 
 One model writes for the whole group, so each message you send uses one request however many are in it, and carrying on uses one more. Turn that off with **They can text first** in Settings. In a call, each time you speak uses one listening request, as in a call with one person. If nobody speaks for a few seconds they go on by themselves, at most twice in a row.
+
+## Rewards
+
+Each new level with someone brings two rewards. A button in the chat opens them, and everything is kept under **Rewards** in the bar on the left, also if the level drops or you reset the relationship.
+
+- **A card at every level**, from common to legendary, with something they really said in your chats.
+- **A place you build together** at levels 1, 4, 7 and 10: a lab, a ship, a flat. Put something in it, and they answer with something of their own.
+- **Adventures** at levels 2, 5 and 8: a short story you play with them. You choose four times, and each ending you find is saved.
+- **Powers** at levels 3, 6 and 9: something they are good at, such as Sheldon's logic check. Every answer is saved.
+
+They remember your adventures and your place in the chat. Opening new rewards takes one request however many there are, an adventure takes five, and a power or a new thing in the place takes one. Cards need no request to appear: without a service, the app picks the moment itself.
+
+What each person has is in [`personalities/_rewards.toml`](personalities/_rewards.toml). People you add get rewards made from how they think. To write your own, put a file with the same name in `.companion\personalities` in your home folder.
 
 ## Personalities
 

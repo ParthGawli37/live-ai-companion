@@ -2,7 +2,7 @@
 import { el, icon } from "./format.js";
 
 const $ = (id) => document.getElementById(id);
-const ROOTS = ["chats", "status-panel", "calls", "settings"]; // the ones with a button in the bar on the far left
+const ROOTS = ["chats", "status-panel", "rewards-panel", "calls", "settings"]; // the ones with a button in the bar on the far left
 let path = [];
 
 export const place = () => path.at(-1);

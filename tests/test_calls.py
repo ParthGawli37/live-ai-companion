@@ -72,6 +72,14 @@ def test_listening_returns_words_and_ignores_noise(call):
     assert b"whisper-large-v3-turbo" in sent[0].content
 
 
+def test_a_recorded_message_is_sent_on_in_its_own_format(call):
+    page, sent = call({LISTEN: heard(("hi", 0))})
+    for kind, name in (("audio/webm;codecs=opus", b"turn.webm"), ("audio/mp4", b"turn.mp4")):
+        reply = page.post("/api/listen", content=b"x", headers={"content-type": kind})
+        assert reply.json() == {"text": "hi"}
+        assert name in sent[-1].content
+
+
 def test_listening_moves_to_the_second_model_when_the_first_is_used_up(call):
     def handler(request):
         if b"turbo" in request.content:
@@ -198,6 +206,16 @@ def test_a_call_asks_for_spoken_replies(call):
     assert "voice call" not in typed
 
 
+def test_personalities_send_voice_messages_only_when_the_page_allows_it(call):
+    done = 'data: {"choices": [{"delta": {"content": "hey"}}]}\n\ndata: [DONE]\n\n'
+    page, sent = call({"/v1/chat/completions": lambda r: httpx.Response(200, text=done)})
+    body = {"messages": [{"role": "user", "content": "hi"}], "personality": "zed"}
+    for extra in ({}, {"voice": True}, {"voice": True, "call": True}):
+        page.post("/api/chat", json={**body, **extra})
+    prompts = [json.loads(r.content)["messages"][0]["content"] for r in sent]
+    assert ["[voice]" in p for p in prompts] == [False, True, False]
+
+
 def test_fish_and_groq_keys_are_found_without_a_route():
     keys, sources = gather(Settings((), "x"), {"FISH_API_KEY": "f"}, {}, {"groq": "g"}.get)
     assert keys == {"FISH_API_KEY": "f", "GROQ_API_KEY": "g"}
@@ -213,8 +231,9 @@ def test_shipped_settings_are_free_and_every_personality_has_a_voice():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
-def test_page_logic():
+@pytest.mark.parametrize("name", ["call", "voice"])
+def test_page_logic(name):
     done = subprocess.run(
-        ["node", "--test", ROOT / "tests" / "call.test.mjs"], capture_output=True, text=True
+        ["node", "--test", ROOT / "tests" / f"{name}.test.mjs"], capture_output=True, text=True
     )
     assert done.returncode == 0, done.stdout

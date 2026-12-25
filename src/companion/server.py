@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
-from companion.calls import SPOKEN_RULES, Caller, call_routes
+from companion.calls import SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
 from companion.launcher import install, update_commands
@@ -64,6 +64,7 @@ class ChatRequest(BaseModel):
     personality: str | None = None
     nudge: Literal["open", "quiet"] | None = None
     call: bool = False  # the reply will be spoken aloud
+    voice: bool = False  # the reply may include voice messages
 
     @model_validator(mode="after")
     def someone_speaks(self) -> ChatRequest:
@@ -118,6 +119,8 @@ def create_app(
         if request.nudge:
             messages.append({"role": "user", "content": NUDGES[request.nudge]})
         style = SPOKEN_RULES if request.call else settings.texting
+        if request.voice and not request.call:
+            style = f"{style.strip()}\n\n{VOICE_MESSAGES}"
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
         system = person.prompt(rules, texting=not request.call) if person else rules
         system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."

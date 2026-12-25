@@ -1,0 +1,70 @@
+/* The round button is a microphone until there is something to send, as in other messengers. */
+#record { display: none; }
+#composer:has(#input:placeholder-shown) #record { display: grid; }
+#composer:has(#input:placeholder-shown) #send { display: none; }
+
+#send, #record, #send-recording {
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lamp);
+  color: #1d2352;
+}
+
+#recording { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.6rem; }
+#composer:has(#recording:not([hidden])) > :not(#recording) { display: none !important; }
+#send-recording { display: grid; }
+#recorded { font-variant-numeric: tabular-nums; }
+#recorded::before {
+  content: "";
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: #c9304f;
+}
+#meter { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 2rem; overflow: hidden; }
+#meter i { flex: none; width: 3px; min-height: 3px; border-radius: 2px; background: var(--soft); }
+
+.bubble:has(.voice) { width: min(75%, 19rem); white-space: normal; }
+.voice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+.voice .play {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lamp);
+  color: #1d2352;
+}
+.voice .play svg:first-child { fill: currentColor; }
+.voice .play svg:last-child { stroke-width: 4; }
+.voice:not(.playing) .play svg:last-child, .voice.playing .play svg:first-child { display: none; }
+.voice .play svg { width: 1.2rem; height: 1.2rem; }
+.bars { display: flex; align-items: center; justify-content: space-between; height: 2rem; cursor: pointer; }
+.bars i { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
+.bars i.heard { opacity: 1; }
+.voice .length { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.voice .show-words {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.voice .words { grid-column: 1 / -1; margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.voice .computer-voice { grid-column: 1 / -1; font-size: 0.78rem; opacity: 0.75; }

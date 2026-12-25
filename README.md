@@ -65,6 +65,12 @@ When the box is empty, the round button is a microphone: press it, talk, then se
 
 Recordings are saved in your browser and deleted when you clear the chat. Each one you send uses one of the free listening requests above. Like calls, voice messages are off while **This computer** is chosen.
 
+## Status
+
+People post short updates now and then, under **Status** in the bar on the left. An update disappears after 24 hours, and replying to one opens that person's chat. Who posts, how often and about what depends on the person: set `posts` and `posts_about` in a personality file, or **How often they post a status** when you add someone. Nobody posts every day.
+
+Updates are written only while the app is open, a few people in one request, which comes to a few requests a day. Turn them off under **Settings, Chats**.
+
 ## Groups
 
 Press **New chat**, then **New group**, pick two to six personalities and give the group a name. They answer you and each other, and usually only those with something to say speak. Say a name to ask one of them. Click the group's name at the top to change or delete it.

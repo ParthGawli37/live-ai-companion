@@ -17,6 +17,9 @@
   <svg hidden>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.500h16v11H9.500L5 20v-3.500H4z"/><path d="M8 9.500h8M8 12.700h5"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.5 4h3l1.5 4-2 1.500a11 11 0 0 0 5.5 5.500l1.5-2 4 1.500v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4.5 6a2 2 0 0 1 2-2z"/></symbol>
+    <symbol id="i-status" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M8 4.2a9 9 0 0 1 8 0M20 8a9 9 0 0 1 0 8M16 19.8a9 9 0 0 1-8 0M4 16a9 9 0 0 1 0-8"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.200l1.3 2.4 2.7-.6 1 2.6 2.5 1.1-.6 2.7 1.9 1.9-1.9 1.7.4 2.7-2.7.8-1.2 2.5-2.6-.8L12 21.500l-1.8-1.3-2.6.8-1.2-2.5-2.7-.8.4-2.7-1.9-1.7 1.9-1.9-.6-2.7 2.5-1.1 1-2.6 2.7.6z" transform="translate(0 -.4)"/></symbol>
     <symbol id="i-new" viewBox="0 0 24 24"><path d="M4 4.500h16v12H9.500L5 20v-3.500H4z"/><path d="M12 7.500v6M9 10.500h6"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 5.500v.01M12 12v.01M12 18.500v.01" stroke-width="3.2"/></symbol>
@@ -49,6 +52,7 @@
 
   <nav id="rail" aria-label="Main">
     <button type="button" class="icon" data-go="chats" aria-label="Chats" title="Chats"><svg aria-hidden="true"><use href="#i-chat"/></svg><span id="unread-total" class="badge" hidden></span></button>
+    <button type="button" class="icon" data-go="status-panel" aria-label="Status" title="Status"><svg aria-hidden="true"><use href="#i-status"/></svg><span id="status-new" class="badge dot" hidden></span></button>
     <button type="button" class="icon" data-go="calls" aria-label="Calls" title="Calls"><svg aria-hidden="true"><use href="#i-phone"/></svg></button>
     <span class="gap"></span>
     <button type="button" class="icon" data-go="settings" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
@@ -71,6 +75,11 @@
       </div>
       <div id="notices"></div>
       <div id="contacts" class="scroll"></div>
+    </section>
+
+    <section id="status-panel" class="panel" aria-labelledby="status-title" hidden>
+      <header><h1 id="status-title">Status</h1></header>
+      <div id="status-list" class="scroll"></div>
     </section>
 
     <section id="calls" class="panel" aria-labelledby="calls-title" hidden>
@@ -122,6 +131,14 @@
               <label>In a few words<input name="summary" type="text" maxlength="300" placeholder="Shown under their name" autocomplete="off"></label>
               <label>Accent and favourite words<input name="accent" type="text" maxlength="300" autocomplete="off"></label>
               <label>How they text<input name="texting" type="text" maxlength="300" placeholder="Lowercase, lots of emoji" autocomplete="off"></label>
+              <label>How often they post a status
+                <select name="posts">
+                  <option value="often">Often</option>
+                  <option value="sometimes" selected>Sometimes</option>
+                  <option value="rarely">Rarely</option>
+                  <option value="never">Never</option>
+                </select>
+              </label>
             </div>
           </details>
           <label>Voice in calls
@@ -233,6 +250,7 @@
         <label class="switch"><span><strong>Wallpaper drawings</strong></span><input id="doodles" type="checkbox" role="switch"></label>
         <label class="switch"><span><strong>Enter is send</strong><small>When off, Enter starts a new line</small></span><input id="enter-sends" type="checkbox" role="switch"></label>
         <label class="switch"><span><strong>They can text first</strong><small>At most once until you answer</small></span><input id="texts-first" type="checkbox" role="switch"></label>
+        <label class="switch"><span><strong>Status updates</strong><small>People post now and then. Uses a few free requests a day</small></span><input id="statuses" type="checkbox" role="switch"></label>
       </div>
     </section>
 
@@ -311,6 +329,22 @@
     <h2 id="sure-title"></h2>
     <p id="sure-text"></p>
     <form method="dialog" class="buttons"><button value="" class="plain">Cancel</button><button id="sure-yes" value="yes" class="main danger"></button></form>
+  </dialog>
+  <dialog id="viewer" aria-labelledby="viewer-name">
+    <div id="viewer-bars" aria-hidden="true"></div>
+    <header>
+      <span id="viewer-face" class="avatar" aria-hidden="true"></span>
+      <div><h2 id="viewer-name"></h2><p id="viewer-about"></p></div>
+      <button id="viewer-pause" type="button" class="icon" aria-label="Pause" title="Pause" aria-pressed="false"><svg aria-hidden="true"><use href="#i-pause"/></svg><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      <button id="viewer-close" type="button" class="icon" aria-label="Close" title="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <p id="viewer-text" aria-live="polite"></p>
+    <button id="viewer-back" type="button" class="icon" aria-label="Previous" title="Previous"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+    <button id="viewer-next" type="button" class="icon" aria-label="Next" title="Next"><svg aria-hidden="true"><use href="#i-forward"/></svg></button>
+    <form id="viewer-form">
+      <input id="viewer-reply" type="text" maxlength="2000" autocomplete="off" aria-label="Reply">
+      <button type="submit" class="icon" aria-label="Send" title="Send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
+    </form>
   </dialog>
   <dialog id="call-screen" aria-labelledby="call-name">
     <h2 id="call-name"></h2>

@@ -20,6 +20,7 @@ from companion.launcher import COMMANDS, install, update_commands
 from companion.personalities import conversation, group_prompt, pictures, read_all
 from companion.router import Router, recent
 from companion.server import create_app
+from companion.status import read_posts, status_prompt
 
 ROOT = Path(__file__).parents[1]
 HI = [{"role": "user", "content": "hi"}]
@@ -560,6 +561,53 @@ def test_a_group_answers_together_in_one_request(tmp_path):
     assert "group call" in spoken[0]["content"]
     assert "caps" not in spoken[0]["content"]
     assert too_many.status_code == 422
+
+
+def test_statuses_differ_by_person_and_real_people_get_no_made_up_news():
+    people, _ = read_all([ROOT / "personalities"])
+    assert {p.posts for p in people.values()} == {"often", "sometimes", "rarely"}
+    subjects = [subject for p in people.values() for subject in p.posts_about]
+    assert len(subjects) == len(set(subjects)) and all(p.posts_about for p in people.values())
+    prompt = status_prompt(
+        [(people["musk"], ["old post"]), (people["sheldon"], [])], pick=lambda subjects: subjects[0]
+    )
+    assert "Never make up news" in prompt
+    assert people["musk"].posts_about[0] in prompt and people["sheldon"].posts_about[0] in prompt
+    assert "old post" in prompt
+
+
+def test_only_people_who_were_asked_get_a_status():
+    people, _ = read_all([ROOT / "personalities"])
+    text = '**Musk:** "lol: gravity"\nNami: not asked\n- Sheldon: One rule.\nSheldon: Another.\nhm'
+    assert read_posts(text, [people["musk"], people["sheldon"]]) == [
+        {"by": "musk", "text": "lol: gravity"},
+        {"by": "sheldon", "text": "One rule."},
+    ]
+
+
+def test_statuses_take_one_request_and_their_author_remembers_them():
+    sent = []
+
+    def handle(request):
+        sent.append(json.loads(request.content)["messages"][0]["content"])
+        return httpx.Response(200, text=sse("Musk: lol\nSheldon: No."))
+
+    real = httpx.AsyncClient
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            "companion.server.httpx.AsyncClient",
+            lambda **kw: real(transport=httpx.MockTransport(handle)),
+        )
+        app = create_app(Settings((route("a"),), "shared"), ENV, (ROOT / "personalities",))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        posters = [{"id": "musk"}, {"id": "sheldon"}, {"id": "gone"}]
+        posts = client.post("/api/status", json={"posters": posters}).json()["posts"]
+        chat = {"messages": HI, "personality": "musk", "posted": ["lol"], "your_name": "Dana\nX"}
+        client.post("/api/chat", json=chat)
+    assert posts == [{"by": "musk", "text": "lol"}, {"by": "sheldon", "text": "No."}]
+    assert len(sent) == 2
+    assert 'Your status updates showing now, which they can see: "lol"' in sent[1]
+    assert "called Dana X." in sent[1]
 
 
 def test_shipped_groups_leave_room_for_the_chat():

@@ -2,7 +2,7 @@
 import { el, icon } from "./format.js";
 
 const $ = (id) => document.getElementById(id);
-const ROOTS = ["chats", "calls", "settings"]; // the ones with a button in the bar on the far left
+const ROOTS = ["chats", "status-panel", "calls", "settings"]; // the ones with a button in the bar on the far left
 let path = [];
 
 export const place = () => path.at(-1);
@@ -15,7 +15,7 @@ function show(focus) {
   }
   document.body.classList.remove("in-chat");
   const panel = $(place());
-  if (focus) (panel.querySelector("[data-back]") ?? panel.querySelector("input, button")).focus();
+  if (focus) (panel.querySelector("[data-back]") ?? panel.querySelector("input, button"))?.focus();
   panel.dispatchEvent(new Event("shown"));
 }
 

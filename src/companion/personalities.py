@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DELETED = "_deleted.txt"  # ids of people deleted in the app, one per line
+POSTS = ("often", "sometimes", "rarely", "never")
 PICTURE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 # Added in code, not in the files, so it also covers personalities people write themselves.
@@ -66,6 +67,8 @@ class Personality:
     voice_id: str | None = None  # one exact Fish Audio voice
     examples: tuple[Mapping[str, str], ...] = ()
     temperature: float | None = None
+    posts: str = "sometimes"  # how often they post a status, one of POSTS
+    posts_about: tuple[str, ...] = ()
 
     def part(self, *, texting: bool = False) -> str:
         """A short description for a group, where everyone shares one prompt."""
@@ -132,7 +135,11 @@ def read(path: Path) -> Personality:
         thinking = data.get("thinking")
         if thinking is not None and not isinstance(thinking, list):
             raise PersonalityError(f"{path.name}: 'thinking' must be a list")
-        for key in ("thinking", "examples"):
+        if data.get("posts", POSTS[0]) not in POSTS:
+            raise PersonalityError(f"{path.name}: 'posts' must be one of {', '.join(POSTS)}")
+        if not isinstance(data.get("posts_about", []), list):
+            raise PersonalityError(f"{path.name}: 'posts_about' must be a list")
+        for key in ("thinking", "examples", "posts_about"):
             if key in data:
                 data[key] = tuple(data[key])
         return Personality(id=path.stem, **data)

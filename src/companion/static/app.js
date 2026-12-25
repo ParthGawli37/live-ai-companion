@@ -3,6 +3,7 @@ import { deleteGroup, editGroup, groups } from "./groups.js";
 import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { deletePerson, drawDeleted, editPerson } from "./people.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
+import { showing, startStatus } from "./status.js";
 import { Turns } from "./turns.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
@@ -26,6 +27,7 @@ const live = {}; // per chat: { timer, controller, typing } while a reply is on 
 // ---- Saved chats ----
 // Each chat is { log: [{ role, text, at, reaction, voice, by }], unread } and, when they apply, `draft`
 // (text not sent yet), `pinned`, `favourite`, `marked` (as unread) and `kept` (listed though empty).
+// A message that answers a status update has what it said in `status`.
 // `by` is who spoke in a group.
 
 function load() {
@@ -362,6 +364,11 @@ function bubble(message, previous, index) {
     node.classList.add("first");
     if (message.by) node.append(...speaker(message.by));
   }
+  if (message.status) {
+    const quoted = el("div", "quoted");
+    quoted.append(el("strong", "", `${contactOf(current).name} · Status`), el("span", "", message.status));
+    node.append(quoted);
+  }
   if (message.voice) {
     node.append(voiceBubble(message));
   } else {
@@ -525,12 +532,13 @@ function closeChat() {
 
 // The text of a message as the model sees it. In a group each line says who is speaking.
 const historyOf = (id, words = forModel) =>
-  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${nameOf(m.by)}: ` : "") + words(m) }));
+  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${nameOf(m.by)}: ` : "") + about(m) + words(m) }));
+const about = ({ status }) => (status ? `(Replying to your status update "${status}") ` : "");
 
 // Tells the server who should answer.
 function answering(id) {
   const { name, members } = contactOf(id);
-  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id };
+  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map((p) => p.text) };
   return { ...them, your_name: me.name };
 }
 
@@ -561,11 +569,11 @@ function stop(id) {
   run.problem = "";
 }
 
-function send(text, { id = current, voice } = {}) {
+function send(text, { id = current, voice, status } = {}) {
   // A new message interrupts a reply in progress. What already arrived stays, and the next reply
   // takes everything into account, as it would with a person.
   stop(id);
-  chatOf(id).log.push({ role: "user", text, at: Date.now(), ...(voice && { voice }) });
+  chatOf(id).log.push({ role: "user", text, at: Date.now(), ...(voice && { voice }), ...(status && { status }) });
   save();
   changed(id, { arrived: true });
   answerSoon(id);
@@ -1164,6 +1172,17 @@ async function start() {
   tidySounds();
   go("chats", { focus: false });
   drawContacts();
+  startStatus({
+    people: () => people,
+    draw: face,
+    describe,
+    route: chosenRoute,
+    when: (at) => `${day(at)}, ${clock(at)}`,
+    reply(post, text) {
+      openChat(post.by);
+      send(text, { status: post.text });
+    },
+  });
   if (!people.length) throw new Error("There are no personalities to talk to. Add one under New chat.");
   for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
   if (!routes.some((r) => r.configured && !r.local)) {

@@ -70,7 +70,7 @@ const LOOKS_FROM = {
     worn: '<path d="M56 92c-4-68 92-68 88 0" fill="none" stroke="#e8ecff" stroke-width="7"/><rect x="48" y="82" width="15" height="30" rx="7" fill="#e8ecff"/><rect x="137" y="82" width="15" height="30" rx="7" fill="#e8ecff"/>',
   },
   nami: {
-    skin: "#fbd7b5", shade: "#e3a985", hair: "#f58220", fold: "#c05a10", gleam: "#ffc07a", eye: "#8a4b1f", brow: "#c05a10", lip: "#a5553f",
+    skin: "#fbe0c6", shade: "#cf9a80", hair: "#f5820c", fold: "#a84a08", gleam: "#ffd98c", eye: "#9a3d14", brow: "#5a2c12", lip: "#a5553f",
     anime: "waves", tattoo: true, bare: true, top: "#ffffff", legs: "#3f6fb5", shoes: "#d98a3d", cut: "long", thing: "map",
     behind: "", front: "", worn: "",
     collar: '<path d="M56 168h88v9H56zM56 188h88v9H56zM56 208h88v9H56zM56 228h88v9H56zM56 248h88v9H56z" fill="#2d6fc4"/>',
@@ -92,10 +92,10 @@ const LOOKS_FROM = {
     worn: '',
   },
   robin: {
-    skin: "#f7cfae", shade: "#dba283", hair: "#23233a", fold: "#0c0c18", gleam: "#6d78b8", eye: "#3b6fb0", brow: "#23233a", lip: "#a5553f",
+    skin: "#fdeadb", shade: "#eb9f8b", hair: "#12163f", fold: "#05071c", gleam: "#6560d0", eye: "#22a7c6", brow: "#12163f", lip: "#a5553f",
     anime: "straight", top: "#7b3fa0", legs: "#e08fae", shoes: "#4b2a3c", cut: "long", thing: "book",
     behind: "", front: "", worn: "",
-    collar: '<path d="M88 146l12 24 12-24z" fill="#f7cfae"/><path d="M88 146l12 24 12-24 8 4-20 32-20-32z" fill="#e9c64f"/><path d="M100 178v100" stroke="#e9c64f" stroke-width="4"/>',
+    collar: '<path d="M88 146l12 24 12-24z" fill="#fdeadb"/><path d="M88 146l12 24 12-24 8 4-20 32-20-32z" fill="#e9c64f"/><path d="M100 178v100" stroke="#e9c64f" stroke-width="4"/>',
   },
   sheldon: {
     skin: "#f1c6a8", shade: "#dba98a", hair: "#3e2a20", eye: "#23303f", brow: "#3e2a20", lip: "#a5553f",

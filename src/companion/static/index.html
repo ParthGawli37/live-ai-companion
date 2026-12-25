@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TalkVerse</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f0a81c'/></svg>">
+  <script src="repair.js"></script>
   <script>
     // Runs before the page is drawn, so a dark page never flashes white.
     try { document.documentElement.style.colorScheme = localStorage.getItem("theme") || "light dark"; } catch {}
@@ -24,6 +25,7 @@
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.200l1.3 2.4 2.7-.6 1 2.6 2.5 1.1-.6 2.7 1.9 1.9-1.9 1.7.4 2.7-2.7.8-1.2 2.5-2.6-.8L12 21.500l-1.8-1.3-2.6.8-1.2-2.5-2.7-.8.4-2.7-1.9-1.7 1.9-1.9-.6-2.7 2.5-1.1 1-2.6 2.7.6z" transform="translate(0 -.4)"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.2-5.300L19.500 9M19.500 4v5h-5"/></symbol>
     <symbol id="i-new" viewBox="0 0 24 24"><path d="M4 4.500h16v12H9.500L5 20v-3.500H4z"/><path d="M12 7.500v6M9 10.500h6"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 5.500v.01M12 12v.01M12 18.500v.01" stroke-width="3.2"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M11 5.500L4.5 12l6.5 6.5"/></symbol>
@@ -186,7 +188,7 @@
     </section>
 
     <section id="settings" class="panel" aria-labelledby="settings-title" hidden>
-      <header><h1 id="settings-title">Settings</h1></header>
+      <header><button type="button" class="icon" data-back aria-label="Close settings" title="Close settings"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="settings-title">Settings</h1></header>
       <div class="scroll">
         <button type="button" class="item person" data-go="profile"><span class="avatar me" aria-hidden="true"></span><strong id="my-name"></strong><span>Your profile</span></button>
         <hr>
@@ -196,6 +198,7 @@
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
         <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span>Message notifications</span></button>
         <button type="button" class="item" data-go="shortcuts"><svg aria-hidden="true"><use href="#i-keys"/></svg><strong>Keyboard shortcuts</strong><span>Quick actions</span></button>
+        <button type="button" class="item" data-go="repair"><svg aria-hidden="true"><use href="#i-refresh"/></svg><strong>Fix problems</strong><span>Refresh or reset a broken screen</span></button>
         <button type="button" class="item" data-go="help"><svg aria-hidden="true"><use href="#i-help"/></svg><strong>Help</strong><span>About TalkVerse, photo credits</span></button>
       </div>
     </section>
@@ -291,6 +294,21 @@
     <section id="shortcuts" class="panel" aria-labelledby="shortcuts-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="shortcuts-title">Keyboard shortcuts</h1></header>
       <div class="scroll page"><dl id="keys"></dl></div>
+    </section>
+
+    <section id="repair" class="panel" aria-labelledby="repair-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="repair-title">Fix problems</h1></header>
+      <div class="scroll page">
+        <h2>Refresh</h2>
+        <p>Use this when something is stuck or looks wrong. It loads every part of the app again and opens it from the start.</p>
+        <button id="refresh" type="button" class="main">Refresh TalkVerse</button>
+        <hr>
+        <h2>Reset the screen</h2>
+        <p>Use this when a refresh did not help. It also puts theme, text size, wallpaper and the Enter key back to how they came, and sets aside saved entries that are damaged.</p>
+        <button id="reset" type="button" class="plain">Reset the screen</button>
+        <p id="repair-hint" role="status"></p>
+        <p>Both keep your chats, groups, levels, rewards, voices, keys and profile. A call or a reply that is under way stops. If you can't get to this page, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>R</kbd> to refresh.</p>
+      </div>
     </section>
 
     <section id="help" class="panel" aria-labelledby="help-title" hidden>

@@ -1,6 +1,6 @@
 // The settings that live in this browser: how the app looks, who you are, and notifications.
 import { el } from "./format.js";
-import { back, toast } from "./panels.js";
+import { sure, toast } from "./panels.js";
 import { shrink } from "./people.js";
 
 const $ = (id) => document.getElementById(id);
@@ -112,9 +112,22 @@ $("profile-form").addEventListener("submit", (event) => {
     toast("The browser's storage is full, so this lasts until you close the page.");
   }
   drawMe();
-  back();
 });
 drawMe();
+
+// ---- Fixing problems ----
+
+async function fix(act, doing) {
+  $("repair-hint").textContent = doing;
+  if (!(await act())) $("repair-hint").textContent = "TalkVerse is not running. Start it with talk, then try again.";
+}
+$("refresh").addEventListener("click", () => fix(repair.refresh, "Refreshing..."));
+$("reset").addEventListener("click", async () => {
+  const text = "Theme, text size, wallpaper and the Enter key go back to how they came. Your chats, groups, levels, rewards, voices and profile stay.";
+  if (await sure("Reset the screen?", text, "Reset")) fix(repair.reset, "Resetting...");
+});
+$("repair").addEventListener("shown", () => ($("repair-hint").textContent = ""));
+if (repair.fresh) toast("The screen was reset. Your chats are all here.");
 
 // ---- Shortcuts ----
 
@@ -126,7 +139,7 @@ export const SHORTCUTS = [
   ["S", "Settings"],
 ];
 $("keys").append(
-  ...[...SHORTCUTS.map(([key, what]) => [["Ctrl", "Alt", key], what]), [["Esc"], "Go back or close the chat"]].map(
+  ...[...SHORTCUTS.map(([key, what]) => [["Ctrl", "Alt", key], what]), [["Ctrl", "Alt", "R"], "Refresh when something looks broken"], [["Esc"], "Go back or close the chat"]].map(
     ([keys, what]) => {
       const row = el("div");
       const buttons = el("dd");

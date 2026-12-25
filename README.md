@@ -6,7 +6,9 @@ A live AI companion that replies fast, switches between free APIs and a model on
 
 Chats are saved in your browser, on your computer. The person you are chatting with may text first, at most once until you answer; turn that off under **Settings, Chats**.
 
-It is laid out like a desktop messenger. The bar on the left leads to Chats, Calls, Settings and your profile. The chat list has the chats you started; everyone else is under **New chat** or turns up when you search. Right-click a chat to pin it, add it to favourites, mark it as unread, clear it or delete it. Click the name at the top of a chat to see who it is. Theme, text size and wallpaper are under **Settings, Chats**.
+It is laid out like a desktop messenger. The bar on the left leads to Chats, Calls, Settings and your profile. The chat list has the chats you started; everyone else is under **New chat** or turns up when you search. Right-click a chat to pin it, add it to favourites, mark it as unread, clear it or delete it. Click the name at the top of a chat to see who it is. Theme, text size and wallpaper are under **Settings, Chats**. Settings and your profile open over the whole window, and the chat you had open is still there when you go back.
+
+**If something looks broken:** open **Settings, Fix problems**. **Refresh** loads every part of the app again. **Reset the screen** also puts the looks back to how they came and sets damaged saved entries aside. Both keep your chats, groups, levels, rewards, voices, keys and profile. `Ctrl+Alt+R` refreshes from anywhere, and if the app can't open, the same two buttons appear at the top of the page.
 
 ## Start it with one word (Windows)
 

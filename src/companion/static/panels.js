@@ -3,12 +3,29 @@ import { el, icon } from "./format.js";
 
 const $ = (id) => document.getElementById(id);
 const ROOTS = ["chats", "status-panel", "rewards-panel", "calls", "settings"]; // the ones with a button in the bar on the far left
+const WIDE = matchMedia("(min-width: 44.01rem)"); // room for the list of settings and a page next to each other
+const FIRST_PAGE = "profile"; // shown next to the list of settings until another page is picked
 let path = [];
+let before = null; // where you were when you opened settings
 
 export const place = () => path.at(-1);
 
+// Settings fill the whole window: the list on the left with the chosen page next to it, or one of them at a time
+// when the window is narrow. The chat stays as it is behind them.
+export const inSettings = () => path[0] === "settings";
+
 function show(focus) {
-  for (const panel of document.querySelectorAll(".panel")) panel.hidden = panel.id !== place();
+  const settings = inSettings();
+  const left = !settings && document.body.classList.contains("in-settings");
+  const page = place() === "settings" ? FIRST_PAGE : place();
+  for (const panel of document.querySelectorAll(".panel")) {
+    panel.hidden = panel.id !== page && !(settings && panel.id === "settings");
+  }
+  for (const item of document.querySelectorAll("#settings [data-go]")) {
+    item.toggleAttribute("aria-current", item.dataset.go === (path[1] ?? FIRST_PAGE));
+  }
+  document.body.classList.toggle("in-settings", settings);
+  document.body.classList.toggle("on-page", settings && path.length > 1);
   for (const button of document.querySelectorAll("#rail [data-go]")) {
     const here = button.dataset.go === (path.includes("profile") ? "profile" : path[0]);
     button.toggleAttribute("aria-current", here);
@@ -16,11 +33,14 @@ function show(focus) {
   document.body.classList.remove("in-chat");
   const panel = $(place());
   if (focus) (panel.querySelector("[data-back]") ?? panel.querySelector("input, button"))?.focus();
-  panel.dispatchEvent(new Event("shown"));
+  $(page).dispatchEvent(new Event("shown"));
+  if (page !== place()) panel.dispatchEvent(new Event("shown"));
+  if (left) document.dispatchEvent(new Event("left-settings"));
 }
 
 // Shows a panel. A panel that is already on the way here is returned to instead of added again.
 export function go(id, { focus = true } = {}) {
+  if (id === "settings" && !inSettings()) before = { path, chat: document.body.classList.contains("in-chat") };
   if (ROOTS.includes(id)) path = [];
   else if (!path.length) path = ["chats"];
   if (path.includes(id)) path.length = path.indexOf(id);
@@ -30,6 +50,12 @@ export function go(id, { focus = true } = {}) {
 
 // Returns false when there is nothing to go back to.
 export function back() {
+  if (inSettings() && path.length <= (WIDE.matches ? 2 : 1)) {
+    path = before.path.length ? before.path : ["chats"];
+    show(!before.chat);
+    document.body.classList.toggle("in-chat", before.chat);
+    return true;
+  }
   if (path.length < 2) return false;
   path.pop();
   show(true);
@@ -39,8 +65,9 @@ export function back() {
 document.addEventListener("click", (event) => {
   if (event.target.closest("[data-back]")) back();
   const to = event.target.closest("[data-go]")?.dataset.go;
-  // The profile picture in the bar goes there directly, as the Settings button does.
-  if (to === "profile") go("settings", { focus: false });
+  // These settings pages also have a button elsewhere: the profile picture in the bar, and a notice above the chats.
+  // Picking from the list of settings replaces the page that was open next to it.
+  if (["profile", "repair"].includes(to) || (to && event.target.closest("#settings"))) go("settings", { focus: false });
   if (to) go(to);
 });
 

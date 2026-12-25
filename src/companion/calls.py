@@ -445,9 +445,23 @@ class Caller:
         try:
             who = await points_to(voice, self._known(), wish.source, self._client)
         except Unchecked:
-            raise CallError(
-                f'"{title}" could not be checked against Wikipedia just now. Try again in a minute'
-            ) from None
+            # Wikipedia is an auxiliary identity check, not the only rights safeguard. If it is
+            # temporarily unavailable, allow a manual choice only with an explicit permission
+            # or licence declaration and a source. Never treat an unverified voice as the user's
+            # own voice: we cannot establish that while the identity lookup is down.
+            if wish.rights not in {"permission", "licence"}:
+                raise NeedsRights(
+                    f'"{title}" could not be checked against Wikipedia just now. To continue, '
+                    "confirm that the speaker gave permission or that you have a licence, and "
+                    "explain the source. An own-voice declaration cannot be verified right now",
+                    True,
+                ) from None
+            if len(wish.source.strip()) < 3:
+                raise NeedsRights(
+                    f'Explain whose voice "{title}" is and where the permission or licence comes from',
+                    True,
+                ) from None
+            return
 
         # A non-designed voice is never accepted just because its ID is valid. The user must
         # explicitly attest to ownership, the speaker's permission, or a licence, and explain

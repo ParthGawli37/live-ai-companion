@@ -108,6 +108,45 @@ $("person-no-picture").addEventListener("click", () => {
 field.based_on.addEventListener("change", drawBasis);
 field.name.addEventListener("input", drawPicture);
 
+$("person-research").addEventListener("click", async () => {
+  const name = field.name.value.trim();
+  const source = field.character_from.value.trim();
+  if (!name || !source) {
+    $("person-hint").textContent = "Enter the character name and the exact film or series first.";
+    return;
+  }
+  const button = $("person-research");
+  button.disabled = true;
+  button.textContent = "Researching…";
+  $("person-hint").textContent = "Looking up source material and drafting a profile. Review every field before saving.";
+  try {
+    const response = await fetch("/api/personalities/research", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, source }),
+    });
+    const profile = await response.json();
+    if (!response.ok) throw new Error(profile.detail || "Character research failed.");
+    for (const key of ["name", "inspired_by", "character_from", "summary", "speech", "accent", "texting"]) {
+      if (profile[key] !== undefined && field[key]) field[key].value = profile[key] ?? "";
+    }
+    field.based_on.value = "character";
+    field.thinking.value = Array.isArray(profile.thinking) ? profile.thinking.join("\\n") : "";
+    field.sound.value = profile.voice || "";
+    drawBasis();
+    drawPicture();
+    const sources = profile.sources?.map((item) => item.title).filter(Boolean) ?? [];
+    $("person-hint").textContent = sources.length
+      ? `Draft generated. Research references: ${sources.join("; ")}. Verify the portrayal and edit anything inaccurate before saving.`
+      : "Draft generated from available model knowledge; no matching research reference was found. Verify every detail before saving.";
+  } catch (error) {
+    $("person-hint").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Research & fill character profile";
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = (name) => field[name].value.trim();

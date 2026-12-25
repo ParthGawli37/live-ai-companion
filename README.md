@@ -2,7 +2,7 @@
 
 A live AI companion that replies fast, switches between free APIs and a model on your own computer, and can take on configurable personalities.
 
-**Now:** a messenger-style chat with personalities that text like people, and automatic switching between APIs. It also takes live voice calls. **Next:** long-term memory.
+**Now:** a messenger-style chat with personalities that text like people, and automatic switching between APIs. It also takes live voice calls. It remembers you between chats, and each personality has a relationship with you that grows or cools down.
 
 Chats are saved in your browser, on your computer. The person you are chatting with may text first, at most once until you answer; turn that off under **Settings, Chats**.
 
@@ -70,6 +70,20 @@ Recordings are saved in your browser and deleted when you clear the chat. Each o
 People post short updates now and then, under **Status** in the bar on the left. An update disappears after 24 hours, and replying to one opens that person's chat. Who posts, how often and about what depends on the person: set `posts` and `posts_about` in a personality file, or **How often they post a status** when you add someone. Nobody posts every day.
 
 Updates are written only while the app is open, a few people in one request, which comes to a few requests a day. Turn them off under **Settings, Chats**.
+
+## Levels and memories
+
+Click the name at the top of a chat to open their profile. Their status window shows your level, the XP on the way to the next one, and five gauges: trust, familiarity, respect, compatibility and affection. They move after every reply, up and down. Each personality judges what you said in their own way, so the same message can please one and annoy another. Familiarity comes from talking and from what they learn about you, and only grows. Being away costs nothing. **View relationship history** lists what moved it and why.
+
+You start at level 0 and climb through ten levels: Stranger, Acquaintance, Familiar, Friendly, Close Friend, Trusted Companion, Confidant, Inner Circle, Special Bond, and a last one that is called Soulmate, Ultimate Bond or, for people based on someone real, Legendary Bond. With them it takes twice as long from level 6 on. A level changes how they talk to you and unlocks something, such as chat colours, a nickname or a ring around their picture. If you drop below it, that closes again. Every level is about friendship, except with the two characters below.
+
+There is room for three Soulmates and three Legendary Bonds at a time. When the places are taken, the next person waits at level 9 until you give one up on that person's profile, or until someone drops a level.
+
+**Liora and Vesna** are original adult characters, made for this app. If you treat them well, a light romance can grow from level 6 on. Liora warms up easily. Vesna is guarded: she takes twice as long, has a mood of the day, cools off fast and counts lazy replies against you. Real people and characters from shows, comics and films always stay friends.
+
+**What they remember** is listed on the same page. Press the cross to make them forget one thing, or **Reset relationship** to start again from level 0. Something they forgot can come back while it is still in the chat, so delete the message too.
+
+Levels and memories are saved in your browser, like your chats. They are sent along with your messages, so the service that answers sees them. The model scores you in a hidden line of its normal reply, so this uses no extra requests. When a model leaves that line out, simple rules in the app score your message instead.
 
 ## Groups
 

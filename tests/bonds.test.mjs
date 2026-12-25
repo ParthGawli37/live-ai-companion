@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, giveUpPlace, guess, isLimited, learn, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
+
+const PENNY = { id: "penny", name: "Penny", inspired_by: "Penny", character_from: "The Big Bang Theory" };
+const MUSK = { id: "musk", name: "Musk", inspired_by: "Elon Musk" };
+
+function read(pieces, people) {
+  const marks = new Marks();
+  const shown = pieces.map((piece) => marks.push(piece)).join("") + marks.rest();
+  return [shown, readMarks(marks.found, people)];
+}
+
+test("hidden lines never show, however the text is cut up", () => {
+  const reply = "haha [laughs] okay\nsee [1]\n[bond that pun. wow | trust 1 respect +3 compatibility -1 affection 0]\n[remember They live in St. Louis. Since 2020]";
+  for (const size of [1, 2, 3, 7, 1000]) {
+    const [shown, found] = read(reply.match(new RegExp(`[^]{1,${size}}`, "g")), [PENNY]);
+    assert.equal(shown.trim(), "haha [laughs] okay\nsee [1]");
+    assert.deepEqual(found.get("penny"), {
+      change: { trust: 1, respect: 3, compatibility: -1, affection: 0 },
+      why: "that pun. wow",
+      facts: ["They live in St. Louis. Since 2020"],
+    });
+  }
+});
+
+test("other words in brackets are left alone, and an unfinished mark is still read", () => {
+  assert.equal(read(["[bon", "us] and [b"], [PENNY])[0], "[bonus] and [b");
+  const [shown, found] = read(["ok\n[bond trust: 9, compatibility: 2 | <nice>"], [PENNY]);
+  assert.equal(shown, "ok\n");
+  assert.deepEqual(found.get("penny").change, { trust: 3, compatibility: 2 });
+  assert.equal(found.get("penny").why, "nice");
+});
+
+test("in a group each score belongs to who it names, and everyone hears the news", () => {
+  const text =
+    "Musk: lol\n[bond Musk: sloppy | trust -2]\nPenny: [bond Penny: cute | respect 2]\n[bond Penny: aww | respect 1 affection 1]\n" +
+    "[remember Parth: has a cat]\n[bond Bob: hi | trust 3]\n[bond trust 3]";
+  const [, found] = read([text], [PENNY, MUSK]);
+  assert.deepEqual(found.get("musk"), { change: { trust: -2 }, why: "sloppy", facts: ["has a cat"] });
+  assert.deepEqual(found.get("penny"), { change: { respect: 2, affection: 1 }, why: "cute", facts: ["has a cat"] });
+  assert.equal(found.size, 2);
+});
+
+test("a relationship starts at level 0, and Stranger comes with the first chat", () => {
+  assert.equal(bondOf("a").level, 0);
+  assert.equal(scoreOf(bondOf("a")), 0);
+  assert.equal(learn("a", { said: "hi" }), 1);
+  assert.equal(bondOf("a").level, 1);
+  assert.ok(bondOf("old-friend", Array.from({ length: 100 }, (_, i) => i)).level >= 2);
+});
+
+test("good company climbs through every level to the top, and rudeness goes down again", () => {
+  const seen = new Set();
+  let talks = 0;
+  while (bondOf("b").level < 10 && talks < 5000) {
+    talks += 1;
+    learn("b", { change: { trust: 1, respect: 1, compatibility: 1, affection: 1 } });
+    seen.add(bondOf("b").level);
+  }
+  assert.deepEqual([...seen], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.ok(talks > 100 && talks < 600, `${talks} replies`);
+  for (let i = 0; i < 8; i++) learn("b", { change: { trust: -3, affection: -3 } });
+  assert.ok(bondOf("b").level < 10);
+  assert.equal(bestOf("b"), 10);
+  for (let i = 0; i < 400; i++) learn("b", { change: { trust: -3, respect: -3, compatibility: -3, affection: -3 } });
+  assert.ok(bondOf("b").level <= 3);
+  assert.ok(PARTS.every(([part]) => part === "familiarity" || bondOf("b").parts[part] === 0));
+});
+
+test("the top is harder to reach with someone real, and has its own prize", () => {
+  const repliesTo = (level, id, person) => {
+    let talks = 0;
+    while (bondOf(id).level < level) {
+      learn(id, { change: { trust: 1, respect: 1, compatibility: 1, affection: 1 }, person });
+      talks += 1;
+    }
+    return talks;
+  };
+  assert.equal(repliesTo(6, "made-up", PENNY), repliesTo(6, "real", MUSK));
+  assert.ok(repliesTo(10, "real", MUSK) > 1.8 * repliesTo(10, "made-up", PENNY));
+  assert.equal(ringAt(MUSK, 10), "legendary");
+  assert.equal(ringAt(PENNY, 10), "gold");
+  assert.notEqual(unlockAt(MUSK, 10)[0], unlockAt(PENNY, 10)[0]);
+});
+
+test("someone guarded warms up slowly, cools off fast and notices lazy replies", () => {
+  const VESNA = { id: "vesna", name: "Vesna", guarded: true };
+  const kind = { trust: 2, respect: 2, compatibility: 2, affection: 2 };
+  for (let i = 0; i < 20; i++) {
+    learn("easy", { change: kind });
+    learn("hard", { change: kind, person: VESNA });
+  }
+  const [easy, hard] = [scoreOf(bondOf("easy")), scoreOf(bondOf("hard"))];
+  assert.ok(hard < 0.7 * easy);
+  learn("easy", { change: { trust: -2 } });
+  learn("hard", { change: { trust: -2 }, person: VESNA });
+  assert.ok(hard - scoreOf(bondOf("hard")) > easy - scoreOf(bondOf("easy")));
+  const before = scoreOf(bondOf("hard"));
+  learn("hard", { change: kind, said: "ok", person: VESNA });
+  assert.ok(scoreOf(bondOf("hard")) < before);
+});
+
+test("an insult never raises anything, whatever the model says", () => {
+  learn("d", { change: { trust: 3 } });
+  const before = scoreOf(bondOf("d"));
+  learn("d", { change: { trust: 0, respect: 1 }, why: "so funny", said: "you're boring, shut up" });
+  assert.ok(scoreOf(bondOf("d")) < before);
+  assert.notEqual(bondOf("d").moments.at(-1).text, "so funny");
+});
+
+test("a full last level waits until a place is free", () => {
+  const good = { trust: 3, respect: 3, compatibility: 3, affection: 3 };
+  for (let i = 0; i < 400; i++) learn("e", { change: good, full: true });
+  assert.equal(bondOf("e").level, 9);
+  assert.equal(learn("e", { change: good }), 10);
+  giveUpPlace("e");
+  assert.equal(bondOf("e").level, 9);
+  learn("e", { said: "hi" });
+  assert.equal(bondOf("e").level, 9);
+  assert.ok(isLimited({ top_level: "Soulmate" }) && !isLimited({ top_level: "Ultimate Bond" }));
+});
+
+test("a level holds when the score wobbles around its start", () => {
+  const from = LEVELS[4][1];
+  assert.equal(levelFor(from - 1, 4), 4);
+  assert.equal(levelFor(from - 1, 3), 3);
+  assert.equal(levelFor(from - 4, 4), 3);
+  assert.equal(levelFor(0, 9), 1);
+});
+
+test("memories are kept once, sent along, and can be deleted", () => {
+  learn("c", { facts: ["Has a sister called Mia", "has a sister called mia."] });
+  assert.deepEqual(forServer("c").notes, ["Has a sister called Mia"]);
+  forgetNote("c", bondOf("c").notes[0]);
+  assert.deepEqual(forServer("c").notes, []);
+  learn("c", { facts: ["Likes tea"] });
+  resetBond("c");
+  assert.deepEqual(forServer("c", [1, 2]), { trust: 0, familiarity: 0, respect: 0, compatibility: 0, affection: 0, level: 0, notes: [] });
+});
+
+test("without scores from the model your words are read simply", () => {
+  assert.deepEqual(guess("hahaha thanks"), { compatibility: 1, trust: 1 });
+  assert.equal(guess("you are so stupid").respect, -2);
+  assert.deepEqual(guess("my laptop is stupid"), {});
+});
+
+test("the server names the last level", () => {
+  assert.equal(titleOf(MUSK, 10), "Ultimate Bond");
+  assert.equal(titleOf({ ...PENNY, top_level: "Soulmate" }, 10), "Soulmate");
+  assert.equal(titleOf({ ...PENNY, top_level: "Soulmate" }, 9), "Special Bond");
+});
+
+test("XP shows the way to the next level", () => {
+  const [, from] = LEVELS[6];
+  const [, to] = LEVELS[7];
+  assert.equal(xpOf({ level: 6 }, from), 0);
+  assert.equal(xpOf({ level: 6 }, from + 0.72 * (to - from)), 720);
+  assert.equal(xpOf({ level: 6 }, from - 2), 0);
+  assert.equal(xpOf({ level: 9 }, 99), 1000);
+  assert.equal(xpOf({ level: 0 }, 0), 0);
+});
+
+test("conversations are counted by the hour of silence between them", () => {
+  const hour = 3_600_000;
+  const start = 1_800_000_000_000;
+  assert.equal(bondOf("f", [start, start + 1000, start + 3 * hour]).talks, 2);
+  learn("f", { times: [start, start + 3 * hour], at: start + 3 * hour + 5000 });
+  assert.equal(bondOf("f").talks, 2);
+  learn("f", { at: start + 9 * hour });
+  assert.equal(bondOf("f").talks, 3);
+});

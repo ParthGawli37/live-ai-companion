@@ -5,7 +5,9 @@ from __future__ import annotations
 import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+from random import Random
 
 DELETED = "_deleted.txt"  # ids of people deleted in the app, one per line
 POSTS = ("often", "sometimes", "rarely", "never")
@@ -98,10 +100,19 @@ class Personality:
     texting: str | None = None
     voice: str | None = None  # words to find a Fish Audio voice by, for calls
     voice_id: str | None = None  # one exact Fish Audio voice
+    age: int | None = None
+    romance: bool = False  # a light romance can grow; only for original adult characters
+    guarded: bool = False  # much slower to win over, and quicker to cool off
+    moods: tuple[str, ...] = ()  # one of these colours each day
     examples: tuple[Mapping[str, str], ...] = ()
     temperature: float | None = None
     posts: str = "sometimes"  # how often they post a status, one of POSTS
     posts_about: tuple[str, ...] = ()
+
+    @property
+    def is_real(self) -> bool:
+        """Whether they are based on someone real, not on a character or nobody."""
+        return bool(self.inspired_by and not self.character_from)
 
     def part(self, *, texting: bool = False) -> str:
         """A short description for a group, where everyone shares one prompt."""
@@ -140,6 +151,9 @@ class Personality:
         if texting and self.texting:
             voice += f"\nHow you text: {self.texting}"
         parts.append(voice)
+        if self.moods:
+            today = Random(f"{self.id} {date.today()}").choice(self.moods)
+            parts.append(f"Your mood today, to show but not to announce: {today}")
         if self.examples:
             parts.append(
                 "Examples of the style. Do not reuse these lines:\n"
@@ -168,11 +182,15 @@ def read(path: Path) -> Personality:
         thinking = data.get("thinking")
         if thinking is not None and not isinstance(thinking, list):
             raise PersonalityError(f"{path.name}: 'thinking' must be a list")
+        if data.get("romance") and (data.get("inspired_by") or not (data.get("age") or 0) >= 18):
+            raise PersonalityError(
+                f"{path.name}: 'romance' needs an original character with an 'age' of 18 or more"
+            )
         if data.get("posts", POSTS[0]) not in POSTS:
             raise PersonalityError(f"{path.name}: 'posts' must be one of {', '.join(POSTS)}")
         if not isinstance(data.get("posts_about", []), list):
             raise PersonalityError(f"{path.name}: 'posts_about' must be a list")
-        for key in ("thinking", "examples", "posts_about"):
+        for key in ("thinking", "examples", "posts_about", "moods"):
             if key in data:
                 data[key] = tuple(data[key])
         return Personality(id=path.stem, **data)

@@ -1,5 +1,6 @@
 // A live voice call: it listens, answers aloud a sentence at a time, and stops when interrupted.
 import { chat, events } from "./app.js";
+import { Marks } from "./bonds.js";
 import { el } from "./format.js";
 import { captions, spoken, takeSentences } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
@@ -243,6 +244,8 @@ class Call {
     let playing = Promise.resolve();
     let ready = Promise.resolve();
     let problem = "";
+    const said = chat.newWords();
+    const marks = new Marks(); // hidden lines, which are never spoken
 
     const turns = chat.turns();
     const say = (sentence) => {
@@ -283,14 +286,14 @@ class Call {
       let text = "";
       for await (const event of events(response)) {
         if (event.type === "token") {
-          const [sentences, rest] = takeSentences(text + event.text);
+          const [sentences, rest] = takeSentences(text + marks.push(event.text));
           text = rest;
           sentences.forEach(say);
         } else if (event.type === "error") {
           problem = event.message;
         }
       }
-      takeSentences(text, true)[0].forEach(say);
+      takeSentences(text + marks.rest(), true)[0].forEach(say);
       await playing;
       reply.complete = true;
     } catch (error) {
@@ -299,6 +302,7 @@ class Call {
     if (signal.aborted) return;
     if (problem) note(problem);
     this.keep(reply, false);
+    if (!extra && !problem) chat.settle(this.contact.id, marks.found, new Set(reply.said.map((turn) => turn.by)), said);
     this.reply = null;
     this.carryOn();
     if (!problem) this.waitForMore();

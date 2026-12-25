@@ -244,7 +244,7 @@ def test_shipped_settings_are_free_and_every_personality_has_a_voice():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
-@pytest.mark.parametrize("name", ["call", "voice"])
+@pytest.mark.parametrize("name", ["bonds", "call", "voice"])
 def test_page_logic(name):
     done = subprocess.run(
         ["node", "--test", ROOT / "tests" / f"{name}.test.mjs"], capture_output=True, text=True

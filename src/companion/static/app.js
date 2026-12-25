@@ -1,3 +1,5 @@
+import { bondCards, celebrate } from "./bond-card.js";
+import { COLOURS_FROM, Marks, PLACES, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
@@ -26,7 +28,8 @@ const live = {}; // per chat: { timer, controller, typing } while a reply is on 
 
 // ---- Saved chats ----
 // Each chat is { log: [{ role, text, at, reaction, voice, by, to, quote }], unread } and, when they apply,
-// `draft` (text not sent yet), `pinned`, `favourite`, `marked` (as unread) and `kept` (listed though empty).
+// `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
+// (listed though empty).
 // In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
 // A message that answers a status update has what it said in `status`.
 
@@ -85,6 +88,7 @@ const hueOf = (id) => [...id].reduce((hue, letter) => (hue * 31 + letter.codePoi
 function face(node, person) {
   node.style.setProperty("--hue", hueOf(person.id));
   node.textContent = person.name[0];
+  node.dataset.ring = personOf(person.id) ? ringAt(person, levelWith(person.id)) : "";
   if (!person.picture) return;
   const picture = el("img");
   picture.alt = "";
@@ -411,7 +415,7 @@ function messageMenu(message) {
       "Delete",
       async () => {
         const id = current;
-        if (!(await sure("Delete message?", "It is removed from this chat and they will not remember it.", "Delete"))) return;
+        if (!(await sure("Delete message?", "It is removed from this chat. Anything they noted about you stays on their contact page.", "Delete"))) return;
         const { log: messages } = chatOf(id);
         // An answer on its way was written for this message, so it stops too.
         if (message.role === "user" && live[id]?.typing) stop(id);
@@ -466,14 +470,22 @@ function drawChat() {
 // What a contact is, in one line.
 function describe(p) {
   if (p.members) return `AI group: ${[...membersOf(p.id).map((m) => m.name), "you"].join(", ")}`;
-  if (!p.inspired_by) return "AI companion";
+  if (!p.inspired_by) return p.age ? `AI character, ${p.age}` : "AI companion";
   return `AI inspired by ${p.inspired_by}${p.character_from ? `, a character from ${p.character_from}` : ""}`;
 }
 
 function drawStatus() {
   if (!current) return;
   const busy = Boolean(live[current]?.typing);
-  $("status").textContent = busy ? doing(current) : describe(contactOf(current));
+  const p = contactOf(current);
+  const level = p.members ? 0 : levelWith(p.id);
+  $("status").textContent = busy ? doing(current) : describe(p);
+  $("level").hidden = !level;
+  const legendary = level === 10 && isReal(p);
+  $("level").textContent = legendary ? "★ Legendary" : `Lv ${level}`;
+  $("level").classList.toggle("legendary", legendary);
+  $("level").title = level ? `Level ${level}: ${titleOf(p, level)}` : "";
+  document.body.dataset.colour = level >= COLOURS_FROM ? (chats[p.id]?.colour ?? "") : "";
   $("status").classList.toggle("busy", busy);
 }
 
@@ -549,7 +561,44 @@ const about = ({ status }) => (status ? `(Replying to your status update "${stat
 function answering(id) {
   const { name, members } = contactOf(id);
   const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map((p) => p.text) };
-  return { ...them, your_name: me.name };
+  const bonds = Object.fromEntries((members ? them.group : [id]).map((one) => [one, forServer(one, timesOf(one))]));
+  return { ...them, your_name: me.name, bonds };
+}
+
+// ---- Relationships ----
+
+// When you wrote to someone, oldest first.
+const timesOf = (id) => (chats[id]?.log ?? []).filter((m) => m.role === "user").map((m) => m.at);
+
+// Who holds one of the few places at the last level that `person` could have.
+const holders = (person) =>
+  isLimited(person) ? people.filter((p) => p.top_level === person.top_level && levelWith(p.id) === 10) : [];
+const isFull = (person) => holders(person).filter((p) => p.id !== person.id).length >= PLACES;
+
+const levelWith = (id) => bondOf(id, timesOf(id)).level;
+
+// What you said since they last answered.
+function newWords(id) {
+  const { log: messages } = chatOf(id);
+  return messages.slice(messages.findLastIndex((m) => m.role === "assistant") + 1).map((m) => m.text).join("\n");
+}
+
+// Moves the relationships after a reply. `found` are its hidden lines and `spoke` the ids of who spoke.
+function settle(id, found, spoke, said) {
+  const { members } = contactOf(id) ?? {};
+  const those = members ? membersOf(id) : [personOf(id)].filter(Boolean);
+  const read = readMarks(found, those);
+  for (const p of those) {
+    if (!read.has(p.id) && !spoke.has(p.id)) continue;
+    const before = levelWith(p.id);
+    const level = learn(p.id, { ...read.get(p.id), said, times: timesOf(p.id), person: p, full: isFull(p) });
+    if (level !== null) document.dispatchEvent(new CustomEvent("level", { detail: { person: p, level, before } }));
+    if (level > before) celebrate(p, level, face);
+    else if (level !== null) toast(`You and ${p.name} dropped to level ${level}: ${titleOf(p, level)}`);
+  }
+  if (current) portrait($("avatar"), contactOf(current));
+  drawStatus();
+  if (drawer === "info") moveBond?.();
 }
 
 const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
@@ -631,6 +680,7 @@ async function reply(id, nudge = null) {
   run.typing = true;
   changed(id);
 
+  const spoke = new Set();
   let shownAt = 0;
   let voiceNext = null; // the turn where [voice] came alone, so its words are on the next line
   const showWho = (by) => {
@@ -641,7 +691,7 @@ async function reply(id, nudge = null) {
   async function deliver(line) {
     const turn = turns
       ? turns.take(line)
-      : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:\\s+`), "") };
+      : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:(?:\\s+|$)`), "") };
     if (!turn) return;
     let { by, to, text } = turn;
     const answered = chat.log.findLast((m) => (to && to !== "you" ? m.by === to : m.role === "user"));
@@ -687,6 +737,7 @@ async function reply(id, nudge = null) {
       chat.log.push({
         role: "assistant", text, at: shownAt, by, to, ...(voice && { voice }), ...(quote && { quote }),
       });
+      spoke.add(by ?? id);
       run.typing = true;
       if (id !== current || document.hidden) chat.unread += 1;
       const { name: from, picture } = contactOf(id);
@@ -697,9 +748,12 @@ async function reply(id, nudge = null) {
   }
 
   const lines = new Lines();
+  const marks = new Marks();
+  let said = "";
   let problem = "";
   try {
     await hear(chat, controller.signal);
+    said = newWords(id);
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -723,11 +777,11 @@ async function reply(id, nudge = null) {
           `Last reply: ${event.label}, started in ${seconds} s. ${switched.join(" ")}`;
       }
       if (event.type === "token") {
-        for (const line of lines.push(event.text)) await deliver(line);
+        for (const line of lines.push(marks.push(event.text))) await deliver(line);
       }
       if (controller.signal.aborted) return;
     }
-    if (!problem) for (const line of lines.rest()) await deliver(line);
+    if (!problem) for (const line of [...lines.push(marks.rest()), ...lines.rest()]) await deliver(line);
   } catch (error) {
     if (controller.signal.aborted) return;
     problem =
@@ -741,6 +795,7 @@ async function reply(id, nudge = null) {
   run.recording = false;
   // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
   run.problem = nudge ? "" : problem;
+  if (!nudge && !problem) settle(id, marks.found, spoke, said);
   changed(id);
   if (!nudge && !problem) {
     // Friends in a group soon carry on without you. One person waits longer.
@@ -880,19 +935,28 @@ function empty(id, { kept }) {
 }
 
 async function clearChat(p) {
-  if (!(await sure("Clear this chat?", `All messages with ${p.name} are deleted. This cannot be undone.`, "Clear chat"))) return;
+  if (!(await sure("Clear this chat?", `All messages with ${p.name} are deleted. This cannot be undone.${p.members ? "" : " Your relationship and what they remember stay."}`, "Clear chat"))) return;
   empty(p.id, { kept: true });
   changed(p.id);
 }
 
 async function deleteChat(p) {
-  const text = `The chat with ${p.name} is deleted. They stay in your contacts.`;
+  const text = `The chat with ${p.name} is deleted. They stay in your contacts, with your relationship and what they remember.`;
   if (!(await sure("Delete this chat?", text, "Delete chat"))) return;
   if (p.id === current) {
     input.value = "";
     closeChat();
   }
   empty(p.id, { kept: false });
+  drawContacts();
+}
+
+async function resetRelationship(p) {
+  const text = `You and ${p.name} start again at level 0, and they forget what they remember about you. The chat itself stays, so clear that too if they should not read it again.`;
+  if (!(await sure("Reset this relationship?", text, "Reset"))) return;
+  resetBond(p.id);
+  portrait($("avatar"), p);
+  drawStatus();
   drawContacts();
 }
 
@@ -926,6 +990,7 @@ function chatMenu(p) {
 
 // ---- The drawer on the right ----
 
+let moveBond = null; // redraws the relationship on the open contact page
 let drawer = ""; // "info", "find" or "" when it is closed
 
 function closeDrawer() {
@@ -954,6 +1019,7 @@ function openDrawer(what) {
 
 function drawInfo() {
   const p = contactOf(current);
+  moveBond = null;
   $("drawer-title").textContent = p.members ? "Group info" : "Contact info";
   // People who came with the app cannot be changed, only deleted.
   $("edit-contact").hidden = !p.members && !p.own;
@@ -980,7 +1046,41 @@ function drawInfo() {
   } else {
     const about = el("div", "card about-them");
     about.append(el("h3", "", "About"), el("p", "", p.summary));
-    nodes.push(about);
+    const [cards, move] = bondCards(p, { times: () => timesOf(p.id),
+      when,
+      colour: () => chats[p.id]?.colour ?? "",
+      paint(colour) {
+        if (colour) chatOf(p.id).colour = colour;
+        else delete chatOf(p.id).colour;
+        save();
+        drawStatus();
+      },
+      holders: () => holders(p),
+      async giveUp() {
+        const text = `You and ${p.name} go back to level 9, and someone else can have the place.`;
+        if (!(await sure(`Give up your ${p.top_level} place?`, text, "Give it up"))) return;
+        giveUpPlace(p.id);
+        portrait($("avatar"), p);
+        drawStatus();
+        drawContacts();
+        drawInfo();
+      },
+    });
+    moveBond = move;
+    nodes.push(about, ...cards);
+    const shared = groups.filter((g) => g.members.includes(p.id));
+    if (shared.length) {
+      const list = el("div", "card list");
+      list.append(
+        el("h3", "", shared.length === 1 ? "1 group in common" : `${shared.length} groups in common`),
+        ...shared.map((g) => {
+          const row = personRow(portrait, g, membersOf(g.id).map((m) => m.name).join(", "));
+          row.addEventListener("click", () => openChat(g.id));
+          return row;
+        }),
+      );
+      nodes.push(list);
+    }
   }
   const acts = el("div", "card list");
   const act = (name, label, run, danger) => {
@@ -995,6 +1095,7 @@ function drawInfo() {
   };
   const favourite = chats[p.id]?.favourite;
   act("heart", favourite ? "Remove from favourites" : "Add to favourites", () => set(p.id, "favourite", !favourite));
+  if (!p.members) act("undo", "Reset relationship", () => resetRelationship(p), true);
   act("close", "Clear chat", () => clearChat(p), true);
   act("bin", p.members ? "Delete group" : `Delete ${p.name}`, () => removeContact(p), true);
   nodes.push(acts);
@@ -1104,10 +1205,13 @@ const personEvents = {
   },
   async back(person) {
     await loadPeople();
+    // Someone else may have taken their place at the last level.
+    if (levelWith(person.id) === 10 && isFull(personOf(person.id))) giveUpPlace(person.id);
     openChat(person.id);
   },
   async erased(person) {
     delete chats[person.id];
+    eraseBond(person.id);
     save();
     tidySounds();
     await loadPeople();
@@ -1232,6 +1336,8 @@ export const chat = {
     save();
     changed(id, { arrived: true });
   },
+  newWords: () => newWords(current),
+  settle,
   busy: () => Boolean(live[current]?.typing),
   // Remembers a call for the Calls list. `ms` is how long it lasted, or 0 if it never connected.
   called(id, at, ms) {

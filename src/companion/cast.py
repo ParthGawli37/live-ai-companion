@@ -21,6 +21,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from companion.bonds import top_level
 from companion.personalities import DELETED, Personality, Picture, deleted, pictures, read_all
 
 MAX_PICTURE = 1_000_000
@@ -124,6 +125,10 @@ class Cast:
                 "character_from": p.character_from,
                 "picture": picture_link(p.id, face),
                 "picture_credit": face.credit if face else None,
+                "top_level": top_level(p),
+                "age": p.age,
+                "romance": p.romance,
+                "guarded": p.guarded,
                 "own": self._is_own(p.id),
                 "posts": p.posts,
             }

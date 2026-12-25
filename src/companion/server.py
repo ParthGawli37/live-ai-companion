@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
+from companion.bonds import Bond, bond_prompt, score_reminder
 from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.cast import Cast, cast_routes
 from companion.config import ConfigError, Settings, find_places, load
@@ -88,6 +89,7 @@ class ChatRequest(BaseModel):
     nudge: Literal["open", "quiet"] | None = None
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
+    bonds: dict[str, Bond] = {}  # how close each personality is to the person
 
     @model_validator(mode="after")
     def someone_speaks(self) -> ChatRequest:
@@ -143,6 +145,12 @@ def create_app(
         if members:
             reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
             messages.append({"role": "user", "content": reminder})
+        speaking = members or ([person] if person else [])
+        # A message nobody asked for has nothing to score.
+        if not request.nudge:
+            reminder = score_reminder(speaking, request.bonds, group=bool(members))
+            if reminder:
+                messages.append({"role": "user", "content": reminder})
         history = conversation(messages)
         if members:
             name = " ".join(request.group_name.split()) or "Group"
@@ -157,6 +165,9 @@ def create_app(
             system += "\n\nYour status updates showing now, which they can see: "
             system += " / ".join(f'"{post}"' for post in request.posted)
         system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
+        bond = bond_prompt(speaking, request.bonds, group=bool(members), score=not request.nudge)
+        if bond:
+            system += f"\n\n{bond}"
 
         async def lines() -> AsyncIterator[str]:
             async for event in router.reply(

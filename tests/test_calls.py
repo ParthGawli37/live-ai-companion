@@ -135,11 +135,11 @@ def test_speaking_uses_the_free_model_and_a_designed_voice_that_fits(call):
 def test_picking_up_finds_the_voice_or_says_what_is_missing(call):
     page, sent = call({"/model": library(voice("m", "Ravi", ["male"]))}, 'voice="male"')
     status = page.get("/api/call", params={"personality": "zed"}).json()
-    assert status == {"listening": True, "voice": "Ravi", "problem": "", "pause_ms": 700}
+    assert status == {"listening": True, "voices": {"zed": "m"}, "problem": "", "pause_ms": 700}
     page, _ = call({}, 'voice="male"', keys={})
     status = page.get("/api/call", params={"personality": "zed"}).json()
     assert status["listening"] is False
-    assert status["voice"] is None
+    assert status["voices"] == {"zed": None}
     assert "FISH_API_KEY" in status["problem"]
 
 
@@ -162,6 +162,19 @@ def test_a_pinned_voice_skips_the_search(call):
     page, sent = call({"/v1/tts": mp3}, 'voice_id="mine"')
     page.post("/api/speak", json=SAY)
     assert json.loads(sent[0].content)["reference_id"] == "mine"
+
+
+def test_a_group_call_gives_each_person_a_voice_of_their_own(call, tmp_path):
+    (tmp_path / "ann.toml").write_text(PERSON.replace("Zed", "Ann") + 'voice="old male"')
+    voices = library(voice("best", "Old Tom", ["male"]), voice("next", "Dan", ["male"]))
+    page, sent = call({"/model": voices, "/v1/tts": mp3}, 'voice="old male"')
+    group = {"personality": ["zed", "ann", "gone"]}
+    status = page.get("/api/call", params=group).json()
+    assert status["voices"] == {"zed": "best", "ann": "next"}
+    page.post("/api/speak", json={"text": "hi", "personality": "ann", "voice_id": "next"})
+    assert json.loads(sent[-1].content)["reference_id"] == "next"
+    # Called alone, each keeps the voice that suits them best.
+    assert page.get("/api/call", params={"personality": "ann"}).json()["voices"] == {"ann": "best"}
 
 
 @pytest.mark.parametrize(

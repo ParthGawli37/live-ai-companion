@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -30,6 +30,10 @@ every reply.
 markdown.
 - Now and then you may put one sound in square brackets where it happens, such as [laughs] or \
 [sighs]. Nothing else goes in brackets."""
+
+GROUP_CALL_RULES = """\
+- This is a group call. Usually one or two of you speak each time, with one or two short sentences \
+each, on a line of your own that starts with your name."""
 
 
 class CallError(Exception):
@@ -53,20 +57,23 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"\w+", text.lower()))
 
 
-def choose_voice(found: list[dict[str, Any]], person: Personality) -> dict[str, Any] | None:
+def choose_voice(
+    found: list[dict[str, Any]], person: Personality, taken: Collection[str] = ()
+) -> dict[str, Any] | None:
     """The voice that matches most of the wanted words. The last one, male or female, is a must.
 
     A voice that mentions the person behind the personality is skipped, so nobody is copied.
+    One already `taken` by someone else in the call is used only if nothing else fits.
     """
     wanted = person.voice.lower().split()
     person_names = {w for w in _words(person.inspired_by or "") if len(w) > 2}
-    best, best_score = None, 0
+    best, best_score = None, (False, 0)
     for voice in found:
         text = [voice.get("title"), voice.get("description"), *(voice.get("tags") or [])]
         words = _words(" ".join(t for t in text if t))
         if wanted[-1] not in words or words & person_names:
             continue
-        score = sum(w in words for w in wanted)
+        score = (voice["_id"] not in taken, sum(w in words for w in wanted))
         if score > best_score:
             best, best_score = voice, score
     return best
@@ -78,18 +85,22 @@ class Caller:
         self._client = client
         self._groq = keys.get("GROQ_API_KEY")
         self._fish = keys.get("FISH_API_KEY")
-        self._voices: dict[tuple[str, str | None], dict[str, Any]] = {}
+        self._found: dict[str, list[dict[str, Any]]] = {}
 
-    async def pick_up(self, person: Personality) -> dict[str, Any]:
+    async def pick_up(self, people: Sequence[Personality]) -> dict[str, Any]:
         """What the page needs to start a call. Finds the voice now, so the first words are fast."""
-        voice, problem = None, ""
-        try:
-            voice = (await self._voice(person)).get("title")
-        except CallError as exc:
-            problem = str(exc)
+        voices: dict[str, str | None] = {}
+        problem = ""
+        for person in people:
+            # In turn, so that each person in a group gets a voice of their own.
+            try:
+                voices[person.id] = (await self._voice(person, voices.values()))["_id"]
+            except CallError as exc:
+                voices[person.id] = None
+                problem = problem or str(exc)
         return {
             "listening": bool(self._groq),
-            "voice": voice,
+            "voices": voices,
             "problem": problem,
             "pause_ms": self._settings.pause_ms,
         }
@@ -119,23 +130,26 @@ class Caller:
             problem = _problem("Groq", response)
         raise problem or CallError("listen_models in config.toml is empty")
 
-    async def _voice(self, person: Personality) -> dict[str, Any]:
+    async def _voice(
+        self, person: Personality, taken: Collection[str | None] = ()
+    ) -> dict[str, Any]:
         if not self._fish:
             raise CallError("No Fish Audio key. Add FISH_API_KEY to .env")
         if person.voice_id:
-            return {"_id": person.voice_id, "title": person.voice_id}
+            return {"_id": person.voice_id}
         if not (person.voice or "").strip():
             raise CallError(f"Fish Audio: {person.name} has no voice set")
-        key = (person.voice, person.inspired_by)
-        if key in self._voices:
-            return self._voices[key]
         # The full description may match little, so each word is looked up as well.
         searches = dict.fromkeys((person.voice, *person.voice.split()))
-        found = await asyncio.gather(*(self._search(words) for words in searches))
-        voice = choose_voice([v for voices in found for v in voices], person)
+        new = [words for words in searches if words not in self._found]
+        for words, voices in zip(
+            new, await asyncio.gather(*(self._search(words) for words in new)), strict=True
+        ):
+            self._found[words] = voices
+        found = [voice for words in searches for voice in self._found[words]]
+        voice = choose_voice(found, person, taken)
         if voice is None:
             raise CallError(f"Fish Audio: no matching voice for {person.name}")
-        self._voices[key] = voice
         return voice
 
     async def _search(self, words: str) -> list[dict[str, Any]]:
@@ -160,9 +174,15 @@ class Caller:
     def _fish_headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._fish}"}
 
-    async def speak(self, text: str, person: Personality) -> AsyncIterator[bytes]:
-        """Starts the speech and returns its audio (MP3) as it arrives."""
-        voice = await self._voice(person)
+    async def speak(
+        self, text: str, person: Personality, voice_id: str | None = None
+    ) -> AsyncIterator[bytes]:
+        """Starts the speech and returns its audio (MP3) as it arrives.
+
+        `voice_id` is the voice `pick_up` chose, which in a group can differ from the usual one.
+        """
+        if not (self._fish and voice_id):
+            voice_id = (await self._voice(person))["_id"]
         try:
             request = self._client.build_request(
                 "POST",
@@ -170,7 +190,7 @@ class Caller:
                 headers={**self._fish_headers(), "model": self._settings.fish_model},
                 json={
                     "text": text,
-                    "reference_id": voice["_id"],
+                    "reference_id": voice_id,
                     "format": "mp3",
                     "latency": "low",
                 },
@@ -195,6 +215,7 @@ class Caller:
 class SpeakRequest(BaseModel):
     text: Annotated[str, Field(min_length=1, max_length=2000)]
     personality: str
+    voice_id: Annotated[str, Field(max_length=100)] | None = None
 
 
 def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]]) -> APIRouter:
@@ -204,11 +225,12 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         return JSONResponse({"reason": str(exc)}, status_code=502)
 
     @api.get("/call")
-    async def pick_up(personality: str) -> dict:
-        person = people().get(personality)
-        if person is None:
+    async def pick_up(personality: Annotated[list[str], Query(max_length=6)]) -> dict:
+        known = people()
+        callers = [known[id] for id in dict.fromkeys(personality) if id in known]
+        if not callers:
             raise HTTPException(404)
-        return await caller.pick_up(person)
+        return await caller.pick_up(callers)
 
     @api.post("/listen")
     async def listen(request: Request) -> Response:
@@ -231,7 +253,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         if person is None:
             raise HTTPException(404)
         try:
-            audio = await caller.speak(request.text, person)
+            audio = await caller.speak(request.text, person, request.voice_id)
         except CallError as exc:
             return failed(exc)
         return StreamingResponse(audio, media_type="audio/mpeg")

@@ -47,6 +47,24 @@
 }
 @keyframes call-wait { 50% { opacity: 0.6; } }
 
+/* A group call shows everyone, and lights up whoever is speaking. */
+#call-group { display: none; }
+#call-screen.group #call-face { display: none; }
+#call-screen.group #call-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 6.5rem);
+  justify-content: center;
+  gap: 0.9rem 0.4rem;
+  width: 100%;
+  margin: 1.2rem 0;
+  padding: 0;
+  list-style: none;
+}
+#call-group li { display: grid; justify-items: center; gap: 0.35rem; font-size: 0.9rem; }
+#call-group .avatar { width: 4.2rem; height: 4.2rem; font-size: 1.7rem; transition: box-shadow 0.3s; }
+#call-group .speaking { font-weight: 700; }
+#call-group .speaking .avatar { box-shadow: 0 0 0 0.3rem #f0a81c; }
+
 #call-state { font-weight: 700; color: inherit; }
 
 #call-words {

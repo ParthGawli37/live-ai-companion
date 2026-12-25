@@ -25,13 +25,13 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
-from companion.calls import SPOKEN_RULES, Caller, call_routes
+from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.ollama import listening
-from companion.personalities import conversation, read_all
-from companion.router import Router
+from companion.personalities import conversation, group_prompt, read_all
+from companion.router import Router, recent
 
 STATIC = Path(__file__).parent / "static"
 
@@ -42,6 +42,14 @@ NUDGES = {
     "quiet": "(They went quiet for a few minutes. Send one short, light message: a new thought, or "
     "something about what you were discussing. Never ask where they went or guilt them.)",
 }
+
+GROUP_NUDGES = {
+    "open": "(They just opened the group and haven't written yet. One or two of you text first, "
+    "the way friends would: short, and something specific. Never 'how can we help'.)",
+    "quiet": "(They went quiet for a few minutes. One or two of you send one short, light message "
+    "each: a new thought, or a reaction to each other. Never ask where they went or guilt them.)",
+}
+MAX_GROUP = 6
 
 
 class Pages(StaticFiles):
@@ -62,6 +70,8 @@ class ChatRequest(BaseModel):
     messages: Annotated[list[ChatMessage], Field(max_length=2000)]
     route: str | None = None
     personality: str | None = None
+    group: Annotated[list[str], Field(max_length=MAX_GROUP)] = []  # who is in the group chat
+    group_name: Annotated[str, Field(max_length=60)] = ""
     nudge: Literal["open", "quiet"] | None = None
     call: bool = False  # the reply will be spoken aloud
 
@@ -115,19 +125,30 @@ def create_app(
         people, _ = read_all(folders)
         person = people.get(request.personality or settings.personality)
         messages = [m.model_dump() for m in request.messages]
+        members = [people[id] for id in dict.fromkeys(request.group) if id in people]
         if request.nudge:
-            messages.append({"role": "user", "content": NUDGES[request.nudge]})
+            nudges = GROUP_NUDGES if members else NUDGES
+            messages.append({"role": "user", "content": nudges[request.nudge]})
         style = SPOKEN_RULES if request.call else settings.texting
+        if members and request.call:
+            style += f"\n{GROUP_CALL_RULES}"
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
-        system = person.prompt(rules, texting=not request.call) if person else rules
+        history = conversation(messages)
+        if members:
+            name = " ".join(request.group_name.split()) or "Group"
+            system = group_prompt(name, members, rules, texting=not request.call)
+            # Describing several people takes room, so a little less of the chat is sent.
+            history = recent(history, settings.history_chars * 2 // 3)
+        else:
+            system = person.prompt(rules, texting=not request.call) if person else rules
         system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
 
         async def lines() -> AsyncIterator[str]:
             async for event in router.reply(
-                conversation(messages),
+                history,
                 request.route,
                 system=system,
-                temperature=person.temperature if person else None,
+                temperature=person.temperature if person and not members else None,
             ):
                 yield json.dumps(event) + "\n"
 

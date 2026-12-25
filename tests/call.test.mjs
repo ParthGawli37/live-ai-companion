@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { captions, takeSentences } from "../src/companion/static/speech.js";
+import { Turns } from "../src/companion/static/turns.js";
 import { TurnDetector, wav } from "../src/companion/static/vad.js";
 
 const FRAME = 512; // 32 ms at 16 kHz
@@ -69,4 +70,28 @@ test("sentences come out as soon as they are complete", () => {
 
 test("captions leave out stage directions, emoji and markdown", () => {
   assert.equal(captions("[laughs] That's *so* good 😂"), "That's so good");
+});
+
+const SHELDON = { id: "sheldon", name: "Sheldon", inspired_by: "Sheldon Cooper" };
+const JOBS = { id: "jobs", name: "Jobs" };
+const MUNGER = { id: "munger", name: "Munger" };
+
+function speakers(...lines) {
+  const turns = new Turns([SHELDON, JOBS], [SHELDON, JOBS, MUNGER]);
+  return lines.map((line) => {
+    const turn = turns.take(line);
+    return turn && [turn.by, turn.text];
+  });
+}
+
+test("each line of a group reply goes to the person it names", () => {
+  assert.deepEqual(
+    speakers("Jobs: No.", "it's ugly", "**Sheldon:** That is subjective.", "Sheldon Cooper: Note: wrong", "Jobs:", "[react 😂]"),
+    [["jobs", "No."], ["jobs", "it's ugly"], ["sheldon", "That is subjective."], ["sheldon", "Note: wrong"], ["jobs", ""], ["jobs", "[react 😂]"]],
+  );
+  assert.deepEqual(speakers("no name yet"), [["sheldon", "no name yet"]]);
+});
+
+test("lines for the person, or for someone who left the group, are dropped", () => {
+  assert.deepEqual(speakers("You: I agree", "so true", "Munger: hello", "Jobs: ok"), [null, null, null, ["jobs", "ok"]]);
 });

@@ -1,5 +1,6 @@
 // A live voice call: it listens, answers aloud a sentence at a time, and stops when interrupted.
 import { chat, events } from "./app.js";
+import { el } from "./format.js";
 import { captions, spoken, takeSentences } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
@@ -11,21 +12,23 @@ let call = null;
 // ---- Speaking ----
 
 class Speaker {
-  constructor(personality, useFish, onProblem) {
+  // `voices` holds the Fish Audio voice of each person, or null where there is none.
+  constructor(voices, onProblem) {
     this.output = new AudioContext();
-    this.personality = personality;
-    this.useFish = useFish;
+    this.voices = voices;
+    this.order = Object.keys(voices);
+    this.useFish = true;
     this.onProblem = onProblem;
   }
 
   // Returns something that can be played later, so the next sentence is ready in time.
-  async prepare(text, signal) {
-    if (this.useFish) {
+  async prepare(text, by, signal) {
+    if (this.useFish && this.voices[by]) {
       try {
         const response = await fetch("/api/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: spoken(text), personality: this.personality }),
+          body: JSON.stringify({ text: spoken(text), personality: by, voice_id: this.voices[by] }),
           signal,
         });
         if (!response.ok) throw new Error((await response.json()).reason);
@@ -37,7 +40,7 @@ class Speaker {
         this.onProblem(`${error.message}. Using this computer's own voice.`);
       }
     }
-    return () => this.playBuiltIn(captions(text), signal);
+    return () => this.playBuiltIn(captions(text), by, signal);
   }
 
   playSound(sound, signal) {
@@ -50,10 +53,11 @@ class Speaker {
     });
   }
 
-  playBuiltIn(text, signal) {
+  playBuiltIn(text, by, signal) {
     return new Promise((resolve) => {
       if (!text || !window.speechSynthesis) return resolve();
       const line = new SpeechSynthesisUtterance(text);
+      if (this.order.length > 1) this.disguise(line, this.order.indexOf(by));
       line.onend = line.onerror = resolve;
       signal.addEventListener("abort", () => {
         speechSynthesis.cancel();
@@ -61,6 +65,15 @@ class Speaker {
       });
       speechSynthesis.speak(line);
     });
+  }
+
+  // The computer has few voices, so people in a group also differ in pitch.
+  disguise(line, place) {
+    const voices = speechSynthesis.getVoices();
+    const language = (voices.find((v) => v.default)?.lang ?? navigator.language).slice(0, 2);
+    const fitting = voices.filter((v) => v.localService && v.lang.startsWith(language));
+    if (fitting.length) line.voice = fitting[place % fitting.length];
+    line.pitch = [1, 0.75, 1.3, 0.9, 1.15, 0.6][place % 6];
   }
 
   pause() {
@@ -85,9 +98,13 @@ class Speaker {
 const PICKED_UP =
   "(The call has just connected. Answer it with a short, natural hello, the way you would pick up the phone.)";
 
+const GROUP_PICKED_UP =
+  "(The group call has just connected. One or two of you say a short, natural hello, the way friends join a call.)";
+
 class Call {
-  constructor(person) {
-    this.person = person;
+  constructor(contact, members) {
+    this.contact = contact;
+    this.members = members;
     this.over = new AbortController();
     this.muted = false;
     this.talking = false; // the person is speaking right now
@@ -103,7 +120,8 @@ class Call {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     if (this.over.signal.aborted) return this.releaseMic();
-    const response = await fetch(`/api/call?personality=${encodeURIComponent(this.person.id)}`, {
+    const who = new URLSearchParams(this.members.map((p) => ["personality", p.id]));
+    const response = await fetch(`/api/call?${who}`, {
       signal: this.over.signal,
     });
     if (!response.ok) throw new Error("Restart the companion to get calls working.");
@@ -113,7 +131,7 @@ class Call {
         "Calls need a free Groq key to hear you. Save it in Sentinel or the .env file, then restart.",
       );
     }
-    this.speaker = new Speaker(this.person.id, setup.voice !== null, note);
+    this.speaker = new Speaker(setup.voices, note);
     note(setup.problem ? `${setup.problem}. Using this computer's own voice.` : "");
     this.detector = new TurnDetector({ pauseMs: setup.pause_ms });
     this.input = new AudioContext({ sampleRate: RATE });
@@ -125,7 +143,7 @@ class Call {
     this.began = Date.now();
     this.clock = setInterval(() => this.tick(), 1000);
     this.tick();
-    this.answer({ role: "user", content: PICKED_UP });
+    this.answer({ role: "user", content: this.contact.members ? GROUP_PICKED_UP : PICKED_UP });
   }
 
   tick() {
@@ -170,7 +188,7 @@ class Call {
     if (this.over.signal.aborted) return;
     if (text) {
       this.interrupt();
-      chat.show("user", text, this.person.id);
+      chat.show("user", text, this.contact.id);
       $("call-you").textContent = text;
       $("call-them").textContent = "";
       this.answer();
@@ -182,7 +200,7 @@ class Call {
     if (this.talking || this.working) return;
     this.speaker.resume();
     for (const go of this.waiting.splice(0)) go();
-    show(this.reply ? (this.reply.playing ? "speaking" : "thinking") : "listening");
+    show(this.reply ? (this.reply.playing ? "speaking" : "thinking") : "listening", this.reply?.by);
   }
 
   interrupt() {
@@ -195,8 +213,15 @@ class Call {
   keep(reply, cutOff) {
     if (reply.kept) return;
     reply.kept = true;
-    const text = captions(reply.said.join(" "));
-    if (text) chat.show("assistant", cutOff && !reply.complete ? `${text} …` : text, this.person.id);
+    const parts = []; // what each person said, in order
+    for (const { by, text } of reply.said) {
+      if (parts.length && parts.at(-1).by === by) parts.at(-1).text += ` ${text}`;
+      else parts.push({ by, text });
+    }
+    if (cutOff && !reply.complete && parts.length) parts.at(-1).text += " …";
+    for (const { by, text } of parts) {
+      if (captions(text)) chat.show("assistant", captions(text), this.contact.id, this.contact.members && by);
+    }
   }
 
   async answer(extra) {
@@ -207,17 +232,23 @@ class Call {
     let ready = Promise.resolve();
     let problem = "";
 
+    const turns = chat.turns();
     const say = (sentence) => {
+      const turn = turns ? turns.take(sentence) : { by: this.members[0].id, text: sentence };
+      if (!turn?.text) return;
+      const { by, text } = turn;
       // One at a time keeps the order and stays gentle on the free limit.
-      const clip = ready.then(() => this.speaker.prepare(sentence, signal));
+      const clip = ready.then(() => this.speaker.prepare(text, by, signal));
       ready = clip.catch(() => {});
       playing = playing.then(async () => {
         const play = await clip;
         while (this.talking || this.working) await new Promise((go) => this.waiting.push(go));
         if (signal.aborted) return;
         reply.playing = true;
-        reply.said.push(sentence);
-        $("call-them").textContent = captions(reply.said.join(" "));
+        if (reply.by !== by) $("call-them").textContent = "";
+        reply.by = by;
+        reply.said.push(turn);
+        $("call-them").textContent += ` ${captions(text)}`;
         this.carryOn();
         await play();
       });
@@ -231,7 +262,7 @@ class Call {
         body: JSON.stringify({
           messages: extra ? [...chat.history(), extra] : chat.history(),
           route: chat.route(),
-          personality: this.person.id,
+          ...chat.answering(),
           call: true,
         }),
         signal,
@@ -294,9 +325,24 @@ const STATES = {
   speaking: "Speaking. Talk to interrupt",
 };
 
-function show(state) {
+function show(state, by) {
   screen.dataset.state = state;
   $("call-state").textContent = STATES[state];
+  for (const tile of $("call-group").children) {
+    const speaking = state === "speaking" && tile.dataset.person === by;
+    tile.classList.toggle("speaking", speaking);
+    if (speaking) $("call-state").textContent = `${tile.querySelector(".name").textContent} is speaking. Talk to interrupt`;
+  }
+}
+
+function tile(person) {
+  const node = el("li");
+  node.dataset.person = person.id;
+  const picture = el("span", "avatar");
+  picture.setAttribute("aria-hidden", "true");
+  chat.portrait(picture, person);
+  node.append(picture, el("span", "name", person.name));
+  return node;
 }
 
 function note(text) {
@@ -309,12 +355,14 @@ function setMuted(muted) {
 }
 
 $("call").addEventListener("click", async () => {
-  const person = chat.person();
-  if (!person || call) return;
+  const contact = chat.contact();
+  const members = chat.members();
+  if (!members.length || call) return;
   chat.hush();
-  $("call-face").textContent = person.name[0];
-  $("call-face").style.setProperty("--hue", $("avatar").style.getPropertyValue("--hue"));
-  $("call-name").textContent = person.name;
+  screen.classList.toggle("group", Boolean(contact.members));
+  $("call-group").replaceChildren(...(contact.members ? members.map(tile) : []));
+  if (!contact.members) chat.portrait($("call-face"), contact);
+  $("call-name").textContent = contact.name;
   $("call-about").textContent = $("status").textContent;
   for (const id of ["call-time", "call-you", "call-them"]) $(id).textContent = "";
   note("");
@@ -327,7 +375,7 @@ $("call").addEventListener("click", async () => {
     $("call-state").textContent = "Not connected";
     return;
   }
-  const mine = new Call(person);
+  const mine = new Call(contact, members);
   call = mine;
   try {
     await mine.start();

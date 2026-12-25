@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +21,27 @@ are guessing. Don't discuss or make up details of their private life.
 CHARACTER_RULES = """\
 You are an AI playing in the style of {person}, a fictional character from {source}. If asked, \
 say so. Write new lines and don't recite dialogue from it."""
+
+# One model writes for the whole group, so a group costs one request however many are in it.
+GROUP_RULES = """\
+This is a group chat called "{group}". In it are the person you are talking with and {names}. \
+You write for {names}. The person writes for themselves: never write their lines or say what \
+they do.
+- Start every line with the speaker's name and a colon, like "{first}: text". Use the names \
+exactly as given.
+- Not everyone answers every time. Usually one to three of them speak. Whoever has something real \
+to say goes first, and quieter ones join when the subject is theirs.
+- If the person speaks to someone by name, that one answers. The others join only if they can't \
+resist.
+- They talk to each other as well as to the person: agree, tease, argue, build on or correct what \
+someone just said. Each has their own opinion, and they don't all agree.
+- Keep each voice so distinct that it is clear who is speaking without the name.
+- Stop while it is still the person's turn to say something. Don't let the group talk on without \
+them.
+- They are all AIs in the style of the people named below, never those people. If asked, say so. \
+Never present a line as a real quote unless certain of it, never claim to have lived someone's \
+life, and don't make up details of a real person's private life. No flirting, romance or sexual \
+content."""
 
 
 class PersonalityError(Exception):
@@ -42,6 +63,21 @@ class Personality:
     voice_id: str | None = None  # one exact Fish Audio voice
     examples: tuple[Mapping[str, str], ...] = ()
     temperature: float | None = None
+
+    def part(self, *, texting: bool = False) -> str:
+        """A short description for a group, where everyone shares one prompt."""
+        lines = [f"## {self.name}"]
+        if self.character_from:
+            lines.append(f"In the style of {self.inspired_by}, from {self.character_from}.")
+        elif self.inspired_by:
+            lines.append(f"Inspired by {self.inspired_by}.")
+        lines.append("Thinks: " + " ".join(self.thinking))
+        lines.append(f"Talks: {self.speech}")
+        if self.accent:
+            lines.append(f"Accent, through word choice only: {self.accent}")
+        if texting and self.texting:
+            lines.append(f"Texts: {self.texting}")
+        return "\n".join(lines)
 
     def prompt(self, shared_rules: str, *, texting: bool = False) -> str:
         parts = [f"Your name in this chat is {self.name}."]
@@ -71,6 +107,15 @@ class Personality:
                 + "\n".join(f"Them: {e['them']}\nYou:\n{e['you']}" for e in self.examples)
             )
         return "\n\n".join(parts)
+
+
+def group_prompt(
+    group: str, people: Sequence[Personality], shared_rules: str, *, texting: bool = False
+) -> str:
+    names = [p.name for p in people]
+    listed = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+    rules = GROUP_RULES.format(group=group, names=listed, first=names[0])
+    return "\n\n".join([shared_rules.strip(), rules, *(p.part(texting=texting) for p in people)])
 
 
 def read(path: Path) -> Personality:

@@ -1,4 +1,6 @@
 import { Lines, el, format, onlyEmoji, plain } from "./format.js";
+import { editGroup, groups } from "./groups.js";
+import { Turns } from "./turns.js";
 
 const $ = (id) => document.getElementById(id);
 const APP = document.title;
@@ -17,7 +19,7 @@ const chats = load();
 const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
 
 // ---- Saved chats ----
-// Each chat is { log: [{ role, text, at, reaction }], unread }.
+// Each chat is { log: [{ role, text, at, reaction, by }], unread }. `by` is who spoke in a group.
 
 function load() {
   try {
@@ -38,6 +40,10 @@ function save() {
 
 const chatOf = (id) => (chats[id] ??= { log: [], unread: 0 });
 const personOf = (id) => people.find((p) => p.id === id);
+const contactOf = (id) => groups.find((g) => g.id === id) ?? personOf(id);
+// Who is in a group. Empty for a chat with one person.
+const membersOf = (id) => (contactOf(id)?.members ?? []).map(personOf).filter(Boolean);
+const nameOf = (id) => personOf(id)?.name ?? "Someone";
 const runOf = (id) => (live[id] ??= {});
 
 // ---- Times ----
@@ -67,11 +73,31 @@ function face(node, person) {
   node.textContent = person.name[0];
 }
 
+// The picture of a person, or two of its members for a group.
+function portrait(node, contact) {
+  const isGroup = Boolean(contact.members);
+  node.classList.toggle("group", isGroup);
+  if (!isGroup) return face(node, contact);
+  node.replaceChildren(
+    ...membersOf(contact.id).slice(0, 2).map((p) => {
+      const small = el("span", "avatar");
+      face(small, p);
+      return small;
+    }),
+  );
+}
+
+function typingText(id) {
+  const typing = live[id]?.typing;
+  return typing && (typing === true ? "typing…" : `${nameOf(typing)} is typing…`);
+}
+
 function drawContacts() {
   const wanted = $("search").value.trim().toLowerCase();
-  const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? 0;
-  const shown = people
-    .filter((p) => `${p.name} ${p.inspired_by ?? ""}`.toLowerCase().includes(wanted))
+  const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? p.made ?? 0;
+  const known = (p) => [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""}`).join(" ");
+  const shown = [...groups, ...people]
+    .filter((p) => known(p).toLowerCase().includes(wanted))
     .sort((a, b) => latest(b) - latest(a));
   const focused = document.activeElement?.dataset?.person;
   $("contacts").replaceChildren(
@@ -84,10 +110,13 @@ function drawContacts() {
       row.setAttribute("aria-current", String(p.id === current));
       const avatar = el("span", "avatar");
       avatar.setAttribute("aria-hidden", "true");
-      face(avatar, p);
-      let preview = p.summary;
-      if (live[p.id]?.typing) preview = "typing…";
-      else if (last) preview = (last.role === "user" ? "You: " : "") + plain(last.text);
+      portrait(avatar, p);
+      let preview = p.members ? membersOf(p.id).map((m) => m.name).join(", ") : p.summary;
+      if (live[p.id]?.typing) preview = typingText(p.id);
+      else if (last) {
+        const from = last.role === "user" ? "You: " : last.by ? `${nameOf(last.by)}: ` : "";
+        preview = from + plain(last.text);
+      }
       row.append(avatar, el("strong", "", p.name), el("span", "last", preview));
       if (last) row.append(timeTag(last.at, day(last.at) === "Today" ? clock(last.at) : day(last.at)));
       if (unread) row.append(el("span", "badge", String(unread)));
@@ -105,10 +134,23 @@ function drawContacts() {
 const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 150;
 const toBottom = () => log.scrollTo(0, log.scrollHeight);
 
+// The picture and name above what someone says in a group.
+function speaker(id) {
+  const picture = el("span", "avatar");
+  picture.setAttribute("aria-hidden", "true");
+  const name = el("strong", "speaker", nameOf(id));
+  face(picture, personOf(id) ?? { id, name: "?" });
+  name.style.setProperty("--hue", picture.style.getPropertyValue("--hue"));
+  return [picture, name];
+}
+
 function bubble(message, previous) {
   const mine = message.role === "user";
   const node = el("div", `bubble ${mine ? "mine" : "theirs"}`);
-  if (previous?.role !== message.role) node.classList.add("first");
+  if (previous?.role !== message.role || previous.by !== message.by) {
+    node.classList.add("first");
+    if (message.by) node.append(...speaker(message.by));
+  }
   if (onlyEmoji(message.text)) node.classList.add("big");
   format(message.text, node);
   node.append(timeTag(message.at));
@@ -121,6 +163,7 @@ function bubble(message, previous) {
 
 function drawChat() {
   const messages = chatOf(current).log;
+  log.classList.toggle("group", Boolean(contactOf(current).members));
   const nodes = [];
   messages.forEach((message, i) => {
     const previous = messages[i - 1];
@@ -130,6 +173,7 @@ function drawChat() {
   const run = live[current];
   if (run?.typing) {
     const dots = el("div", "bubble theirs first typing");
+    if (personOf(run.typing)) dots.append(speaker(run.typing)[0]);
     dots.append(el("i"), el("i"), el("i"));
     nodes.push(dots);
   }
@@ -146,13 +190,14 @@ function drawChat() {
 }
 
 function drawStatus() {
-  const p = personOf(current);
+  const p = contactOf(current);
   let about = "AI companion";
+  if (p.members) about = `AI group: ${[...membersOf(current).map((m) => m.name), "you"].join(", ")}`;
   if (p.inspired_by) {
     about = `AI inspired by ${p.inspired_by}`;
     if (p.character_from) about += `, a character from ${p.character_from}`;
   }
-  $("status").textContent = live[current]?.typing ? "typing…" : about;
+  $("status").textContent = typingText(current) || about;
 }
 
 // Redraws whatever a change to chat `id` touches.
@@ -171,8 +216,10 @@ function openChat(id, { focus = true } = {}) {
   current = id;
   localStorage.setItem("person", id);
   document.body.classList.toggle("in-chat", focus);
-  const p = personOf(id);
-  face($("avatar"), p);
+  const p = contactOf(id);
+  portrait($("avatar"), p);
+  $("edit-group").hidden = !p.members;
+  $("call").ariaLabel = $("call").title = p.members ? "Group call" : "Voice call";
   $("name").textContent = p.name;
   chatOf(id).unread = 0;
   save();
@@ -185,6 +232,16 @@ function openChat(id, { focus = true } = {}) {
 }
 
 // ---- Replies ----
+
+// The text of a message as the model sees it. In a group each line says who is speaking.
+const content = (m) => (m.by ? `${nameOf(m.by)}: ${m.text}` : m.text);
+const historyOf = (id) => chatOf(id).log.map((m) => ({ role: m.role, content: content(m) }));
+
+// Tells the server who should answer.
+function answering(id) {
+  const { name, members } = contactOf(id);
+  return members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id };
+}
 
 const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
 
@@ -238,28 +295,47 @@ async function reply(id, nudge = null) {
   stop(id);
   const run = runOf(id);
   const controller = (run.controller = new AbortController());
-  const { name } = personOf(id);
+  const { name, members } = contactOf(id);
   const chat = chatOf(id);
   run.nudge = nudge;
+  if (members && !membersOf(id).length) {
+    run.problem = "Nobody is left in this group. Add someone first.";
+    return changed(id);
+  }
+  const turns = members && new Turns(membersOf(id), people);
   run.typing = true;
   changed(id);
 
   let shownAt = 0;
   async function deliver(line) {
-    let text = line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:\\s+`), "");
+    const turn = turns
+      ? turns.take(line)
+      : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:\\s+`), "") };
+    if (!turn) return;
+    let { by, text } = turn;
     const reaction = text.match(REACT);
     if (reaction) {
       const target = chat.log.findLast((m) => m.role === "user");
-      if (target) target.reaction = reaction[1];
+      if (target && !(by && target.reaction?.includes(reaction[1]))) {
+        // Several people in a group can each react.
+        target.reaction = (by ? (target.reaction ?? "") : "") + reaction[1];
+      }
       text = text.slice(reaction[0].length);
     }
     if (text) {
       // The first message lands at once. Later ones take roughly as long as typing them quickly.
       const pause = shownAt ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
-      if (pause > 0) await sleep(pause);
+      if (pause > 0) {
+        if (by) {
+          run.typing = by;
+          changed(id);
+        }
+        await sleep(pause);
+      }
       if (controller.signal.aborted) return;
       shownAt = Date.now();
-      chat.log.push({ role: "assistant", text, at: shownAt });
+      chat.log.push({ role: "assistant", text, at: shownAt, by });
+      run.typing = true;
       if (id !== current || document.hidden) chat.unread += 1;
     }
     save();
@@ -273,9 +349,9 @@ async function reply(id, nudge = null) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: chat.log.map((m) => ({ role: m.role, content: m.text })),
+        messages: historyOf(id),
         route: chosenRoute(),
-        personality: id,
+        ...answering(id),
         nudge,
       }),
       signal: controller.signal,
@@ -382,6 +458,22 @@ $("search").addEventListener("input", drawContacts);
 $("back").addEventListener("click", () => document.body.classList.remove("in-chat"));
 $("open-settings").addEventListener("click", () => $("settings").showModal());
 
+const groupEvents = {
+  draw: face,
+  saved(group) {
+    stop(group.id);
+    openChat(group.id);
+  },
+  removed(group) {
+    stop(group.id);
+    delete chats[group.id];
+    save();
+    openChat(people[0].id, { focus: false });
+  },
+};
+$("new-group").addEventListener("click", () => editGroup(null, people, groupEvents));
+$("edit-group").addEventListener("click", () => editGroup(contactOf(current), people, groupEvents));
+
 // Asks for a second click instead of a pop-up, because clearing cannot be undone.
 $("clear").addEventListener("click", () => {
   const button = $("clear");
@@ -437,7 +529,7 @@ async function start() {
   drawRoutes();
   if (!people.length) throw new Error("There are no personalities to talk to.");
   const saved = localStorage.getItem("person");
-  openChat((personOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });
+  openChat((contactOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });
   const notes = cast.problems.map((p) => `Skipped a personality. ${p}`);
   if (!routes.some((r) => r.configured && !r.local)) {
     notes.push("No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.");
@@ -454,13 +546,18 @@ start().catch((error) => {
 
 // For features that live in their own file, such as voice calls.
 export const chat = {
-  person: () => personOf(current),
+  contact: () => contactOf(current),
+  // The people who can speak: everyone in a group, or just the one person.
+  members: () => (contactOf(current)?.members ? membersOf(current) : [personOf(current)].filter(Boolean)),
+  turns: () => (contactOf(current).members ? new Turns(membersOf(current), people) : null),
+  answering: () => answering(current),
+  portrait,
   route: chosenRoute,
-  history: () => chatOf(current).log.map((m) => ({ role: m.role, content: m.text })),
-  // Adds one finished message to a chat, on the page and in what is saved.
-  show(role, text, id = current) {
+  history: () => historyOf(current),
+  // Adds one finished message to a chat, on the page and in what is saved. `by` is for groups.
+  show(role, text, id = current, by = undefined) {
     clearTimeout(runOf(id).idle);
-    chatOf(id).log.push({ role, text, at: Date.now() });
+    chatOf(id).log.push({ role, text, at: Date.now(), by });
     save();
     changed(id, { arrived: true });
   },

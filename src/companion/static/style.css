@@ -57,11 +57,10 @@ aside {
 aside header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 0.8rem 0.8rem 0.5rem 1.2rem;
 }
 
-h1 { font-size: 1.45rem; }
+h1 { flex: 1; font-size: 1.45rem; }
 
 #search {
   margin: 0 0.8rem 0.6rem;
@@ -125,6 +124,11 @@ h1 { font-size: 1.45rem; }
   font-weight: 600;
 }
 
+/* A group shows two of its members, one in front of the other. */
+.avatar.group { position: relative; display: block; background: none; }
+.avatar.group .avatar { position: absolute; width: 68%; height: 68%; font-size: 0.85rem; }
+.avatar.group .avatar:last-child { right: 0; bottom: 0; box-shadow: 0 0 0 2px var(--list); }
+
 /* ---- Open chat ---- */
 
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -179,6 +183,17 @@ main header {
 .first { margin-top: 0.55rem; }
 .theirs.first { border-top-left-radius: 0.2rem; }
 .mine.first { border-top-right-radius: 0.2rem; }
+
+/* In a group, a picture and a name show who is speaking. */
+#log.group .theirs { margin-left: 2.4rem; }
+.theirs > .avatar { position: absolute; top: 0; left: -2.4rem; width: 1.9rem; height: 1.9rem; font-size: 0.85rem; line-height: 1; }
+.speaker {
+  display: block;
+  color: light-dark(hsl(var(--hue) 65% 32%), hsl(var(--hue) 75% 78%));
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
 
 .bubble time { float: right; margin: 0.45rem 0 -0.2rem 0.8rem; font-size: 0.72rem; color: var(--soft); }
 .mine time { color: inherit; opacity: 0.75; }
@@ -276,6 +291,25 @@ dialog p:empty { display: none; }
 #routes small { color: var(--soft); }
 dialog input { accent-color: var(--lamp); width: 1.05rem; height: 1.05rem; vertical-align: -0.15rem; margin: 0 0.4rem 0 0; }
 dialog form button { padding: 0.45rem 1.4rem; border: 0; border-radius: 1.2rem; background: var(--lamp); color: #1d2352; font-weight: 600; }
+
+/* ---- Groups ---- */
+
+#group-form { display: grid; gap: 0.6rem; }
+#group-form label[for], #group-form legend { font-weight: 600; }
+#group-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#group-form #group-name { width: 100%; height: auto; margin: 0; padding: 0.5rem 0.9rem; border: 0; border-radius: 0.7rem; background: var(--bar); }
+#group-name::placeholder { color: var(--soft); opacity: 1; }
+#group-members { max-height: min(22rem, 45dvh); margin-top: 0.3rem; overflow-y: auto; }
+#group-members label { display: flex; align-items: center; gap: 0.7rem; padding: 0.3rem 0.4rem; border-radius: 0.6rem; }
+#group-members label:hover { background: var(--bar); }
+#group-members label:has(:disabled) { opacity: 0.55; }
+#group-members .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.95rem; }
+#group-members label > span:not(.avatar) { flex: 1; }
+#group-form .buttons { display: flex; gap: 0.6rem; }
+#group-form button:disabled { opacity: 0.5; cursor: default; }
+#group-form .plain { background: var(--bar); color: var(--ink); }
+#group-delete { justify-self: start; }
+#group-form #group-delete { color: var(--alarm); }
 
 @media (max-width: 44rem) {
   body { grid-template-columns: minmax(0, 1fr); }

@@ -2,6 +2,8 @@
 // A person is a set of colours and hair (LOOKS). A pose says where the head looks and where hands and
 // feet are. DEALS says which pose and place each card gets, so that no two cards are the same. Only fixed drawings from this file go into the markup.
 
+import { SLIM, animeHair, animeHead, slimTorso } from "./anime.js";
+
 const LOOKS_FROM = {
   amy: {
     skin: "#f1ccb0", shade: "#d8b79e", hair: "#6b4a33", eye: "#23303f", brow: "#6b4a33", lip: "#a5553f",
@@ -68,12 +70,10 @@ const LOOKS_FROM = {
     worn: '<path d="M56 92c-4-68 92-68 88 0" fill="none" stroke="#e8ecff" stroke-width="7"/><rect x="48" y="82" width="15" height="30" rx="7" fill="#e8ecff"/><rect x="137" y="82" width="15" height="30" rx="7" fill="#e8ecff"/>',
   },
   nami: {
-    skin: "#f4c9a6", shade: "#dbb495", hair: "#e9772b", eye: "#6b3a1c", brow: "#e9772b", lip: "#a5553f",
-    lash: true, top: "#f4f1e6", sleeve: "#2d6fa8", legs: "#2d6fa8", shoes: "#d98a3d", cut: "long", thing: "map",
-    behind: '<path d="M100 28c-34 0-48 26-46 60 1 30-4 52-14 82h120c-8-30-11-52-10-82 2-34-12-60-46-60z"/>',
-    front: '<path d="M64 92c-6-40 12-60 38-59 26 1 42 20 34 59-3-14-10-26-32-36-12 10-28 14-40 36z"/>',
-    collar: '<path d="M56 172h88v9H56zM56 194h88v9H56zM56 216h88v9H56zM56 238h88v9H56z" fill="#2d6fa8"/>',
-    worn: '',
+    skin: "#fbd7b5", shade: "#e3a985", hair: "#f58220", fold: "#c05a10", gleam: "#ffc07a", eye: "#8a4b1f", brow: "#c05a10", lip: "#a5553f",
+    anime: "waves", tattoo: true, bare: true, top: "#ffffff", legs: "#3f6fb5", shoes: "#d98a3d", cut: "long", thing: "map",
+    behind: "", front: "", worn: "",
+    collar: '<path d="M56 168h88v9H56zM56 188h88v9H56zM56 208h88v9H56zM56 228h88v9H56zM56 248h88v9H56z" fill="#2d6fc4"/>',
   },
   penny: {
     skin: "#f6cfae", shade: "#ddba9c", hair: "#edc766", eye: "#3e7a4e", brow: "#b08a3a", lip: "#a5553f",
@@ -92,12 +92,10 @@ const LOOKS_FROM = {
     worn: '',
   },
   robin: {
-    skin: "#e9bd9c", shade: "#d1aa8c", hair: "#1c1b26", eye: "#2b4c86", brow: "#1c1b26", lip: "#a5553f",
-    lash: true, top: "#7a2f55", legs: "#2a2740", shoes: "#4b2a3c", cut: "long", thing: "book",
-    behind: '<path d="M100 28c-34 0-48 26-46 60 1 30-4 52-10 82h112c-8-30-11-52-10-82 2-34-12-60-46-60z"/>',
-    front: '<path d="M63 88c-6-36 12-55 38-55s42 19 36 55c-2-6-4-9-6-12H69c-3 3-5 7-6 12z"/>',
-    collar: '',
-    worn: '',
+    skin: "#f7cfae", shade: "#dba283", hair: "#23233a", fold: "#0c0c18", gleam: "#6d78b8", eye: "#3b6fb0", brow: "#23233a", lip: "#a5553f",
+    anime: "straight", top: "#7b3fa0", legs: "#e08fae", shoes: "#4b2a3c", cut: "long", thing: "book",
+    behind: "", front: "", worn: "",
+    collar: '<path d="M88 146l12 24 12-24z" fill="#f7cfae"/><path d="M88 146l12 24 12-24 8 4-20 32-20-32z" fill="#e9c64f"/><path d="M100 178v100" stroke="#e9c64f" stroke-width="4"/>',
   },
   sheldon: {
     skin: "#f1c6a8", shade: "#dba98a", hair: "#3e2a20", eye: "#23303f", brow: "#3e2a20", lip: "#a5553f",
@@ -277,6 +275,7 @@ function bubbleHead(look, view, { turn = 0, eyes, mouth }) {
 // The head, with the chin at 100, 144. `turn` slides the features to one side, for a face seen at an angle.
 function head(look, view, face) {
   if (look.cut === "bubble") return bubbleHead(look, view, face);
+  if (look.anime) return animeHead(look, view, face);
   const hair = (d) => `<g fill="${look.hair}">${d}</g>`;
   const neck = fill("M84 126h32v28c-6 12-26 12-32 0z", look.shade);
   if (view === "back") {
@@ -371,7 +370,7 @@ const EXTRAS = {
   lens: () => stroke("M22 56V28h30M278 56V28h-30M22 206v28h30M278 206v28h-30", "#fff", 5) + dot(36, 46, 6, "#ff4d4d"),
   wall: (look) => fill("M236 0h70v320h-70z", "#5b4a6e") + fill("M236 0h9v320h-9z", "#8a76a3") + inked("M250 172h-20M250 188h-23M250 204h-22M250 219h-18", look.skin, 14),
   sleep: () => [[196, 118, 1], [226, 84, 1.4], [262, 46, 1.9]].map(([x, y, s]) => moved(x, y, stroke("M-6-7H6L-6 7H6", "#fff6d8", 3.5), `scale(${s})`)).join(""),
-  desk: (look) => inked("M-10 300Q30 236 120 254H226", look.sleeve ?? look.top, 40) + dot(240, 254, 18, look.skin) + fill("M0 268h300v54H0z", "#7a4a34") + fill("M0 268h300v7H0z", "#a56a4a") + mug(276, 250, "#ffcf6b"),
+  desk: (look) => inked("M-10 300Q30 236 120 254H226", look.bare ? look.skin : (look.sleeve ?? look.top), 40) + dot(240, 254, 18, look.skin) + fill("M0 268h300v54H0z", "#7a4a34") + fill("M0 268h300v7H0z", "#a56a4a") + mug(276, 250, "#ffcf6b"),
   blanket: () => '<g transform="rotate(-6 150 140)">' + fill("M16 52h272v168H16z", "#e9e2cf") + stroke("M58 52v168M104 52v168M150 52v168M196 52v168M242 52v168", "#d9576166", 15) + stroke("M16 86h272M16 136h272M16 186h272", "#d9576166", 15) + "</g>",
   disco: () => stroke("M242 0v26", "#e8ecff", 3) + dot(242, 48, 23, "#cfd6ee") + stroke("M221 40q21 8 42 0M220 54q22 8 44 0M234 27q-7 20 0 42M250 27q7 20 0 42", "#8b93b5", 2.5) + [[40, 60, "#ff7ab8"], [80, 160, "#7ad7ff"], [34, 210, "#ffd86b"], [262, 130, "#9dff9a"], [210, 220, "#ff7ab8"], [110, 30, "#ffd86b"]].map(([x, y, c]) => dot(x, y, 12, `${c}aa`)).join("") + '<ellipse cx="146" cy="280" rx="80" ry="10" fill="#000" opacity=".25"/>',
   ring: () => '<ellipse cx="150" cy="276" rx="96" ry="30" fill="#ffffff" opacity=".22"/><ellipse cx="150" cy="276" rx="58" ry="17" fill="#000" opacity=".28"/>',
@@ -383,26 +382,34 @@ const EXTRAS = {
 const inked = (d, colour, width) => stroke(d, "#1a1410", width + 3) + stroke(d, colour, width);
 const limb = (from, [mid, to], colour, width) => inked(`M${from}L${mid}L${to}`, colour, width);
 // Open fingers for a wave, or a closed hand.
-const hand = ([x, y], colour, open, side) =>
-  open ? moved(x, y, inked("M-9-6l-6-17M-3-9l-2-20M4-9l3-20M10-5l9-15M-10 4l-13-5", colour, 7.5) + dot(0, 0, 13, colour), `scale(${side} 1)`) : dot(x, y, 13, colour);
+const hand = ([x, y], colour, size, open, side) =>
+  open ? moved(x, y, inked("M-9-6l-6-17M-3-9l-2-20M4-9l3-20M10-5l9-15M-10 4l-13-5", colour, 7.5) + dot(0, 0, size, colour), `scale(${side} 1)`) : dot(x, y, size, colour);
+
+// A short sleeve, and on one arm the mark that Nami has there.
+function shortSleeve(look, [x, y], [a, b], marked) {
+  const part = (share) => [x + (a - x) * share, y + (b - y) * share];
+  const mark = marked && look.tattoo ? moved(...part(0.86), stroke("M0-7V6M-5-2Q0 3 5-2", "#2456a8", 2.6) + dot(0, 0, 2.5, "#2456a8")) : "";
+  return inked(`M${x} ${y}L${part(0.42)}`, look.top, SLIM.arm + 5) + mark;
+}
 
 let made = 0;
 // The body without its head: what is behind the head, and the arms in front.
 function body(look, pose, flip) {
   const { view = "front", arms = [], legs, open = 0, holds, cape, bag, right, ropes, umbrella, alone } = pose;
   if (alone) return ["", ""];
-  const wide = view === "side" ? 30 : 44;
+  const slim = look.anime ? SLIM : { arm: 27, leg: 31, hand: 13, shoulder: 44 };
+  const wide = view === "side" ? (look.anime ? 25 : 30) : slim.shoulder;
   let out = "";
   if (cape) out += fill("M-34 14Q-86 120-122 214q46-16 74 4 30-22 62-4 36-22 78-2Q66 104 34 14z", "#a82f3a");
   if (ropes) out += stroke("M-66-420V130M66-420V130", "#d9b978", 5) + fill("M-78 126H78v13H-78z", "#8a5a3c");
   if (umbrella) out += stroke("M58 24V-158", "#4b3d34", 6) + fill("M-66-116Q-52-206 58-210 168-206 182-116q-20-14-41 0-20-14-41 0-21-14-42 0-21-14-42 0-20-14-41 0-20-14-41 0z", "#e0567a") + stroke("M58-208Q18-180 16-116M58-208Q98-180 100-116", "#00000033", 3);
   legs?.forEach((leg, i) => {
     const [x, y] = leg[1];
-    out += limb([i ? 17 : -17, 112], leg, look.legs, 31) + inked(`M${x} ${y + 5}h${i || view === "side" ? 14 : -14}`, look.shoes, 19);
+    out += limb([i ? 17 : -17, 112], leg, look.legs, slim.leg) + inked(`M${x} ${y + 5}h${i || view === "side" ? 14 : -14}`, look.shoes, 19);
   });
-  const torso = `M${-wide} 26Q${-wide + 4} 6-18 2H18Q${wide - 4} 6 ${wide} 26L${legs ? 34 : wide + 6} ${legs ? 122 : 190}H${legs ? -34 : -wide - 6}z`;
-  const cloth = look.sleeve ?? look.top;
-  if (view === "side") out += limb([-4, 28], arms[0], look.shade, 25);
+  const torso = look.anime ? slimTorso(wide, legs ? 122 : 190) : `M${-wide} 26Q${-wide + 4} 6-18 2H18Q${wide - 4} 6 ${wide} 26L${legs ? 34 : wide + 6} ${legs ? 122 : 190}H${legs ? -34 : -wide - 6}z`;
+  const cloth = look.bare ? look.skin : (look.sleeve ?? look.top);
+  if (view === "side") out += limb([-4, 28], arms[0], look.shade, slim.arm - 2);
   out += fill(torso, look.top);
   // The neckline of the profile picture, cut to the shape of this body.
   if (view === "front") {
@@ -413,9 +420,9 @@ function body(look, pose, flip) {
   const front = arms.map((arm, i) => {
     if (view === "side" && !i) return "";
     const isRight = i || right;
-    const sleeve = limb([isRight ? wide - 10 : 10 - wide, 26], arm, cloth, 27) + `<g opacity=".16">${stroke(`M${isRight ? wide - 10 : 10 - wide} 30L${arm[0]}L${arm[1]}`, "#000", 3)}</g>`;
+    const sleeve = limb([isRight ? wide - 10 : 10 - wide, 26], arm, cloth, slim.arm) + (look.bare ? shortSleeve(look, [isRight ? wide - 8 : 8 - wide, 24], arm[0], !isRight !== (flip < 0)) : "") + `<g opacity=".16">${stroke(`M${isRight ? wide - 10 : 10 - wide} 30L${arm[0]}L${arm[1]}`, "#000", 3)}</g>`;
     const thing = holds === i ? moved(arm[1][0], arm[1][1] - 16, THINGS[look.thing], `scale(${flip} 1)`) : "";
-    return sleeve + thing + hand(arm[1], look.skin, open === 2 || (open === 1 && i === 1), i ? 1 : -1);
+    return sleeve + thing + hand(arm[1], look.skin, slim.hand, open === 2 || (open === 1 && i === 1), i ? 1 : -1);
   }).join("");
   return [out, front];
 }
@@ -434,9 +441,10 @@ export function figure(id, name, { mirrored = false, golden = false } = {}) {
     ? stroke("M58 94C52 14 148 14 142 94", "#2b2d3c", 8) + '<rect x="46" y="78" width="19" height="38" rx="9" fill="#e0567a"/><rect x="135" y="78" width="19" height="38" rx="9" fill="#e0567a"/>' : "";
   const turned = (inner, more = "") => `<g transform="scale(${big}) translate(-100 -146) rotate(${tilt} 100 140)" ${more}>${inner}</g>`;
   const top = turned(head(look, view, pose) + phones);
-  const behind = view === "front" && look.behind ? turned(look.behind, `fill="${look.hair}"`) : "";
+  const locks = look.anime ? animeHair(look) : look.behind;
+  const behind = view === "front" && locks ? turned(locks, `fill="${look.hair}"`) : "";
   // A big open hand, close to the viewer.
-  const reach = name === "reach" ? limb([128, 184], [[92, 214], [74, 218]], look.sleeve ?? look.top, 44) + moved(66, 204, inked("M-16-10l-10-32M-5-15l-3-38M8-15l6-36M19-8l18-27M-18 10l-26-10", look.skin, 15) + dot(0, 0, 27, look.skin), "rotate(-14)") : "";
+  const reach = name === "reach" ? limb([128, 184], [[92, 214], [74, 218]], look.bare ? look.skin : (look.sleeve ?? look.top), 44) + moved(66, 204, inked("M-16-10l-10-32M-5-15l-3-38M8-15l6-36M19-8l18-27M-18 10l-26-10", look.skin, 15) + dot(0, 0, 27, look.skin), "rotate(-14)") : "";
   // The clouds of a thought hold what this person loves.
   const thought = name === "think" ? moved(246, 72, THINGS[look.thing], `scale(${0.72 * flip} .72)`) : "";
   const person = `<g class="inked" transform="translate(${x} ${y}) rotate(${angle}) scale(${size})">${behind}${under ? arms : ""}${trunk}${top}${under ? "" : arms}</g>`;

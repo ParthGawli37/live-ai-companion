@@ -46,6 +46,7 @@ function drawBasis() {
   $("person-source").hidden = basis !== "character";
   field.inspired_by.required = basis !== "nobody";
   field.character_from.required = basis === "character";
+  $("person-research").hidden = basis !== "character" || Boolean(editing);
   $("person-real").firstChild.textContent = basis === "character" ? "Character's full name" : "Their full name";
 }
 

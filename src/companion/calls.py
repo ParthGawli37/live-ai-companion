@@ -23,7 +23,7 @@ from companion.cast import write
 from companion.config import Voice
 from companion.groups import MAX_GROUP
 from companion.personalities import Personality
-from companion.rights import RIGHTS, Unchecked, is_thin, known_name, points_to
+from companion.rights import RIGHTS, is_thin, known_name
 from companion.voices import REGISTRY, Profile, match, names, profile_of, read_profiles
 
 GROQ = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -442,26 +442,12 @@ class Caller:
     ) -> None:
         """Lets a voice that isn't a designed one through only with a right to use it."""
         title = voice.get("title") or "That voice"
-        try:
-            who = await points_to(voice, self._known(), wish.source, self._client)
-        except Unchecked:
-            # Wikipedia is an auxiliary identity check, not the only rights safeguard. If it is
-            # temporarily unavailable, allow a manual choice only with an explicit permission
-            # or licence declaration and a source. Never treat an unverified voice as the user's
-            # own voice: we cannot establish that while the identity lookup is down.
-            if wish.rights not in {"permission", "licence"}:
-                raise NeedsRights(
-                    f'"{title}" could not be checked against Wikipedia just now. To continue, '
-                    "confirm that the speaker gave permission or that you have a licence, and "
-                    "explain the source. An own-voice declaration cannot be verified right now",
-                    True,
-                ) from None
-            if len(wish.source.strip()) < 3:
-                raise NeedsRights(
-                    f'Explain whose voice "{title}" is and where the permission or licence comes from',
-                    True,
-                ) from None
-            return
+        # Identity matching is limited to names already known to this app. No Wikipedia
+        # or other external identity service is contacted during voice selection.
+        who = known_name(
+            [title, voice.get("description") or "", *(voice.get("tags") or []), wish.source],
+            self._known(),
+        )
 
         # A non-designed voice is never accepted just because its ID is valid. The user must
         # explicitly attest to ownership, the speaker's permission, or a licence, and explain

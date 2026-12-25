@@ -39,14 +39,14 @@
 }
 .tcg header { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5em; min-height: 0; padding: 0.35em 0.6em 0.3em; border-radius: 0.55em 0.55em 0 0; background: var(--paper); }
 .tcg header h3 { margin: 0; overflow: hidden; color: inherit; font-size: 0.98em; font-weight: 700; line-height: 1.25; text-wrap: balance; }
-.card .tcg h3 { font-size: 0.98em; font-weight: 700; }
+.card .tcg h3 { color: inherit; font-size: 0.98em; font-weight: 700; }
 .tcg .of { flex: none; font-size: 0.72em; opacity: 0.8; }
 .tcg .art { position: relative; flex: none; height: 9.2em; overflow: hidden; }
 .tcg .art .scene { position: absolute; inset: 0; }
 .tcg .art .avatar { position: absolute; inset: 0.7em 0 0; width: 7.8em; height: 7.8em; margin: 0 auto; border: 0.25em solid var(--paper); font-size: 1em; box-shadow: 0 0.2em 0.6em rgb(0 0 0 / 0.4); }
 .tcg .art .avatar::after { content: none; }
 .tcg.scenic .art .avatar { inset: auto 0.5em 0.5em auto; width: 4.6em; height: 4.6em; }
-.tcg[data-rarity="legendary"] .art { height: 10em; }
+.tcg[data-rarity="legendary"] .art { height: 9.2em; }
 .tcg[data-rarity="legendary"] .art .avatar { inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
 .tcg[data-rarity="legendary"] .art img { border-radius: 0; object-position: 50% 25%; }
 .tcg .words { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.35em; min-height: 0; overflow: hidden; padding: 0.4em 0.75em; background: var(--paper); font-size: calc(1em * var(--fit, 1)); }

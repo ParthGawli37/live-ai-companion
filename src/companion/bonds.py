@@ -79,11 +79,12 @@ you two now share is worth such a line too. Never store passwords or card, accou
 
 # Follows the newest message, because models forget rules that are far above it.
 REMINDER = """\
-(Last comes the hidden line, which doesn't count as a message: {form} It says how {who} honestly \
-feels about their newest message. N is below 0 if it was rude, dismissive, lazy or against what \
-{who} stands for, 0 if it was nothing special, and above 0 if it pleased {who}. Did they \
-just mention something lasting about themselves, such as family, work, plans or tastes, that isn't \
-remembered yet? Then also add {memory})"""
+(Reply as this chat calls for, usually in a few short lines. Last comes the hidden line, which \
+doesn't count as a message: {form} It says how {who} honestly feels about their newest message. N \
+is below 0 if it was rude, dismissive, lazy or against what {who} stands for, 0 if it was nothing \
+special, and above 0 if it pleased {who}. Did they just mention something lasting about \
+themselves, such as family, work, plans or tastes, that isn't remembered yet? Then also add \
+{memory})"""
 
 # Only for the original, adult characters whose file says `romance = true`, and never in a group.
 ROMANCE = """\
@@ -176,7 +177,10 @@ def bond_prompt(
         text = f"To you, the person you are talking with is: {name.lower()}. {manner}"
         text += f"\nScores out of 100: {bond.scores()}."
         if notes := bond.remembered(NOTES_SENT):
-            text += "\nWhat you remember about them:\n" + "\n".join(f"- {n}" for n in notes)
+            text += (
+                "\nWhat you remember about them (after 'You said' come their own words):\n"
+                + "\n".join(f"- {n}" for n in notes)
+            )
         if unlocked := [rule for level, rule in UNLOCKS.items() if level <= bond.level]:
             if person.is_real and bond.level == len(LEVELS) - 1:
                 unlocked.append(LEGENDARY)

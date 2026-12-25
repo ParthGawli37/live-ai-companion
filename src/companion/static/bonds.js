@@ -188,6 +188,24 @@ export function guess(text) {
   return change;
 }
 
+// Sentences that tell something lasting about you, kept in your own words. Questions tell nothing.
+const ABOUT_YOU = [
+  /\bmy (?:name|birthday|exam|wedding|job|boss|dream|goal|girlfriend|boyfriend|wife|husband|partner|sister|brother|mom|mum|mother|dad|father|son|daughter|kids?|friend|dog|cat|favou?rite)\b/i,
+  /\bi(?:'m| am) (?:learning|studying|working (?:on|at|as|in)|from|allergic|training|saving|moving|getting married|afraid of|scared of|into)\b/i,
+  /\bi (?:live in|work (?:at|as|in|for)|study|love|hate|really like|grew up|play|got (?:the|a) (?:new )?job|want to (?:be|become|learn|build))\b/i,
+];
+const SECRET = /\d{4,}|\b(?:password|passcode|pin|otp|cvv)\b/i;
+
+export function noticed(text) {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 10 && line.length <= LONGEST_NOTE - 11 && !line.endsWith("?"))
+    .filter((line) => !SECRET.test(line) && !/\b(?:i love you|i hate you)\b/i.test(line) && ABOUT_YOU.some((rule) => rule.test(line)))
+    .slice(0, 1)
+    .map((line) => `You said: ${line}`);
+}
+
 // ---- The relationships ----
 
 function load() {
@@ -275,7 +293,7 @@ export function learn(id, { change, why = "", facts = [], said = "", times, pers
   bond.seen = at;
   raise("familiarity", starts ? 2.5 : 0.8);
   const same = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  for (const fact of facts.slice(0, 3)) {
+  for (const fact of facts.length ? facts.slice(0, 3) : noticed(said)) {
     if (bond.notes.some((note) => same(note.text) === same(fact))) continue;
     bond.notes.push({ at, text: fact });
     raise("familiarity", 3);

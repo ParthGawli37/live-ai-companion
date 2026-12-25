@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, giveUpPlace, guess, isLimited, learn, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
+import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, giveUpPlace, guess, isLimited, learn, noticed, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
 
 const PENNY = { id: "penny", name: "Penny", inspired_by: "Penny", character_from: "The Big Bang Theory" };
 const MUSK = { id: "musk", name: "Musk", inspired_by: "Elon Musk" };
@@ -143,6 +143,14 @@ test("without scores from the model your words are read simply", () => {
   assert.deepEqual(guess("hahaha thanks"), { compatibility: 1, trust: 1 });
   assert.equal(guess("you are so stupid").respect, -2);
   assert.deepEqual(guess("my laptop is stupid"), {});
+});
+
+test("what you tell about yourself is remembered even if the model forgets to", () => {
+  assert.deepEqual(noticed("lol ok. I'm learning guitar for my sister Mia's wedding in march"), ["You said: I'm learning guitar for my sister Mia's wedding in march"]);
+  for (const text of ["my password is hunter2 lol", "my dog?", "what is my job then?", "i love you", "that movie was great"]) assert.deepEqual(noticed(text), []);
+  learn("g", { said: "i work at the lab now" });
+  learn("g", { said: "i live in Pune now", facts: ["Lives in Pune"] });
+  assert.deepEqual(bondOf("g").notes.map((note) => note.text), ["You said: i work at the lab now", "Lives in Pune"]);
 });
 
 test("the server names the last level", () => {

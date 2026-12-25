@@ -56,23 +56,30 @@ export function voiceCard(person, isLocal) {
   const save = el("button", "main", "Save");
   save.disabled = true;
 
-  const test = button("plain", "Test", async () => {
-    if (isLocal()) {
-      hint.textContent = "Voices are made online. Pick another option than This computer in Settings, under Replies.";
-      return;
-    }
-    test.disabled = true;
-    hint.textContent = "Getting the voice…";
-    try {
-      const sound = await send("POST", `${path}/test`, { voice: input.value });
-      hint.textContent = input.value.trim() ? "Like it? Press Save to keep it." : "";
-      // Someone who has gone to another page meanwhile doesn't want to hear it.
-      if (card.isConnected) await play(sound);
-    } catch (error) {
-      hint.textContent = error.message;
-    }
-    test.disabled = false;
-  });
+  // Plays the voice they have now, or with `pasted` the one in the box before it is saved.
+  const tester = (label, pasted) => {
+    const node = button("plain", label, async () => {
+      if (isLocal()) {
+        hint.textContent = "Voices are made online. Pick another option than This computer in Settings, under Replies.";
+        return;
+      }
+      node.disabled = true;
+      hint.textContent = "Getting the voice…";
+      try {
+        const sound = await send("POST", `${path}/test`, { voice: pasted ? input.value : "" });
+        hint.textContent = pasted ? "Like it? Press Save to keep it." : "";
+        // Someone who has gone to another page meanwhile doesn't want to hear it.
+        if (card.isConnected) await play(sound);
+      } catch (error) {
+        hint.textContent = error.message;
+      }
+      node.disabled = pasted && !input.value.trim();
+    });
+    return node;
+  };
+  const test = tester("Test voice", false);
+  const testCode = tester("Test code", true);
+  testCode.disabled = true;
   const automatic = button("plain", "Back to automatic", async () => {
     try {
       await send("DELETE", path);
@@ -82,9 +89,9 @@ export function voiceCard(person, isLocal) {
       hint.textContent = error.message;
     }
   });
-  form.append(input, test, save);
+  form.append(input, testCode, save);
   input.addEventListener("input", () => {
-    save.disabled = !input.value.trim();
+    save.disabled = testCode.disabled = !input.value.trim();
     hint.textContent = "";
   });
 
@@ -103,6 +110,7 @@ export function voiceCard(person, isLocal) {
       const { title } = await send("PUT", path, { voice: input.value });
       show(title);
       input.value = "";
+      testCode.disabled = true;
       hint.textContent = `Saved. ${person.name} keeps this voice in calls, voice messages and groups.`;
     } catch (error) {
       hint.textContent = `${error.message} ${person.name}'s voice stays as it was.`;
@@ -116,7 +124,9 @@ export function voiceCard(person, isLocal) {
     go("settings", { focus: false });
     go("voices");
   });
-  card.append(el("h3", "", "Voice in calls and voice messages"), now, form, hint, automatic, rule, key);
+  const buttons = el("div", "buttons");
+  buttons.append(test, automatic);
+  card.append(el("h3", "", "Voice in calls and voice messages"), now, buttons, form, hint, rule, key);
   send("GET", path).then(({ title }) => show(title), () => {});
   return card;
 }

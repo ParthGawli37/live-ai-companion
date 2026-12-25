@@ -232,6 +232,15 @@ def test_a_voice_can_be_heard_before_it_is_saved(call):
     assert len([r for r in sent if r.url.path == "/v1/tts"]) == before
 
 
+def test_the_test_line_is_in_their_own_words(call):
+    example = '[[examples]]\nthem="q"\nyou="""\noh *no* 😭\nis it the talking?\nthird"""\n'
+    page, sent = call(
+        {"/model": library(voice("m", "M", ["male"])), "/v1/tts": mp3}, f'voice="male"\n{example}'
+    )
+    page.post("/api/voices/zed/test", json={"voice": ""})
+    assert json.loads(sent[-1].content)["text"] == "Hey, it's Zed. oh no. is it the talking?"
+
+
 @pytest.mark.parametrize(
     ("pasted", "answer", "reason"),
     [

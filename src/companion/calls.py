@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import unicodedata
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any
@@ -108,6 +109,18 @@ def choose_voice(
         if score > best_score:
             best, best_score = voice, score
     return best
+
+
+def test_line(person: Personality) -> str:
+    """Something short in the person's own style, from the sample chat in their file."""
+    sample = person.examples[0]["you"] if person.examples else "This is how I sound in our calls."
+    said = []
+    for line in sample.strip().splitlines()[:2]:
+        # Emoji and the marks for bold or italics are not for reading aloud.
+        kept = (c for c in line if c not in "*_~`\ufe0f" and unicodedata.category(c) != "So")
+        if text := " ".join("".join(kept).split()):
+            said.append(text if text[-1] in ".!?…" else f"{text}.")
+    return " ".join([f"Hey, it's {person.name}.", *said])[:300]
 
 
 class Caller:
@@ -219,8 +232,7 @@ class Caller:
     async def test(self, person: Personality, pasted: str) -> AsyncIterator[bytes]:
         """Someone's voice, or the pasted one before it is saved."""
         voice = await self._pasted(person, pasted) if pasted.strip() else await self._voice(person)
-        text = f"Hi, it's {person.name} here. This is how I sound in our calls."
-        return await self.speak(text, person, voice["_id"])
+        return await self.speak(test_line(person), person, voice["_id"])
 
     async def _pasted(self, person: Personality, pasted: str) -> dict[str, Any]:
         """The voice someone pasted, by its id or the address of its page, if it can be used."""

@@ -37,9 +37,9 @@
   --paper: #2a1c07;
   --text: #fdf0cc;
 }
-.tcg header { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5em; min-height: 0; padding: 0.35em 0.6em 0.3em; border-radius: 0.55em 0.55em 0 0; background: var(--paper); }
-.tcg header h3 { margin: 0; overflow: hidden; color: inherit; font-size: 0.98em; font-weight: 700; line-height: 1.25; text-wrap: balance; }
-.card .tcg h3 { color: inherit; font-size: 0.98em; font-weight: 700; }
+.tcg header, #drawer .tcg header { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5em; min-height: 0; padding: 0.35em 0.6em 0.3em; border-radius: 0.55em 0.55em 0 0; background: var(--paper); }
+.tcg header h3 { margin: 0; overflow: hidden; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+:is(.card, #rewards, #reveal) .tcg header h3 { color: inherit; font-size: calc(0.98em * var(--fit)); }
 .tcg .of { flex: none; font-size: 0.72em; opacity: 0.8; }
 .tcg .art { position: relative; flex: none; height: 9.2em; overflow: hidden; }
 .tcg .art .scene { position: absolute; inset: 0; }
@@ -118,7 +118,6 @@
 .album .locked { font-size: 0.72rem; }
 .album .locked strong { font-size: 1.25em; }
 .album .locked span { font-size: 1.15em; }
-#rewards .album h3 { font-size: 0.98em; font-weight: 700; }
 #rewards .album small { color: inherit; font-size: 0.6em; }
 .holder { display: block; padding: 0; border: 0; border-radius: 0.7rem; background: none; transition: transform 0.15s; }
 .holder:hover { transform: translateY(-0.25rem); }

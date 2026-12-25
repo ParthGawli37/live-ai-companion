@@ -145,7 +145,9 @@ function drawCard(person, card) {
   const foot = el("footer");
   foot.append(el("span", "grade", grade), el("span", "", `Level ${level}, ${titleOf(person, level)}`));
   const head = el("header");
-  head.append(el("h3", "", card.title), el("span", "of", person.name));
+  const title = el("h3", "", card.title);
+  title.style.setProperty("--fit", Math.min(1, 17 / card.title.length)); // on one line
+  head.append(title, el("span", "of", person.name));
   node.append(head, art, words, foot, el("small", "", app.describe(person)));
   return node;
 }

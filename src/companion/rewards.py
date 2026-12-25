@@ -108,7 +108,7 @@ They have just put this in {room}: {thing}{note}.
 Say one or two short sentences about it in your own voice, then put in one small thing of your own \
 that answers theirs and isn't there yet. Answer with exactly two lines and nothing else:
 SAY: what you say
-ADD: one emoji | the thing, in two to six words"""
+ADD: one emoji | the thing itself, an object in two to six words, such as "a brass oil lamp\""""
 
 
 def _cells(line: str, names: Sequence[str]) -> dict[str, str]:

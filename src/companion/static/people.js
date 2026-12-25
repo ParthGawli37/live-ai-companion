@@ -167,16 +167,14 @@ export function drawDeleted(people, on) {
           await on.back(person);
         }),
       );
-      if (person.own) {
-        row.append(
-          act("Delete forever", async () => {
-            const text = "This also deletes your chat with them, what they remember and your rewards from them. It cannot be undone.";
-            if (!(await sure(`Delete ${person.name} forever?`, text, "Delete forever"))) return;
-            await ask("DELETE", `${path(person.id)}/forever`);
-            await on.erased(person);
-          }),
-        );
-      }
+      row.append(
+        act("Delete forever", async () => {
+          const text = "This permanently removes the contact, its saved voice choice, profile picture, chat history, relationship and rewards. Built-in contacts will stay deleted after app updates. This cannot be undone.";
+          if (!(await sure(`Delete ${person.name} forever?`, text, "Delete forever"))) return;
+          await ask("DELETE", `${path(person.id)}/forever`);
+          await on.erased(person);
+        }),
+      );
       return row;
     }),
   );

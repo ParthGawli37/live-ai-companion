@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import re
 import subprocess
 import sys
 import sysconfig
@@ -756,3 +757,17 @@ def test_card_photos_have_credits_and_give_way_to_an_own_picture(tmp_path):
         assert client.get("/api/cards/nobody-1").status_code == 404
         (tmp_path / "musk.jpg").write_bytes(JPEG)
         assert not musk()["drawn"] and musk()["shots"] == []
+
+
+def test_stylesheets_do_not_restyle_each_others_parts():
+    """`.page` in the reward cards once took every settings page out of its panel."""
+    owners = {}
+    for sheet in (ROOT / "src/companion/static").glob("*.css"):
+        text = re.sub(r"/\*.*?\*/", "", sheet.read_text(encoding="utf-8"), flags=re.S)
+        text = re.sub(r"\([^()]*\)", "()", text)
+        for rule, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text):
+            if re.search(r"\b(position|display|inset)\s*:", body):
+                for part in rule.split(","):
+                    if re.fullmatch(r"\s*\.[\w-]+\s*", part):
+                        owners.setdefault(part.strip(), set()).add(sheet.name)
+    assert {part: who for part, who in owners.items() if len(who) > 1} == {}

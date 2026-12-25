@@ -301,6 +301,31 @@ def test_a_refused_fish_key_is_not_saved(call, vault):
     assert page.put("/api/fish-key", json={"key": "two words"}).status_code == 502
 
 
+@pytest.mark.parametrize("status", [402, 429, 500])
+def test_a_fish_key_is_kept_when_fish_cannot_check_it_now(call, vault, status):
+    page, _ = call({"/model": lambda r: httpx.Response(status)}, keys={})
+    reply = page.put("/api/fish-key", json={"key": MINE}).json()
+    assert reply["saved"] is True
+    assert reply["unchecked"].startswith("Fish Audio: ")
+    assert vault == {("talkverse", "FISH_API_KEY"): MINE}
+
+
+def test_a_password_store_that_fails_is_reported(call, vault, monkeypatch):
+    import keyring
+
+    def broken(*_):
+        raise OSError(1312, "CredWrite", "no session")  # not one of keyring's own errors
+
+    page, _ = call({"/model": library()}, keys={})
+    monkeypatch.setattr(keyring, "set_password", broken)
+    reply = page.put("/api/fish-key", json={"key": MINE})
+    assert "could not store the key" in reply.json()["reason"]
+    # One that says it saved the key but didn't.
+    monkeypatch.setattr(keyring, "set_password", lambda *_: None)
+    assert page.put("/api/fish-key", json={"key": MINE}).status_code == 502
+    assert page.get("/api/fish-key").json()["saved"] is False
+
+
 def test_a_group_call_gives_each_person_a_voice_of_their_own(call, tmp_path):
     (tmp_path / "ann.toml").write_text(PERSON.replace("Zed", "Ann") + 'voice="old male"')
     voices = library(voice("best", "Old Tom", ["male"]), voice("next", "Dan", ["male"]))

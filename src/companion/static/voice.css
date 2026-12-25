@@ -79,3 +79,7 @@
 .voice-card .buttons { justify-content: flex-start; }
 .voice-card .plain:disabled { opacity: 0.45; cursor: default; }
 .voice-card .link { justify-self: start; padding: 0; border: 0; background: none; color: var(--lamp); font-weight: 600; }
+
+/* Whether the Fish Audio key was saved, in Settings. */
+.page > #fish-hint[data-result="good"] { color: var(--lamp); font-weight: 600; }
+.page > #fish-hint[data-result="bad"] { color: var(--alarm); font-weight: 600; }

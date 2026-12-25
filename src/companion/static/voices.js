@@ -145,26 +145,34 @@ function drawKey({ saved, source }) {
   $("fish-remove").hidden = source !== "app";
 }
 
+// `result` is "good" or "bad" once it is known how it went.
+function tellKey(text, result = "") {
+  $("fish-hint").textContent = text;
+  $("fish-hint").dataset.result = result;
+}
+
 $("voices").addEventListener("shown", async () => {
   $("fish-key").value = "";
-  $("fish-hint").textContent = "";
+  tellKey("");
   try {
     drawKey(await send("GET", "fish-key"));
   } catch (error) {
-    $("fish-hint").textContent = error.message;
+    tellKey(error.message, "bad");
   }
 });
 
 $("fish-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("fish-save").disabled = true;
-  $("fish-hint").textContent = "Checking the key with Fish Audio…";
+  tellKey("Checking the key with Fish Audio…");
   try {
-    drawKey(await send("PUT", "fish-key", { key: $("fish-key").value }));
+    const answer = await send("PUT", "fish-key", { key: $("fish-key").value });
+    drawKey(answer);
     $("fish-key").value = "";
-    $("fish-hint").textContent = "The key works and is saved.";
+    if (answer.unchecked) tellKey(`Key saved, but it could not be checked. ${answer.unchecked}.`, "good");
+    else tellKey("Key saved. It works.", "good");
   } catch (error) {
-    $("fish-hint").textContent = `${error.message} Nothing was changed.`;
+    tellKey(`Key not saved. ${error.message}`, "bad");
   }
   $("fish-save").disabled = false;
 });
@@ -173,8 +181,9 @@ $("fish-remove").addEventListener("click", async () => {
   if (!(await sure("Remove the Fish Audio key?", "People then use your computer's own voice.", "Remove key"))) return;
   try {
     drawKey(await send("DELETE", "fish-key"));
+    tellKey("");
     toast("Key removed");
   } catch (error) {
-    $("fish-hint").textContent = error.message;
+    tellKey(error.message, "bad");
   }
 });

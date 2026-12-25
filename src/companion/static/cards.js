@@ -96,7 +96,7 @@ function front(person, card, on) {
 // What was said, when, and at which level.
 function rear(person, card, on) {
   const side = el("div", "rear");
-  const page = el("div", "page");
+  const page = el("div", "told");
   page.append(el("strong", "called", card.title));
   const talk = el("div", "talk");
   const length = (card.moment ?? []).reduce((sum, { text }) => sum + text.length + 25, 0);

@@ -26,18 +26,17 @@ def from_app(name: str) -> str | None:
 
 def _read(service: str, name: str) -> str | None:
     import keyring
-    from keyring.errors import KeyringError
 
     try:
         return keyring.get_password(service, name)
-    except KeyringError:
+    except Exception:  # Windows' own errors are not keyring errors
         return None
 
 
 def keep(name: str, value: str | None) -> bool:
     """Saves a key from the app's Settings, or removes it. False if this computer cannot."""
     import keyring
-    from keyring.errors import KeyringError, PasswordDeleteError
+    from keyring.errors import PasswordDeleteError
 
     try:
         if value:
@@ -46,9 +45,9 @@ def keep(name: str, value: str | None) -> bool:
             keyring.delete_password(APP_SERVICE, name)
     except PasswordDeleteError:
         return True  # there was nothing to remove
-    except KeyringError:
+    except Exception:  # Windows' own errors are not keyring errors
         return False
-    return True
+    return from_app(name) == value
 
 
 def gather(

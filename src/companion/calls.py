@@ -278,18 +278,27 @@ class Caller:
         """Whether there is a key and where it came from. Never the key itself."""
         return {"saved": bool(self._fish), "source": self._fish_source if self._fish else None}
 
-    async def save_key(self, key: str) -> None:
+    async def save_key(self, key: str) -> str | None:
+        """Keeps the key. Returns why Fish Audio could not check it, if it couldn't."""
         key = key.strip()
         if self._fish_source == ".env":
             raise CallError("Your key is in the .env file, which comes first. Change it there")
         if not re.fullmatch(r"[\x21-\x7e]{8,300}", key):
             raise CallError("That does not look like an API key")
-        response = await self._get("/model", {"page_size": 1}, key)
-        if response.status_code != 200:
-            raise _problem("Fish Audio", response)
+        unchecked = None
+        try:
+            response = await self._get("/model", {"page_size": 1}, key)
+        except CallError as exc:
+            unchecked = str(exc)
+        else:
+            if response.status_code in (401, 403):
+                raise _problem("Fish Audio", response)
+            if response.status_code != 200:
+                unchecked = str(_problem("Fish Audio", response))
         if not key_store.keep(key_store.FISH, key):
-            raise CallError("This computer has no safe place for keys. Use the .env file instead")
+            raise CallError("This computer could not store the key. Use the .env file instead")
         self._fish, self._fish_source = key, "app"
+        return unchecked
 
     def remove_key(self) -> None:
         if self._fish_source != "app":
@@ -459,10 +468,12 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
     @api.put("/fish-key")
     async def save_key(new: NewKey) -> Response:
         try:
-            await caller.save_key(new.key)
+            unchecked = await caller.save_key(new.key)
         except CallError as exc:
             return failed(exc)
-        return JSONResponse(caller.key_status())
+        return JSONResponse(
+            {**caller.key_status(), **({"unchecked": unchecked} if unchecked else {})}
+        )
 
     @api.delete("/fish-key")
     def remove_key() -> Response:

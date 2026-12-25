@@ -76,17 +76,25 @@ def read_profiles(folders: Iterable[Path]) -> dict[str, Profile]:
 
 def profile_of(person: Personality, registry: Mapping[str, Profile]) -> Profile:
     """The voice someone should have. `voice` in their file is for people not in the registry."""
-    if person.id in registry:
-        profile = registry[person.id]
-    elif (person.voice or "").strip():
-        profile = _described(person.voice)
-    else:
-        # Nothing was said about their voice, so go by what is known about how they talk.
-        text = _words(f"{person.accent or ''} {person.speech} {person.summary}")
-        accents = [w for w in dict.fromkeys(text) if w in ACCENTS]
-        manner = [w for w in dict.fromkeys(text) if len(w) > 3 and w not in ACCENTS]
-        profile = Profile(accent=" ".join(accents[:2]), words=tuple(manner[:6]))
-    return replace(profile, voice_id=person.voice_id) if person.voice_id else profile
+    profile = registry.get(person.id) or (
+        _described(person.voice) if (person.voice or "").strip() else Profile()
+    )
+    # Character-file details always contribute, even when a manual voice registry exists.
+    # Accent and speech are separate from a short voice-search description.
+    accent = " ".join(dict.fromkeys(
+        [*_words(profile.accent), *_words(person.accent or "")]
+    ))
+    style = " ".join(filter(None, (profile.style, person.speech)))
+    manner = tuple(dict.fromkeys(
+        [*profile.words, *[w for w in _words(person.speech) if len(w) > 3 and w not in ACCENTS]]
+    ))[:12]
+    return replace(
+        profile,
+        accent=accent,
+        style=style,
+        words=manner,
+        voice_id=person.voice_id or profile.voice_id,
+    )
 
 
 def _described(voice: str) -> Profile:
@@ -143,6 +151,14 @@ def score(voice: Mapping[str, Any], wanted: Profile) -> float | None:
     for place, word in enumerate(wanted.words):
         if any(w.startswith(word.lower()) for w in said):
             total += 1.5 if place == 0 else 1
+    # Speaking-style descriptors are useful ranking signals, but never hard filters:
+    # provider tags are inconsistent and style is often described in free text.
+    style_terms = set(_words(wanted.style)) - {
+        "with", "that", "they", "their", "very", "more", "less", "and", "the", "from",
+        "voice", "speaking", "speech", "style", "character",
+    }
+    if style_terms:
+        total += 2.0 * len(style_terms & said) / min(len(style_terms), 6)
     return total
 
 

@@ -79,6 +79,11 @@ class Pages(StaticFiles):
         return response
 
 
+class CharacterResearch(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=100)]
+    source: Annotated[str, Field(min_length=1, max_length=160)]
+
+
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: Annotated[str, Field(min_length=1, max_length=50_000)]
@@ -134,6 +139,71 @@ def create_app(
     @app.get("/api/routes")
     async def routes() -> list[dict]:
         return router.status()
+
+    @app.post("/api/personalities/research")
+    async def research_character(request: CharacterResearch) -> dict:
+        """Find source material, then draft a character profile for the user to review."""
+        query = f'{request.name} character "{request.source}"'
+        evidence: list[dict[str, str]] = []
+        try:
+            found = await client.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "generator": "search",
+                    "gsrsearch": query,
+                    "gsrnamespace": 0,
+                    "gsrlimit": 5,
+                    "prop": "extracts",
+                    "exintro": 1,
+                    "explaintext": 1,
+                    "exsentences": 8,
+                    "format": "json",
+                },
+                headers={"User-Agent": "TalkVerse/0.1 (character profile research)"},
+                timeout=12,
+            )
+            found.raise_for_status()
+            pages = found.json().get("query", {}).get("pages", {})
+            evidence = [
+                {"title": page.get("title", ""), "extract": page.get("extract", "")[:3500],
+                 "url": "https://en.wikipedia.org/?curid=" + str(page.get("pageid", ""))}
+                for page in pages.values() if page.get("extract")
+            ]
+        except (httpx.HTTPError, ValueError):
+            evidence = []
+
+        source_notes = "\\n\\n".join(
+            f"Source: {item['title']}\\n{item['extract']}" for item in evidence
+        ) or "No matching encyclopedia extract was found. Use only reliable model knowledge and mark uncertain details."
+        prompt = (
+            f"Create a concise, source-specific fictional-character profile. Character: {request.name}. "
+            f"Portrayal/source: {request.source}. Use the supplied research, not details from other adaptations. "
+            "Return ONLY valid JSON with keys: name, inspired_by, character_from, summary, speech, "
+            "thinking (array of 4-7 concise habits), accent, texting, voice. Keep speech and thinking useful "
+            "for roleplay, not a plot summary. Do not invent a specific accent if unknown; use an empty string. "
+            "Do not quote dialogue or reproduce copyrighted lines. Do not claim the AI is the character. "
+            "If sources conflict or do not identify the requested portrayal, state uncertainty in summary.\\n\\n"
+            + source_notes
+        )
+        events = [event async for event in router.reply(
+            [{"role": "user", "content": prompt}],
+            system="You are a careful character-research assistant. Return one valid JSON object and nothing else.",
+        )]
+        if any(event.get("type") == "error" for event in events):
+            raise HTTPException(502, events[-1].get("message", "The configured AI model could not research this character."))
+        raw = "".join(event.get("text", "") for event in events if event.get("type") == "token").strip()
+        try:
+            start, end = raw.index("{"), raw.rindex("}") + 1
+            profile = json.loads(raw[start:end])
+        except (ValueError, json.JSONDecodeError):
+            raise HTTPException(502, "The AI returned an invalid profile. Try again.") from None
+        required = {"name", "inspired_by", "character_from", "summary", "speech", "thinking", "accent", "texting", "voice"}
+        if not isinstance(profile, dict) or not required.issubset(profile) or not isinstance(profile["thinking"], list):
+            raise HTTPException(502, "The AI returned an incomplete character profile. Try again.")
+        profile["based_on"] = "character"
+        profile["sources"] = [{"title": item["title"], "url": item["url"]} for item in evidence]
+        return profile
 
     def picture_file(found: Picture | None) -> Response:
         if not found:

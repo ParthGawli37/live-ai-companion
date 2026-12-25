@@ -1,6 +1,7 @@
 // The panel to add a person or change one you added, and deleting and bringing back anyone.
 import { el } from "./format.js";
 import { back, go, sure, toast } from "./panels.js";
+import { pickPicture } from "./picture.js";
 
 const $ = (id) => document.getElementById(id);
 const form = $("person-form");
@@ -91,16 +92,14 @@ export async function shrink(file) {
   return canvas.toDataURL("image/jpeg", 0.88);
 }
 
-field.file.addEventListener("change", async () => {
-  const [file] = field.file.files;
-  if (!file) return;
-  try {
-    picture = await shrink(file);
-    $("person-hint").textContent = "";
-  } catch {
-    $("person-hint").textContent = "That picture could not be opened. Try a JPG or PNG.";
-  }
-  field.file.value = "";
+// `chosen` is the new picture as a data address. Empty goes back to the one they came with.
+export const changePicture = (person, chosen) =>
+  ask("PUT", `${path(person.id)}/picture`, { picture: chosen.split(",")[1] ?? "" });
+
+$("person-choose").addEventListener("click", async () => {
+  const chosen = await pickPicture(field.name.value.trim() || "your contact");
+  if (!chosen) return;
+  picture = chosen;
   drawPicture();
 });
 $("person-no-picture").addEventListener("click", () => {

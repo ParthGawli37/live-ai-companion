@@ -89,6 +89,10 @@ class Draft(BaseModel):
         }
 
 
+class NewPicture(BaseModel):
+    picture: str  # a JPEG in base64, or "" to go back to the picture they came with
+
+
 def as_toml(fields: Mapping[str, object]) -> str:
     """Enough TOML for a personality file. Empty values are left out."""
 
@@ -145,6 +149,7 @@ class Cast:
                 "picture_credit": face.credit if face else None,
                 "shots": [] if replaced(face) else shots.get(p.id, []),
                 "drawn": not replaced(face),
+                "own_picture": replaced(face),
                 "top_level": top_level(p),
                 "age": p.age,
                 "romance": p.romance,
@@ -176,6 +181,15 @@ class Cast:
         fields = {**self._read_own(id), **draft.fields()}
         self._check_name(draft.name, but=id)
         self._save(id, fields, draft.picture)
+
+    def change_picture(self, id: str, picture: str) -> None:
+        """Works for everyone: the own folder comes last, so its picture is the one shown."""
+        if id not in read_all(self._folders)[0]:
+            raise HTTPException(404, "They are not here any more. Reload the page.")
+        image = decode_picture(picture) if picture else None
+        self._remove_pictures(id)
+        if image:
+            write(self._own / f"{id}.jpg", image)
 
     def delete(self, id: str) -> None:
         people, _ = read_all(self._folders)
@@ -280,5 +294,9 @@ def cast_routes(cast: Cast) -> APIRouter:
     @api.put("/{id}", status_code=204)
     def change(id: str, draft: Draft) -> None:
         cast.change(id, draft)
+
+    @api.put("/{id}/picture", status_code=204)
+    def change_picture(id: str, new: NewPicture) -> None:
+        cast.change_picture(id, new.picture)
 
     return api

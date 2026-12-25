@@ -533,6 +533,9 @@ main { isolation: isolate; }
 .quick button { display: grid; justify-items: center; gap: 0.25rem; min-width: 6rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: none; font-size: 0.9rem; }
 .quick button:hover { background: var(--hover); }
 .quick svg { color: var(--lamp); }
+.picture-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.9rem; }
+:is(.picture-buttons, .drop) .plain { position: relative; display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+.card.over { outline: 2px dashed var(--lamp); outline-offset: -6px; }
 
 /* ---- Status ---- */
 
@@ -575,6 +578,24 @@ main { isolation: isolate; }
 #sure h2 { font-size: 1.2rem; font-weight: 600; }
 #sure p { margin: 0.6rem 0 1.5rem; color: var(--soft); }
 #sure .buttons { justify-content: flex-end; }
+#picture-picker { width: min(25rem, calc(100vw - 2rem)); padding: 1.5rem 1.6rem; border: 0; border-radius: 1.2rem; background: var(--list); color: var(--ink); }
+#picture-picker h2 { margin-bottom: 1rem; font-size: 1.2rem; font-weight: 600; }
+#picture-picker p { color: var(--soft); }
+#picture-picker .hint { color: var(--alarm); }
+#picture-picker .hint:empty { display: none; }
+#picture-picker .buttons { justify-content: flex-end; margin-top: 1.4rem; }
+#picture-picker [hidden] { display: none; }
+#picture-picker .drop { display: grid; justify-items: center; gap: 0.6rem; padding: 2.2rem 1rem; border: 2px dashed var(--line); border-radius: 1rem; text-align: center; }
+#picture-picker .drop.over { border-color: var(--lamp); background: var(--hover); }
+#picture-picker .drop .plain { margin-top: 0.6rem; }
+#picture-picker .drop .plain:focus-within { outline: 2px solid var(--lamp); outline-offset: 2px; }
+#picture-picker .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#picture-picker .framing { display: grid; justify-items: center; gap: 0.9rem; text-align: center; }
+#picture-picker canvas { width: 288px; height: 288px; border-radius: 50%; cursor: grab; touch-action: none; }
+#picture-picker canvas:active { cursor: grabbing; }
+#picture-picker canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+#picture-picker .zoom { display: flex; align-items: center; gap: 0.8rem; width: 100%; font-weight: 600; }
+#picture-picker .zoom input { flex: 1; accent-color: var(--lamp); }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 #toast { position: fixed; left: 50%; bottom: 5.5rem; z-index: 5; max-width: min(32rem, 90vw); padding: 0.7rem 1.1rem; border-radius: 0.8rem; background: light-dark(#1d1f1f, #f0f2f2); color: light-dark(#fff, #111); translate: -50%; }

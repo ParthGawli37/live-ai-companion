@@ -400,6 +400,26 @@ def names(client, which="personalities"):
     return sorted(p["name"] for p in client.get("/api/personalities").json()[which])
 
 
+def test_a_built_in_person_can_get_another_picture_and_the_first_one_back(cast):
+    client, own = cast
+    zed = "/api/personalities/zed/picture"
+
+    def listed():
+        return {p["id"]: p for p in client.get("/api/personalities").json()["personalities"]}["zed"]
+
+    new = {"picture": base64.b64encode(JPEG).decode()}
+    assert client.put(zed, json=new).status_code == 204
+    assert listed()["own_picture"] and not listed()["own"]
+    assert client.get(listed()["picture"]).content == JPEG
+    assert client.put(zed, json={"picture": "bm90IGEgcGljdHVyZQ=="}).status_code == 422
+    assert client.get(listed()["picture"]).content == JPEG
+    assert client.put(zed, json={"picture": ""}).status_code == 204
+    assert not listed()["own_picture"] and listed()["picture"] is None
+    assert client.put("/api/personalities/nobody/picture", json=new).status_code == 404
+    assert not client.put("/api/personalities/..%2Fzed/picture", json=new).is_success
+    assert [p.name for p in own.iterdir()] == []
+
+
 def test_someone_can_be_added_changed_and_erased_in_the_app(cast):
     client, own = cast
     draft = {

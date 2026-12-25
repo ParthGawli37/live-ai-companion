@@ -3,7 +3,8 @@ import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, give
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
-import { deletePerson, drawDeleted, editPerson } from "./people.js";
+import { changePicture, deletePerson, drawDeleted, editPerson } from "./people.js";
+import { dropOn, pickPicture } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { showing, startStatus } from "./status.js";
@@ -1036,6 +1037,41 @@ function openDrawer(what) {
   }
 }
 
+async function setPicture(p, chosen) {
+  try {
+    await changePicture(p, chosen);
+    await loadPeople();
+  } catch (error) {
+    return toast(error.message);
+  }
+  if (current) {
+    portrait($("avatar"), contactOf(current));
+    drawChat();
+  }
+  drawContacts();
+  if (drawer === "info") drawInfo();
+  toast(chosen ? "Picture changed. It is saved on this computer only." : "Picture put back");
+}
+
+async function choosePicture(p, file) {
+  const chosen = await pickPicture(p.name, file);
+  if (chosen) await setPicture(p, chosen);
+}
+
+function pictureButtons(p) {
+  const row = el("div", "picture-buttons");
+  const add = (label, act, ...image) => {
+    const button = el("button", "plain");
+    button.type = "button";
+    button.append(...image, label);
+    button.addEventListener("click", act);
+    row.append(button);
+  };
+  add("Change picture", () => choosePicture(p), icon("camera"));
+  if (p.own_picture) add(p.own ? "Remove" : "Use the original", () => setPicture(p, ""));
+  return row;
+}
+
 function drawInfo() {
   const p = contactOf(current);
   moveBond = null;
@@ -1046,6 +1082,10 @@ function drawInfo() {
   const picture = el("span", "avatar");
   portrait(picture, p);
   top.append(picture, el("h2", "", p.name), el("p", "", p.members ? `Group, ${membersOf(p.id).length} people and you` : describe(p)));
+  if (!p.members) {
+    top.append(pictureButtons(p));
+    dropOn(top, (file) => (file ? choosePicture(p, file) : toast("Copy the picture instead, then choose Change picture and press Ctrl+V.")));
+  }
   const quick = el("div", "quick");
   const add = (name, label, act) => {
     const button = el("button");

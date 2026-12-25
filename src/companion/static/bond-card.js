@@ -1,8 +1,9 @@
 // The status window on someone's contact page: level, XP, gauges, counts, the history behind them
 // and what they remember about you. It has nothing to do with the status updates in status.js.
-import { COLOURS, COLOURS_FROM, LEVELS, PARTS, PLACES, bondOf, forgetNote, isLimited, isReal, ringAt, scoreOf, titleOf, unlockAt, unlockedCount, xpOf } from "./bonds.js";
+import { COLOURS, COLOURS_FROM, LEVELS, PARTS, PLACES, bondOf, forgetNote, isLimited, isReal, ringAt, scoreOf, titleOf, unlockAt, xpOf } from "./bonds.js";
 import { el } from "./format.js";
 import { iconButton } from "./panels.js";
+import { brings, hasWaiting } from "./rewards.js";
 
 const LAST = LEVELS.length - 1;
 
@@ -43,7 +44,7 @@ function levelList(person) {
   const steps = LEVELS.slice(1).map(([, , what], i) => {
     const item = el("li");
     const [name, unlock] = unlockAt(person, i + 1);
-    item.append(el("strong", "", titleOf(person, i + 1)), el("span", "", what), el("span", "unlock", `Unlocks: ${name}. ${unlock}`));
+    item.append(el("strong", "", titleOf(person, i + 1)), el("span", "", what), el("span", "unlock", `Brings ${brings(person, i + 1)}. Also: ${name.toLowerCase()}. ${unlock}`));
     return item;
   });
   const list = el("ol");
@@ -72,7 +73,7 @@ function colours(on) {
 
 // Returns [cards, update]. `update` moves the same bars, so that a change is seen as movement.
 // `on` has times(), when you wrote to them, when(at), a time in words, colour() and paint(colour)
-// for the colour of your messages, and holders() and giveUp() for the places at the last level.
+// for the colour of your messages, rewards(), how many they have, and holders() and giveUp() for the places at the last level.
 export function bondCards(person, on) {
   const card = el("div", "card bond");
   const heading = el("h3", "", "Status window");
@@ -124,7 +125,7 @@ export function bondCards(person, on) {
     else if (level === LAST) next.textContent = "This is the highest level";
     else if (level === LAST - 1 && holders.length >= PLACES) {
       next.textContent = `Level 10 is full. ${used}. Give up one of those places to make room.`;
-    } else next.textContent = `Next: ${titleOf(person, level + 1)}, which unlocks ${unlockAt(person, level + 1)[0].toLowerCase()}`;
+    } else next.textContent = `Next: ${titleOf(person, level + 1)}, which brings ${brings(person, level + 1)}`;
 
     for (const { id, bar, by, value } of rows) {
       const now = Math.round(bond.parts[id]);
@@ -133,7 +134,7 @@ export function bondCards(person, on) {
       moved(by, bond.last?.parts[id]);
     }
     counts.replaceChildren(
-      ...[["Shared memories", bond.notes.length], ["Conversations", bond.talks], ["Unlocked features", unlockedCount(person.id, on.times())]].map(([label, count]) => {
+      ...[["Shared memories", bond.notes.length], ["Conversations", bond.talks], ["Unlocked features", on.rewards()]].map(([label, count]) => {
         const row = el("div");
         row.append(el("dt", "", label), el("dd", "", String(count)));
         return row;
@@ -236,8 +237,7 @@ function showNext() {
     el("strong", "", titleOf(person, level)),
     el("p", "", LEVELS[level][2]),
   );
-  const [name, what] = unlockAt(person, level) ?? [];
-  if (name) box.append(el("p", "unlock", `Unlocked: ${name}. ${what}`));
+  if (hasWaiting(person.id)) box.append(el("p", "unlock", `You earned ${brings(person, level)}. Open it in the chat.`));
   box.append(iconButton("close", "Close", done));
   box.showPopover();
   closing = setTimeout(done, 7000);

@@ -329,9 +329,6 @@ export const bestOf = (id, times) => {
   return Math.max(bond.best ?? 0, bond.level);
 };
 
-// The number on the status window next to "Unlocked features".
-export const unlockedCount = (id, times) => bondOf(id, times).level;
-
 // What the server needs to know to answer in character.
 export function forServer(id, times) {
   const { parts, level, notes } = bondOf(id, times);

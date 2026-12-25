@@ -173,7 +173,7 @@ export function drawDeleted(people, on) {
       if (person.own) {
         row.append(
           act("Delete forever", async () => {
-            const text = "This also deletes your chat with them and what they remember. It cannot be undone.";
+            const text = "This also deletes your chat with them, what they remember and your rewards from them. It cannot be undone.";
             if (!(await sure(`Delete ${person.name} forever?`, text, "Delete forever"))) return;
             await ask("DELETE", `${path(person.id)}/forever`);
             await on.erased(person);

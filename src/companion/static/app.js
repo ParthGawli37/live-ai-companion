@@ -1,9 +1,10 @@
 import { bondCards, celebrate } from "./bond-card.js";
-import { COLOURS_FROM, Marks, PLACES, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
+import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { deletePerson, drawDeleted, editPerson } from "./people.js";
+import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { showing, startStatus } from "./status.js";
 import { Turns } from "./turns.js";
@@ -463,6 +464,8 @@ function drawChat() {
     note.append(again);
     nodes.push(note);
   }
+  const rewards = waitingNote(personOf(current) ? [current] : membersOf(current).map((p) => p.id));
+  if (rewards) nodes.push(rewards);
   log.replaceChildren(...nodes);
   drawStatus();
 }
@@ -560,7 +563,7 @@ const about = ({ status }) => (status ? `(Replying to your status update "${stat
 // Tells the server who should answer.
 function answering(id) {
   const { name, members } = contactOf(id);
-  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map((p) => p.text) };
+  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map((p) => p.text), together: together(id) };
   const bonds = Object.fromEntries((members ? them.group : [id]).map((one) => [one, forServer(one, timesOf(one))]));
   return { ...them, your_name: me.name, bonds };
 }
@@ -582,6 +585,14 @@ function newWords(id) {
   const { log: messages } = chatOf(id);
   return messages.slice(messages.findLastIndex((m) => m.role === "assistant") + 1).map((m) => m.text).join("\n");
 }
+
+// What you and someone said to each other, their lines in groups included, oldest first.
+const wordsWith = (id) =>
+  [...groups.filter((g) => g.members.includes(id)).map((g) => g.id), id].flatMap((chat) =>
+    (chats[chat]?.log ?? [])
+      .filter((m) => m.text && (m.role === "user" || !m.by || m.by === id))
+      .map(({ role, text, reaction }) => ({ mine: role === "user", text, reaction })),
+  );
 
 // Moves the relationships after a reply. `found` are its hidden lines and `spoke` the ids of who spoke.
 function settle(id, found, spoke, said) {
@@ -952,7 +963,7 @@ async function deleteChat(p) {
 }
 
 async function resetRelationship(p) {
-  const text = `You and ${p.name} start again at level 0, and they forget what they remember about you. The chat itself stays, so clear that too if they should not read it again.`;
+  const text = `You and ${p.name} start again at level 0, and they forget what they remember about you. Rewards you already have stay yours. The chat itself stays, so clear that too if they should not read it again.`;
   if (!(await sure("Reset this relationship?", text, "Reset"))) return;
   resetBond(p.id);
   portrait($("avatar"), p);
@@ -1055,6 +1066,7 @@ function drawInfo() {
         save();
         drawStatus();
       },
+      rewards: () => rewardCount(p.id),
       holders: () => holders(p),
       async giveUp() {
         const text = `You and ${p.name} go back to level 9, and someone else can have the place.`;
@@ -1100,6 +1112,7 @@ function drawInfo() {
   act("bin", p.members ? "Delete group" : `Delete ${p.name}`, () => removeContact(p), true);
   nodes.push(acts);
   $("info").replaceChildren(...nodes);
+  fillRewards($("info").querySelector(".rewards"));
 }
 
 function drawFound() {
@@ -1182,6 +1195,7 @@ async function loadPeople() {
   gone = cast.deleted;
   drawCredits();
   drawDeleted(gone, personEvents);
+  loadRewards();
   return cast;
 }
 
@@ -1212,6 +1226,7 @@ const personEvents = {
   async erased(person) {
     delete chats[person.id];
     eraseBond(person.id);
+    eraseRewards(person.id);
     save();
     tidySounds();
     await loadPeople();
@@ -1305,6 +1320,19 @@ async function start() {
     reply(post, text) {
       openChat(post.by);
       send(text, { status: post.text });
+    },
+  });
+  startRewards({
+    people: () => people,
+    draw: face,
+    describe,
+    route: chosenRoute,
+    when: (at) => `${day(at)}, ${clock(at)}`,
+    best: (id) => bestOf(id, timesOf(id)),
+    lines: wordsWith,
+    changed(id) {
+      if (current) changed(current);
+      if (drawer === "info" && current === id) drawInfo();
     },
   });
   if (!people.length) throw new Error("There are no personalities to talk to. Add one under New chat.");

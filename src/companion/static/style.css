@@ -132,7 +132,7 @@ aside header {
 }
 aside header:has([data-back]) { padding-left: 0.7rem; }
 aside h1 { flex: 1; font-size: 1.1rem; font-weight: 600; }
-#chats h1, #calls h1, #settings h1 { font-size: 1.45rem; font-weight: 700; }
+#chats h1, #calls h1, #rewards-panel h1, #settings h1 { font-size: 1.45rem; font-weight: 700; }
 
 .find { position: relative; margin: 0 1rem 0.6rem; }
 .find svg { position: absolute; left: 0.8rem; top: 50%; width: 1.15rem; height: 1.15rem; translate: 0 -50%; color: var(--soft); }

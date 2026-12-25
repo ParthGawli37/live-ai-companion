@@ -97,7 +97,7 @@ One model writes for the whole group, so each message you send uses one request 
 
 Each new level with someone brings two rewards. A button in the chat opens them, and everything is kept under **Rewards** in the bar on the left, also if the level drops or you reset the relationship.
 
-- **A card at every level**, from common to legendary, with something they really said in your chats.
+- **A card at every level**, from common to legendary, with something they really said in your chats. No two cards are alike: each has its own pose, angle and place (`static/deals.js`). Characters are drawn in code (`static/figures.js`). Real people get a mix of cartoons and openly licensed photos from `personalities/cards`.
 - **A place you build together** at levels 1, 4, 7 and 10: a lab, a ship, a flat. Put something in it, and they answer with something of their own.
 - **Adventures** at levels 2, 5 and 8: a short story you play with them. You choose four times, and each ending you find is saved.
 - **Powers** at levels 3, 6 and 9: something they are good at, such as Sheldon's logic check. Every answer is saved.

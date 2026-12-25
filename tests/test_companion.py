@@ -17,7 +17,13 @@ from companion import NAME, ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
 from companion.launcher import COMMANDS, install, update_commands
-from companion.personalities import conversation, group_prompt, pictures, read_all
+from companion.personalities import (
+    card_pictures,
+    conversation,
+    group_prompt,
+    pictures,
+    read_all,
+)
 from companion.router import Router, recent
 from companion.server import create_app
 from companion.status import read_posts, status_messages
@@ -726,3 +732,27 @@ def test_ollama_is_started_only_when_needed(monkeypatch, program, running, local
     home = Route("l", "L", "http://127.0.0.1:11434/v1", "m", local=True)
     ollama.start(Settings((home if local else route("a"),), "x"))
     assert len(started) == expected
+
+
+def test_card_photos_have_credits_and_give_way_to_an_own_picture(tmp_path):
+    shipped = Path(__file__).parent.parent / "personalities"
+    found = card_pictures([shipped])
+    assert found
+    for name, shot in found.items():
+        assert {"title", "author", "license", "link"} <= set(shot.credit), name
+        assert (shipped / f"{name.rsplit('-', 1)[0]}.toml").is_file()
+
+    app = create_app(Settings((route("a"),), "musk"), ENV, (shipped, tmp_path))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+
+        def musk():
+            everyone = client.get("/api/personalities").json()["personalities"]
+            return next(p for p in everyone if p["id"] == "musk")
+
+        before = musk()
+        assert before["drawn"] and before["shots"][0]["credit"]
+        photo = client.get(before["shots"][0]["picture"])
+        assert photo.content == found["musk-1"].path.read_bytes()
+        assert client.get("/api/cards/nobody-1").status_code == 404
+        (tmp_path / "musk.jpg").write_bytes(JPEG)
+        assert not musk()["drawn"] and musk()["shots"] == []

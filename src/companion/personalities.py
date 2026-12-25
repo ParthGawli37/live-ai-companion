@@ -259,6 +259,11 @@ def pictures(folders: Iterable[Path]) -> dict[str, Picture]:
     return found
 
 
+def card_pictures(folders: Iterable[Path]) -> dict[str, Picture]:
+    """More photos of the same people, for their cards: cards/musk-1.jpg, cards/musk-2.jpg..."""
+    return pictures(folder / "cards" for folder in folders)
+
+
 def conversation(messages: Iterable[Mapping[str, str]]) -> list[dict[str, str]]:
     """The chat in the strict user, assistant, user order that some APIs insist on."""
     out: list[dict[str, str]] = []

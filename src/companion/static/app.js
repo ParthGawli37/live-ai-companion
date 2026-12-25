@@ -110,7 +110,10 @@ function outside(text, address) {
 }
 
 function drawCredits() {
-  const credited = people.filter((p) => p.picture_credit).sort(byName);
+  const credited = [...people].sort(byName).flatMap((p) => [
+    ...(p.picture_credit ? [{ name: p.name, picture_credit: p.picture_credit }] : []),
+    ...p.shots.map(({ credit }) => ({ name: `${p.name}, on a card`, picture_credit: credit })),
+  ]);
   $("credits").hidden = !credited.length;
   $("credits").querySelector("ul").replaceChildren(
     ...credited.map((p) => {

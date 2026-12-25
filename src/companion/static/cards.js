@@ -1,7 +1,9 @@
 // The collectible cards: a full picture in front, and the moment it was made from on the back.
 // Each level has a print of its own, so that ten cards of one person are ten different pictures.
 import { titleOf } from "./bonds.js";
+import { DEALS } from "./deals.js";
 import { TOP, rarity } from "./earn.js";
+import { figure, isDrawn } from "./figures.js";
 import { el } from "./format.js";
 import { scene } from "./scenes.js";
 
@@ -38,18 +40,41 @@ function frame(grade) {
 
 const star = () => svg('<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l2.7 6 6.3.7-4.7 4.3 1.3 6.4L10 15.2 4.4 18.4l1.3-6.4L1 7.7 7.3 7z"/></svg>', "star");
 
+// What is on this card: one of the person's photos, a drawing of its own, or their only picture.
+function cardArt(person, level) {
+  const deal = DEALS[person.id]?.[level - 1];
+  if (!deal) return null;
+  const shot = person.shots?.[Number(/^photo (\d+)$/.exec(deal)?.[1]) - 1];
+  if (shot) return { shot };
+  const [pose, place, mirrored] = deal.split(" ");
+  return person.drawn && isDrawn(person.id) && pose !== "photo" ? { pose, place, mirrored: Boolean(mirrored) } : null;
+}
+
+function drawing(person, level, { pose, place, mirrored }) {
+  const holder = document.createElement("template");
+  holder.innerHTML = `<svg class="figure" viewBox="0 0 300 312" aria-hidden="true">${figure(person.id, pose, { mirrored, golden: level === TOP })}</svg>`;
+  return [scene(place, level + person.id.length * 11), holder.content.firstChild];
+}
+
 const day = (at) => new Date(at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
 
 function front(person, card, on) {
   const grade = rarity(card.level);
   const side = el("div", "front");
   const art = el("div", "art");
-  art.dataset.print = PRINTS[card.level];
-  const picture = el("span", "avatar");
-  on.draw(picture, person);
-  art.append(picture, el("i", "ink"), el("i", "light"));
-  if (["double", "night"].includes(PRINTS[card.level])) art.append(scene(on.scene(card.level), card.level));
-  art.append(el("i", "pattern"), el("i", "fade"));
+  const own = cardArt(person, card.level);
+  if (own?.pose) {
+    art.dataset.print = "drawn";
+    art.append(...drawing(person, card.level, own));
+  } else {
+    art.dataset.print = PRINTS[card.level];
+    const picture = el("span", "avatar");
+    on.draw(picture, own ? { ...person, picture: own.shot.picture } : person);
+    art.append(picture, el("i", "ink"), el("i", "light"));
+    if (["double", "night"].includes(PRINTS[card.level])) art.append(scene(on.scene(card.level), card.level));
+    art.append(el("i", "pattern"));
+  }
+  art.append(el("i", "fade"));
   const words = el("div", "words");
   const said = card.moment?.findLast((m) => !m.mine)?.text;
   words.append(el("strong", "who", person.name), el("span", "called", card.title));
@@ -74,6 +99,8 @@ function rear(person, card, on) {
   const page = el("div", "page");
   page.append(el("strong", "called", card.title));
   const talk = el("div", "talk");
+  const length = (card.moment ?? []).reduce((sum, { text }) => sum + text.length + 25, 0);
+  talk.style.setProperty("--fit", Math.max(0.62, Math.min(1, Math.sqrt(105 / length))));
   for (const { mine, text } of card.moment ?? []) {
     const line = el("p", mine ? "yours" : "theirs", text);
     line.prepend(el("b", "", mine ? "You" : person.name));
@@ -81,6 +108,8 @@ function rear(person, card, on) {
   }
   if (!card.moment?.length) talk.append(el("p", "theirs", `You two reached ${titleOf(person, card.level)}.`));
   page.append(talk, el("p", "date", day(card.at)), el("small", "", `Level ${card.level}, ${titleOf(person, card.level)}. ${on.describe(person)}. Card ${card.level} of ${TOP}.`));
+  const credit = cardArt(person, card.level)?.shot?.credit;
+  if (credit) page.append(el("small", "", `Photo: ${credit.author}, ${credit.license}`));
   side.append(page, frame(rarity(card.level)));
   return side;
 }

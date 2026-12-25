@@ -35,6 +35,8 @@ from companion.ollama import listening
 from companion.personalities import (
     GROUP_CALL_REMINDER,
     GROUP_REMINDER,
+    Picture,
+    card_pictures,
     conversation,
     group_prompt,
     pictures,
@@ -126,14 +128,20 @@ def create_app(
     async def routes() -> list[dict]:
         return router.status()
 
-    @app.get("/api/pictures/{id}")
-    def picture(id: str) -> Response:
-        found = pictures(folders).get(id)
+    def picture_file(found: Picture | None) -> Response:
         if not found:
             raise HTTPException(404)
         # The link changes whenever the file does, so the browser can keep each version.
         headers = {"Cache-Control": "max-age=31536000, immutable"}
         return FileResponse(found.path, headers=headers)
+
+    @app.get("/api/pictures/{id}")
+    def picture(id: str) -> Response:
+        return picture_file(pictures(folders).get(id))
+
+    @app.get("/api/cards/{name}")
+    def card_picture(name: str) -> Response:
+        return picture_file(card_pictures(folders).get(name))
 
     @app.post("/api/chat")
     async def chat(request: ChatRequest) -> StreamingResponse:

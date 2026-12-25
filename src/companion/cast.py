@@ -22,7 +22,15 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from companion.bonds import top_level
-from companion.personalities import DELETED, Personality, Picture, deleted, pictures, read_all
+from companion.personalities import (
+    DELETED,
+    Personality,
+    Picture,
+    card_pictures,
+    deleted,
+    pictures,
+    read_all,
+)
 
 MAX_PICTURE = 1_000_000
 # Names Windows does not allow for a file, whatever its ending.
@@ -114,6 +122,16 @@ class Cast:
         everybody, problems = read_all(self._folders, include_deleted=True)
         gone = deleted(self._folders)
         faces = pictures(self._folders)
+        shots: dict[str, list[dict]] = {}
+        for name, shot in card_pictures(self._folders).items():
+            link = f"/api/cards/{quote(name)}?v={shot.path.stat().st_mtime_ns}"
+            shots.setdefault(name.rsplit("-", 1)[0], []).append(
+                {"picture": link, "credit": shot.credit}
+            )
+
+        def replaced(face: Picture | None) -> bool:
+            """A picture of the user's own is on the cards too, instead of the built-in ones."""
+            return face is not None and face.path.parent == self._own
 
         def about(p: Personality) -> dict:
             face = faces.get(p.id)
@@ -125,6 +143,8 @@ class Cast:
                 "character_from": p.character_from,
                 "picture": picture_link(p.id, face),
                 "picture_credit": face.credit if face else None,
+                "shots": [] if replaced(face) else shots.get(p.id, []),
+                "drawn": not replaced(face),
                 "top_level": top_level(p),
                 "age": p.age,
                 "romance": p.romance,

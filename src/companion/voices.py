@@ -27,6 +27,14 @@ ACCENTS = {
 }
 # "English" is mostly the language of a voice, so it says nothing against another accent.
 NO_CLASH = {"english", "hindi", "southern"}
+# Common regional varieties that need more than one word to identify accurately.
+ACCENT_PHRASES = (
+    "general american", "new york", "new york city", "southern american",
+    "received pronunciation", "modern rp", "standard british", "british english",
+    "indian english", "australian english", "scottish english", "irish english",
+    "south african english", "canadian english", "cockney", "estuary english",
+    "mid atlantic", "mid-atlantic",
+)
 COPIES = {"celebrity", "clone", "cloned", "impersonation", "impersonator", "impression"}
 
 
@@ -58,6 +66,14 @@ def _words(text: str) -> list[str]:
     return re.findall(r"\w+", text.lower())
 
 
+def _accent_terms(text: str) -> list[str]:
+    """Recognise useful accent labels in profile text, including regional varieties."""
+    lowered = re.sub(r"[_-]+", " ", text.lower())
+    phrases = [phrase for phrase in ACCENT_PHRASES if phrase.replace("-", " ") in lowered]
+    tokens = [word for word in _words(lowered) if word in ACCENTS]
+    return list(dict.fromkeys([*phrases, *tokens]))
+
+
 def read_profiles(folders: Iterable[Path]) -> dict[str, Profile]:
     """The registry by personality id. An entry in a later folder replaces an earlier one."""
     known = {f.name for f in fields(Profile)}
@@ -81,12 +97,19 @@ def profile_of(person: Personality, registry: Mapping[str, Profile]) -> Profile:
     )
     # Character-file details always contribute, even when a manual voice registry exists.
     # Accent and speech are separate from a short voice-search description.
-    accent = " ".join(dict.fromkeys(
-        [*_words(profile.accent), *_words(person.accent or "")]
+    # Accent may be explicitly saved, embedded in the voice description, or described
+    # naturally in the character's speech/summary. Do not require users to repeat it
+    # in a separate field for every existing or newly researched character.
+    accent = " ".join(_accent_terms(
+        " ".join((profile.accent, person.accent or "", person.speech, person.summary))
     ))
     style = " ".join(filter(None, (profile.style, person.speech)))
+    accent_words = set(_words(accent))
     manner = tuple(dict.fromkeys(
-        [*profile.words, *[w for w in _words(person.speech) if len(w) > 3 and w not in ACCENTS]]
+        [*profile.words, *[
+            w for w in _words(person.speech)
+            if len(w) > 3 and w not in ACCENTS and w not in accent_words
+        ]]
     ))[:12]
     return replace(
         profile,
@@ -136,10 +159,18 @@ def score(voice: Mapping[str, Any], wanted: Profile) -> float | None:
         other = "female" if wanted.gender == "male" else "male"
         if not said & GENDERS[wanted.gender] or said & GENDERS[other]:
             return None
+    accent_text = " ".join(_words(_text(voice)))
     accents = set(wanted.accent.lower().split())
-    if accents & said:
-        total += 4 * len(accents & said) / len(accents)
-    elif accents and (said & ACCENTS) - NO_CLASH:
+    phrase_hits = [
+        phrase for phrase in ACCENT_PHRASES
+        if phrase in wanted.accent.lower() and phrase in accent_text
+    ]
+    token_hits = accents & said
+    if phrase_hits:
+        total += 5.0
+    if token_hits:
+        total += 4 * len(token_hits) / max(len(accents), 1)
+    if accents and not phrase_hits and not token_hits and (said & ACCENTS) - NO_CLASH:
         total -= 3
     for age, terms in AGES.items():
         if wanted.age and terms & said:

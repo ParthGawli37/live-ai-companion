@@ -166,11 +166,15 @@ class Personality:
             voice += f"\nAccent and pronunciation: {self.accent}"
         if self.character_from:
             voice += (
-                "\nApply the specified or established accent consistently in spoken replies: vowel and "
-                "consonant quality, word stress, intonation, linking and rhythm. In text, an accent is "
-                "not represented by misspelling words. Convey its regional identity naturally through "
-                "appropriate vocabulary, idioms, contractions and sentence rhythm only where authentic. "
-                "Keep standard spelling and grammar; never caricature or exaggerate the accent."
+                "\nTreat accent as a pronunciation trait, not merely a label. In spoken replies, "
+                "consistently reflect the established variety through vowel and consonant quality, "
+                "word stress, intonation, linking, rhythm and pacing. Do not switch between accents "
+                "from one turn to the next. In written replies, do not spell words phonetically or "
+                "distort grammar: express the same linguistic identity through authentic vocabulary, "
+                "idioms, contractions, sentence construction and conversational rhythm. Use these "
+                "features naturally rather than forcing them into every sentence. Keep the character's "
+                "distinctive diction and verbal habits; do not flatten them into generic assistant "
+                "language or rely on repeated catchphrases. Never caricature or exaggerate the accent."
             )
         elif self.accent:
             voice += (

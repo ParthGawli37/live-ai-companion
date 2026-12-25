@@ -68,3 +68,13 @@
 }
 .voice .words { grid-column: 1 / -1; margin: 0.35rem 0 0; overflow-wrap: anywhere; }
 .voice .computer-voice { grid-column: 1 / -1; font-size: 0.78rem; opacity: 0.75; }
+
+/* The voice part of a contact page. */
+.voice-card { display: grid; gap: 0.7rem; }
+.voice-card h3, .voice-card p { margin: 0; }
+.voice-card .small { color: var(--soft); font-size: 0.86rem; }
+.voice-card .small:empty { display: none; }
+.voice-card form { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.voice-card input { flex: 1 0 100%; min-width: 0; padding: 0.5rem 0.8rem; border: 0; border-radius: 0.6rem; background: var(--field); }
+.voice-card > .plain { justify-self: start; }
+.voice-card .link { justify-self: start; padding: 0; border: 0; background: none; color: var(--lamp); font-weight: 600; }

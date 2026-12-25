@@ -104,7 +104,10 @@ class ChatRequest(BaseModel):
 
 
 def create_app(
-    settings: Settings, env: Mapping[str, str], folders: tuple[Path, ...] = ()
+    settings: Settings,
+    env: Mapping[str, str],
+    folders: tuple[Path, ...] = (),
+    fish_source: str | None = None,
 ) -> FastAPI:
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
@@ -195,7 +198,10 @@ def create_app(
 
     app.include_router(cast_routes(Cast(folders, settings.personality)))
     app.include_router(
-        call_routes(Caller(settings.voice, client, env), lambda: read_all(folders)[0])
+        call_routes(
+            Caller(settings.voice, client, env, folders[-1] if folders else None, fish_source),
+            lambda: read_all(folders)[0],
+        )
     )
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
     app.include_router(status_routes(router, lambda: read_all(folders)[0]))
@@ -258,7 +264,7 @@ def main() -> None:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     try:
         uvicorn.run(
-            create_app(settings, keys, places.personalities),
+            create_app(settings, keys, places.personalities, sources.get("Fish Audio")),
             host="127.0.0.1",
             port=port,
             log_level="warning",

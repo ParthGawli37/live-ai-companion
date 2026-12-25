@@ -7,20 +7,48 @@ from collections.abc import Callable, Mapping
 from companion.config import Settings
 
 SENTINEL_SERVICE = "sentinel"
+APP_SERVICE = "talkverse"  # keys saved in the app's own Settings
+FISH = "FISH_API_KEY"
 
 # Used by calls whatever the routes are: label, variable name, name in Sentinel.
-CALL_KEYS = (("Groq", "GROQ_API_KEY", "groq"), ("Fish Audio", "FISH_API_KEY", None))
+CALL_KEYS = (("Groq", "GROQ_API_KEY", "groq"), ("Fish Audio", FISH, None))
 
 
 def from_sentinel(name: str) -> str | None:
     """A key saved with `sentinel keys set`, from Windows Credential Manager."""
+    return _read(SENTINEL_SERVICE, name)
+
+
+def from_app(name: str) -> str | None:
+    """A key saved in the app's Settings, kept in the same protected place."""
+    return _read(APP_SERVICE, name)
+
+
+def _read(service: str, name: str) -> str | None:
     import keyring
     from keyring.errors import KeyringError
 
     try:
-        return keyring.get_password(SENTINEL_SERVICE, name)
+        return keyring.get_password(service, name)
     except KeyringError:
         return None
+
+
+def keep(name: str, value: str | None) -> bool:
+    """Saves a key from the app's Settings, or removes it. False if this computer cannot."""
+    import keyring
+    from keyring.errors import KeyringError, PasswordDeleteError
+
+    try:
+        if value:
+            keyring.set_password(APP_SERVICE, name, value)
+        else:
+            keyring.delete_password(APP_SERVICE, name)
+    except PasswordDeleteError:
+        return True  # there was nothing to remove
+    except KeyringError:
+        return False
+    return True
 
 
 def gather(
@@ -32,7 +60,7 @@ def gather(
     """Returns the keys by variable name, and where each one came from.
 
     The companion's own .env wins. After that the order matches Sentinel's: its saved keys, then
-    Windows environment variables.
+    Windows environment variables. A Fish Audio key saved in Settings comes right after .env.
     """
     keys: dict[str, str] = {}
     sources: dict[str, str] = {}
@@ -42,6 +70,7 @@ def gather(
             continue
         places = (
             (".env", lambda name=key_env: dotenv.get(name)),
+            ("app", lambda name=key_env: from_app(name) if name == FISH else None),
             ("Sentinel", lambda name=saved_as: sentinel(name) if name else None),
             ("environment variable", lambda name=key_env: environ.get(name)),
         )

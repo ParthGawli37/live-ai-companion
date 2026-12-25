@@ -50,11 +50,11 @@ To add Gemini, or to use a different key here, create a `.env` file (see `.env.e
 
 Press the phone at the top of a chat and talk. It answers aloud, and stops when you talk over it. What was said is added to the chat. Headphones make interrupting more reliable.
 
-Groq turns your speech into text and [Fish Audio](https://fish.audio) speaks the replies. Get a Fish Audio API key at <https://fish.audio/app/api-keys>, save it with `setx FISH_API_KEY "your key"` or in `.env`, then start the companion from a new terminal. Without that key, or when its free limit is reached, calls use your computer's own voice.
+Groq turns your speech into text and [Fish Audio](https://fish.audio) speaks the replies. Get a Fish Audio API key at <https://fish.audio/app/api-keys>, then save it in **Settings, Voices**. It is checked, works at once and is kept in Windows Credential Manager. `setx FISH_API_KEY "your key"` or a line in `.env` work too, after starting from a new terminal. Without that key, or when its free limit is reached, calls use your computer's own voice.
 
 - **Cost:** the app asks for `s3-pro-free`, which Fish Audio lists at $0 with fair-use limits. Fish Audio says it answers a model name it doesn't know with a paid model, so if you want to be sure you never pay, don't add credit to your account.
 - **Free listening:** Groq lists 100 requests a day for each of the two models used here. Each time you speak uses one.
-- **Voices:** `voice` in a personality file describes its voice. The app looks for the closest match among Fish Audio voices made from a written description, and skips any that mention the person's name, so it doesn't copy a real person's voice. To choose one yourself, set `voice_id`.
+- **Voices:** `voice` in a personality file describes its voice. The app looks for the closest match among Fish Audio voices made from a written description, and skips any that mention the person's name, so it doesn't copy a real person's voice. To choose one yourself, open someone's chat, press the three dots, then **Change voice**. Paste a Fish Audio voice ID or link, press **Test** to hear it and **Save** to keep it. It stays through restarts and updates. Only voices that Fish Audio marks as designed are accepted; anything else is refused, and the automatic voice stays. `voice_id` in a personality file follows the same rule.
 - **Privacy:** calls go through online services, so they are off while **This computer** is chosen.
 
 If it cuts you off, raise `pause_ms` under `[voice]` in `config.toml`. If you don't speak English on calls, change `language` there.

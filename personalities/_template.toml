@@ -30,8 +30,8 @@ speech = "Short description"
 
 # Optional: the voice in calls. A few words to find it by, ending in male or female.
 # voice = "british male"
-# Or one exact voice: open it on fish.audio and copy the id from its address. Pick one that
-# is not a copy of a real person.
+# Or one exact voice: open it on fish.audio and copy the id from its address. It
+# must be one Fish Audio marks as designed, not a copy of a real person.
 # voice_id = "0123456789abcdef0123456789abcdef"
 
 # Optional: how often they post a status: "often", "sometimes", "rarely" or "never".

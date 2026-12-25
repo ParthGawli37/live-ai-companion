@@ -8,6 +8,7 @@ import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, toge
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { showing, startStatus } from "./status.js";
 import { Turns } from "./turns.js";
+import { voiceCard } from "./voices.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1079,7 +1080,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
-    nodes.push(about, ...cards);
+    nodes.push(about, voiceCard(p, staysLocal), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");
@@ -1135,6 +1136,13 @@ function drawFound() {
   }
 }
 
+function openVoice() {
+  openDrawer("info");
+  const card = $("info").querySelector(".voice-card");
+  card.scrollIntoView({ block: "start" });
+  card.querySelector("input").focus({ preventScroll: true });
+}
+
 $("open-info").addEventListener("click", () => (drawer === "info" ? closeDrawer() : openDrawer("info")));
 $("open-find").addEventListener("click", () => openDrawer("find"));
 $("find").addEventListener("input", drawFound);
@@ -1144,6 +1152,7 @@ $("chat-menu").addEventListener("click", (event) => {
   const p = contactOf(current);
   openMenu(event.currentTarget, [
     [p.members ? "Group info" : "Contact info", () => openDrawer("info")],
+    !p.members && ["Change voice", openVoice],
     ["Close chat", closeChat],
     ...chatMenu(p),
   ]);

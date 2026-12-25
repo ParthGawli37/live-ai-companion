@@ -166,10 +166,130 @@ def test_a_voice_named_after_the_person_is_never_used(call):
     assert json.loads(sent[-1].content)["reference_id"] == "fine"
 
 
-def test_a_pinned_voice_skips_the_search(call):
-    page, sent = call({"/v1/tts": mp3}, 'voice_id="mine"')
+MINE = "0123456789abcdef0123456789abcdef"
+COPY = "f" * 32
+
+
+def one(title, source="voice_design", id=MINE):
+    return lambda request: httpx.Response(200, json={**voice(id, title), "source": source})
+
+
+def test_a_voice_in_the_file_is_used_only_if_it_is_a_designed_one(call):
+    person = f'voice="male"\nvoice_id="{MINE}"'
+    page, sent = call({f"/model/{MINE}": one("Deep"), "/v1/tts": mp3}, person)
     page.post("/api/speak", json=SAY)
-    assert json.loads(sent[0].content)["reference_id"] == "mine"
+    page.post("/api/speak", json=SAY)
+    assert json.loads(sent[-1].content)["reference_id"] == MINE
+    assert len(sent) == 3  # checked once
+    found = library(voice("auto", "Plain", ["male"]))
+    page, sent = call(
+        {f"/model/{MINE}": one("Deep", None), "/model": found, "/v1/tts": mp3}, person
+    )
+    page.post("/api/speak", json=SAY)
+    assert json.loads(sent[-1].content)["reference_id"] == "auto"
+
+
+def test_a_voice_can_be_chosen_for_someone_and_taken_back(call):
+    handlers = {
+        f"/model/{MINE}": one("Deep"),
+        "/model": library(voice("auto", "Plain", ["male"])),
+        "/v1/tts": mp3,
+    }
+    page, sent = call(handlers, 'voice="male"')
+    assert page.get("/api/voices/zed").json() == {"title": None}
+    # The address of the voice's page works as well as the bare id.
+    link = {"voice": f" https://fish.audio/m/{MINE}/ "}
+    assert page.put("/api/voices/zed", json=link).json() == {"title": "Deep"}
+    page.post("/api/speak", json=SAY)
+    assert json.loads(sent[-1].content)["reference_id"] == MINE
+    page, sent = call(handlers, 'voice="male"')  # after a restart
+    assert page.get("/api/voices/zed").json() == {"title": "Deep"}
+    assert page.get("/api/call?personality=zed").json()["voices"] == {"zed": MINE}
+    assert page.delete("/api/voices/zed").status_code == 204
+    page.post("/api/speak", json=SAY)
+    assert json.loads(sent[-1].content)["reference_id"] == "auto"
+    assert page.put("/api/voices/gone", json=link).status_code == 404
+
+
+def test_a_voice_can_be_heard_before_it_is_saved(call):
+    handlers = {
+        f"/model/{MINE}": one("Deep"),
+        f"/model/{COPY}": one("Someone", None),
+        "/model": library(voice("auto", "Plain", ["male"])),
+        "/v1/tts": mp3,
+    }
+    page, sent = call(handlers, 'voice="male"')
+    heard = page.post("/api/voices/zed/test", json={"voice": MINE})
+    assert heard.content == b"mp3 bytes"
+    spoken = json.loads(sent[-1].content)
+    assert (spoken["reference_id"], "Zed" in spoken["text"]) == (MINE, True)
+    assert page.get("/api/voices/zed").json() == {"title": None}
+    page.post("/api/voices/zed/test", json={"voice": ""})  # the voice they have now
+    assert json.loads(sent[-1].content)["reference_id"] == "auto"
+    before = len([r for r in sent if r.url.path == "/v1/tts"])
+    refused = page.post("/api/voices/zed/test", json={"voice": COPY})
+    assert "not marked as a designed voice" in refused.json()["reason"]
+    assert len([r for r in sent if r.url.path == "/v1/tts"]) == before
+
+
+@pytest.mark.parametrize(
+    ("pasted", "answer", "reason"),
+    [
+        ("hello", None, "not a voice ID"),
+        ("a" * 32, None, "your API key"),
+        (MINE, lambda r: httpx.Response(404), "no voice with that ID"),
+        (MINE, one("Someone", None), "not marked as a designed voice"),
+        (MINE, one("Elon style"), "mentions Elon Musk"),
+        (MINE, lambda r: httpx.Response(401), "key was refused"),
+    ],
+)
+def test_a_voice_that_cannot_be_used_leaves_the_present_one(call, pasted, answer, reason):
+    keys = {**KEYS, "FISH_API_KEY": "a" * 32}
+    good = {f"/model/{COPY}": one("Good", id=COPY), f"/model/{MINE}": answer}
+    page, _ = call(good, 'inspired_by="Elon Musk"\nvoice="male"', keys)
+    assert page.put("/api/voices/zed", json={"voice": COPY}).status_code == 200
+    refused = page.put("/api/voices/zed", json={"voice": pasted})
+    assert refused.status_code == 502
+    assert reason in refused.json()["reason"]
+    assert page.get("/api/voices/zed").json() == {"title": "Good"}
+
+
+@pytest.fixture
+def vault(monkeypatch):
+    import keyring
+
+    saved = {}
+    monkeypatch.setattr(keyring, "get_password", lambda s, n: saved.get((s, n)))
+    monkeypatch.setattr(keyring, "set_password", lambda s, n, v: saved.update({(s, n): v}))
+    monkeypatch.setattr(keyring, "delete_password", lambda s, n: saved.pop((s, n)))
+    return saved
+
+
+def test_the_fish_key_can_be_saved_in_the_app_and_works_at_once(call, vault):
+    page, sent = call(
+        {"/model": library(voice("m", "M", ["male"])), "/v1/tts": mp3}, 'voice="male"', {}
+    )
+    assert page.get("/api/fish-key").json() == {"saved": False, "source": None}
+    reply = page.put("/api/fish-key", json={"key": f" {MINE} "})
+    assert reply.json() == {"saved": True, "source": "app"}
+    assert MINE not in reply.text + page.get("/api/fish-key").text
+    assert vault == {("talkverse", "FISH_API_KEY"): MINE}
+    page.post("/api/speak", json=SAY)
+    assert sent[-1].headers["authorization"] == f"Bearer {MINE}"
+    assert gather(Settings((), "x"), {}, {"FISH_API_KEY": "env"}, lambda n: None)[0] == {
+        "FISH_API_KEY": MINE
+    }
+    assert page.delete("/api/fish-key").json() == {"saved": False, "source": None}
+    assert vault == {}
+
+
+def test_a_refused_fish_key_is_not_saved(call, vault):
+    page, _ = call({"/model": lambda r: httpx.Response(401)}, keys={"FISH_API_KEY": "old"})
+    reply = page.put("/api/fish-key", json={"key": MINE})
+    assert "key was refused" in reply.json()["reason"]
+    assert vault == {}
+    assert page.get("/api/fish-key").json()["saved"] is True
+    assert page.put("/api/fish-key", json={"key": "two words"}).status_code == 502
 
 
 def test_a_group_call_gives_each_person_a_voice_of_their_own(call, tmp_path):

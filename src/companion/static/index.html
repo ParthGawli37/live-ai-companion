@@ -190,6 +190,7 @@
         <button type="button" class="item person" data-go="profile"><span class="avatar me" aria-hidden="true"></span><strong id="my-name"></strong><span>Your profile</span></button>
         <hr>
         <button type="button" class="item" data-go="replies"><svg aria-hidden="true"><use href="#i-bolt"/></svg><strong>Replies</strong><span>Which AI service answers</span></button>
+        <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Fish Audio key for calls and voice messages</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
         <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span>Message notifications</span></button>
@@ -219,6 +220,20 @@
         <fieldset id="routes"><legend>Replies come from</legend></fieldset>
         <p id="last-route"></p>
         <p>Automatic moves to the next service when one is slow or has reached its free limit. With This computer, nothing leaves your computer, and calls and voice messages are off.</p>
+      </div>
+    </section>
+
+    <section id="voices" class="panel" aria-labelledby="voices-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="voices-title">Voices</h1></header>
+      <div class="scroll page">
+        <p id="fish-state"></p>
+        <form id="fish-form" class="fields">
+          <label>Fish Audio API key<input id="fish-key" type="password" maxlength="500" autocomplete="off" required></label>
+          <div class="buttons"><button id="fish-save" type="submit" class="main">Save</button><button id="fish-remove" type="button" class="plain" hidden>Remove key</button></div>
+        </form>
+        <p id="fish-hint" role="status"></p>
+        <p>Create a key on <a href="https://fish.audio/app/api-keys" target="_blank" rel="noopener">Fish Audio's API keys page</a>. It is kept in this computer's protected place for passwords, not in the browser, and only ever sent to Fish Audio.</p>
+        <p>To give someone a voice of your choice, open their chat, press the three dots and choose Change voice. Paste a voice code, test it and save it.</p>
       </div>
     </section>
 

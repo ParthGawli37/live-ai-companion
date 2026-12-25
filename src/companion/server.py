@@ -14,7 +14,6 @@ from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import quote
 
 import httpx
 import uvicorn
@@ -27,11 +26,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
 from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
+from companion.cast import Cast, cast_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.ollama import listening
-from companion.personalities import Picture, conversation, group_prompt, pictures, read_all
+from companion.personalities import conversation, group_prompt, pictures, read_all
 from companion.router import Router, recent
 
 STATIC = Path(__file__).parent / "static"
@@ -104,27 +104,6 @@ def create_app(
     async def routes() -> list[dict]:
         return router.status()
 
-    @app.get("/api/personalities")
-    def personalities() -> dict:
-        people, problems = read_all(folders)
-        faces = pictures(folders)
-        return {
-            "default": settings.personality,
-            "personalities": [
-                {
-                    "id": p.id,
-                    "name": p.name,
-                    "summary": p.summary,
-                    "inspired_by": p.inspired_by,
-                    "character_from": p.character_from,
-                    "picture": picture_link(p.id, faces.get(p.id)),
-                    "picture_credit": faces[p.id].credit if p.id in faces else None,
-                }
-                for p in sorted(people.values(), key=lambda p: p.id != settings.personality)
-            ],
-            "problems": problems,
-        }
-
     @app.get("/api/pictures/{id}")
     def picture(id: str) -> Response:
         found = pictures(folders).get(id)
@@ -172,17 +151,12 @@ def create_app(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
+    app.include_router(cast_routes(Cast(folders, settings.personality)))
     app.include_router(
         call_routes(Caller(settings.voice, client, env), lambda: read_all(folders)[0])
     )
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
-
-
-def picture_link(id: str, picture: Picture | None) -> str | None:
-    if not picture:
-        return None
-    return f"/api/pictures/{quote(id)}?v={picture.path.stat().st_mtime_ns}"
 
 
 def already_running(url: str) -> bool:

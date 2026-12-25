@@ -1,7 +1,7 @@
-# Copy this file, give the copy a short name such as einstein.toml, and fill it in.
+# Copy this file, give the copy a short name such as alex.toml, and fill it in.
 # Files that start with an underscore are ignored. Reload the page to see a new one.
 
-# For a profile picture, put a picture with the same name next to it: einstein.jpg, .png, .webp
+# For a profile picture, put a picture with the same name next to it: alex.jpg, .png, .webp
 # or .svg. Square ones fit best. Without one, the first letter of the name is shown.
 
 name = "Name"                       # shown in the chat

@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+DELETED = "_deleted.txt"  # ids of people deleted in the app, one per line
 PICTURE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 # Added in code, not in the files, so it also covers personalities people write themselves.
@@ -142,16 +143,33 @@ def read(path: Path) -> Personality:
         raise PersonalityError(f"{path.name}: {reason}") from exc
 
 
-def read_all(folders: Iterable[Path]) -> tuple[dict[str, Personality], list[str]]:
+def deleted(folders: Iterable[Path]) -> set[str]:
+    found: set[str] = set()
+    for folder in folders:
+        try:
+            lines = (folder / DELETED).read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        found.update(line.strip() for line in lines if line.strip() and line[0] != "#")
+    return found
+
+
+def read_all(
+    folders: Iterable[Path], *, include_deleted: bool = False
+) -> tuple[dict[str, Personality], list[str]]:
     """Every personality by id, and what is wrong with any that could not be read.
 
     Files starting with an underscore, such as the template, are left out. A file in a later
     folder replaces one with the same name in an earlier folder.
     """
+    folders = tuple(folders)
+    gone = set() if include_deleted else deleted(folders)
     paths = {p.stem: p for folder in folders for p in sorted(folder.glob("[!_]*.toml"))}
     found: dict[str, Personality] = {}
     problems: list[str] = []
     for id, path in paths.items():
+        if id in gone:
+            continue
         try:
             found[id] = read(path)
         except PersonalityError as exc:

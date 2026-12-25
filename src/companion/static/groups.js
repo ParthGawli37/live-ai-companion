@@ -65,6 +65,10 @@ $("group-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const members = picked();
   if (members.length < 2) return;
+  // Members who were deleted stay on the list, so they are in the group again if they come back.
+  const listed = [...$("group-members").querySelectorAll("input")].map((box) => box.value);
+  members.push(...(editing?.members ?? []).filter((id) => !listed.includes(id)));
+  members.splice(MOST);
   const names = [...$("group-members").querySelectorAll("label:has(:checked)")].map((row) => row.innerText.trim());
   const name = $("group-name").value.trim() || names.join(", ").slice(0, 60);
   const group = editing ?? { id: `group-${crypto.randomUUID()}`, made: Date.now() };

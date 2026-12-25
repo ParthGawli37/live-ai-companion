@@ -297,6 +297,45 @@ dialog p:empty { display: none; }
 dialog input { accent-color: var(--lamp); width: 1.05rem; height: 1.05rem; vertical-align: -0.15rem; margin: 0 0.4rem 0 0; }
 dialog form button { padding: 0.45rem 1.4rem; border: 0; border-radius: 1.2rem; background: var(--lamp); color: #1d2352; font-weight: 600; }
 
+/* ---- People ---- */
+
+.fields { display: grid; gap: 0.7rem; }
+.fields[hidden], .fields [hidden] { display: none; }
+.fields label { display: grid; gap: 0.25rem; font-weight: 600; }
+.fields :is(input[type="text"], select, textarea) {
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: var(--bar);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.fields ::placeholder { color: var(--soft); opacity: 1; }
+.fields summary { cursor: pointer; color: var(--soft); }
+.fields details .fields { margin-top: 0.7rem; }
+#person { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+#person-face { display: flex; align-items: center; gap: 0.7rem; }
+#person-picture { width: 4.5rem; height: 4.5rem; font-size: 1.8rem; }
+#person-face label { position: relative; padding: 0.45rem 1.1rem; border-radius: 1.2rem; cursor: pointer; }
+#person-face label:focus-within { outline: 2px solid var(--lamp); outline-offset: 2px; }
+#person-face input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#person .plain { background: var(--bar); color: var(--ink); }
+#person .buttons { display: flex; gap: 0.6rem; }
+#person .delete { justify-self: start; color: var(--alarm); }
+#deleted { font-size: 0.88rem; color: var(--soft); }
+#deleted summary { cursor: pointer; }
+#deleted ul { display: grid; gap: 0.4rem; max-height: 14rem; margin: 0.5rem 0 0; padding: 0; overflow-y: auto; list-style: none; }
+#deleted li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--ink); }
+#deleted .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.95rem; }
+#deleted .who { flex: 1; }
+#deleted button { padding: 0.3rem 0.8rem; border: 0; border-radius: 1rem; background: var(--bar); color: var(--ink); }
+#deleted button.sure { color: var(--alarm); }
+
 /* ---- Groups ---- */
 
 #group-form { display: grid; gap: 0.6rem; }

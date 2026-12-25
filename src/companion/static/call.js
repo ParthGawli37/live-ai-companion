@@ -101,6 +101,12 @@ const PICKED_UP =
 const GROUP_PICKED_UP =
   "(The group call has just connected. One or two of you say a short, natural hello, the way friends join a call.)";
 
+// What friends on a call do when you stay silent: they go on without you, for a while.
+const CARRY_ON =
+  "(They are just listening. Carry on among yourselves for two to four short lines: answer what someone just said, or take it somewhere new.)";
+const CARRY_ON_AFTER = 6000;
+const CARRY_ON_TIMES = 2; // in a row, so a forgotten call does not use up the free limit
+
 class Call {
   constructor(contact, members) {
     this.contact = contact;
@@ -111,6 +117,7 @@ class Call {
     this.working = 0; // turns still being written down
     this.turns = Promise.resolve();
     this.reply = null;
+    this.carriedOn = 0;
     this.waiting = []; // sentences held back until the person has finished
   }
 
@@ -158,6 +165,7 @@ class Call {
     if (event?.type === "start") {
       // Only paused for now: if it was a cough, the companion carries on.
       this.talking = true;
+      clearTimeout(this.lull);
       this.speaker.pause();
       show("listening");
     } else if (event) {
@@ -188,10 +196,13 @@ class Call {
     if (this.over.signal.aborted) return;
     if (text) {
       this.interrupt();
+      this.carriedOn = 0;
       chat.show("user", text, this.contact.id);
       $("call-you").textContent = text;
       $("call-them").textContent = "";
       this.answer();
+    } else if (!this.reply) {
+      this.waitForMore();
     }
     this.carryOn();
   }
@@ -289,6 +300,19 @@ class Call {
     this.keep(reply, false);
     this.reply = null;
     this.carryOn();
+    if (!problem) this.waitForMore();
+  }
+
+  // In a group the others go on talking if nobody says anything.
+  waitForMore() {
+    clearTimeout(this.lull);
+    if (this.members.length < 2 || this.carriedOn >= CARRY_ON_TIMES) return;
+    this.lull = setTimeout(() => {
+      if (this.over.signal.aborted || this.reply) return;
+      if (this.talking || this.working) return this.waitForMore();
+      this.carriedOn += 1;
+      this.answer({ role: "user", content: CARRY_ON });
+    }, CARRY_ON_AFTER);
   }
 
   mute() {
@@ -308,6 +332,7 @@ class Call {
 
   end() {
     this.over.abort();
+    clearTimeout(this.lull);
     this.interrupt();
     clearInterval(this.clock);
     this.releaseMic();

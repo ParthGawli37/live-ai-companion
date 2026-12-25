@@ -45,10 +45,12 @@ NUDGES = {
 }
 
 GROUP_NUDGES = {
-    "open": "(They just opened the group and haven't written yet. One or two of you text first, "
-    "the way friends would: short, and something specific. Never 'how can we help'.)",
-    "quiet": "(They went quiet for a few minutes. One or two of you send one short, light message "
-    "each: a new thought, or a reaction to each other. Never ask where they went or guilt them.)",
+    "open": "(They just opened the group and haven't written yet. One of you says something "
+    "specific, as friends do, and another answers them. Two to four short lines. Never 'how can we "
+    "help'.)",
+    "quiet": "(They haven't written for a moment, so carry on among yourselves: two to five short "
+    "lines. Pick up something a member said that deserves an answer, or take it somewhere new. "
+    "Don't ask where they went, and leave them an easy way back in.)",
 }
 MAX_GROUP = 6
 

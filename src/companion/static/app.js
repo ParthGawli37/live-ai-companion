@@ -20,7 +20,8 @@ const chats = load();
 const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
 
 // ---- Saved chats ----
-// Each chat is { log: [{ role, text, at, reaction, voice, by }], unread }. `by` is who spoke in a group.
+// Each chat is { log: [{ role, text, at, reaction, voice, by, to, quote }], unread }. In a group
+// `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
 
 function load() {
   try {
@@ -67,11 +68,12 @@ function timeTag(at, text = clock(at)) {
 
 // ---- Contacts ----
 
+// A colour of their own for each person.
+const hueOf = (id) => [...id].reduce((hue, letter) => (hue * 31 + letter.codePointAt(0)) % 360, 7);
+
 // Shows someone's picture, or their first letter when there is none.
 function face(node, person) {
-  let hue = 7;
-  for (const letter of person.id) hue = (hue * 31 + letter.codePointAt(0)) % 360;
-  node.style.setProperty("--hue", hue);
+  node.style.setProperty("--hue", hueOf(person.id));
   node.textContent = person.name[0];
   if (!person.picture) return;
   const picture = el("img");
@@ -172,7 +174,7 @@ function speaker(id) {
   picture.setAttribute("aria-hidden", "true");
   const name = el("strong", "speaker", nameOf(id));
   face(picture, personOf(id) ?? { id, name: "?" });
-  name.style.setProperty("--hue", picture.style.getPropertyValue("--hue"));
+  name.style.setProperty("--hue", hueOf(id));
   return [picture, name];
 }
 
@@ -182,6 +184,14 @@ function bubble(message, previous) {
   if (previous?.role !== message.role || previous.by !== message.by) {
     node.classList.add("first");
     if (message.by) node.append(...speaker(message.by));
+  }
+  if (message.quote) {
+    const { by, text } = message.quote;
+    const quote = el("blockquote", "quote");
+    const name = el("strong", "speaker", by ? nameOf(by) : "You");
+    if (by) name.style.setProperty("--hue", hueOf(by));
+    quote.append(name, el("span", "", text));
+    node.append(quote);
   }
   if (message.voice) {
     node.append(voiceBubble(message));
@@ -270,8 +280,9 @@ function openChat(id, { focus = true } = {}) {
 // ---- Replies ----
 
 // The text of a message as the model sees it. In a group each line says who is speaking.
+const heading = ({ by, to }) => nameOf(by) + (to ? ` > ${to === "you" ? "You" : nameOf(to)}` : "");
 const historyOf = (id, words = forModel) =>
-  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${nameOf(m.by)}: ` : "") + words(m) }));
+  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${heading(m)}: ` : "") + words(m) }));
 
 // Tells the server who should answer.
 function answering(id) {
@@ -370,13 +381,13 @@ async function reply(id, nudge = null) {
       ? turns.take(line)
       : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:\\s+`), "") };
     if (!turn) return;
-    let { by, text } = turn;
+    let { by, to, text } = turn;
+    const answered = chat.log.findLast((m) => (to && to !== "you" ? m.by === to : m.role === "user"));
     const reaction = text.match(REACT);
     if (reaction) {
-      const target = chat.log.findLast((m) => m.role === "user");
-      if (target && !(by && target.reaction?.includes(reaction[1]))) {
+      if (answered && !(by && answered.reaction?.includes(reaction[1]))) {
         // Several people in a group can each react.
-        target.reaction = (by ? (target.reaction ?? "") : "") + reaction[1];
+        answered.reaction = (by ? (answered.reaction ?? "") : "") + reaction[1];
       }
       text = text.slice(reaction[0].length);
     }
@@ -406,7 +417,14 @@ async function reply(id, nudge = null) {
       }
       if (controller.signal.aborted) return;
       shownAt = Date.now();
-      chat.log.push({ role: "assistant", text, at: shownAt, by, ...(voice && { voice }) });
+      // An answer to the message right above needs no quote.
+      const quote = to && answered && answered !== chat.log.at(-1) && {
+        by: answered.by,
+        text: preview(answered).slice(0, 140),
+      };
+      chat.log.push({
+        role: "assistant", text, at: shownAt, by, to, ...(voice && { voice }), ...(quote && { quote }),
+      });
       run.typing = true;
       if (id !== current || document.hidden) chat.unread += 1;
     }
@@ -460,7 +478,10 @@ async function reply(id, nudge = null) {
   // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
   run.problem = nudge ? "" : problem;
   changed(id);
-  if (!nudge && !problem) textFirst(id, "quiet", 100_000 + Math.random() * 120_000);
+  if (!nudge && !problem) {
+    // Friends in a group soon carry on without you. One person waits longer.
+    textFirst(id, "quiet", members ? 20_000 + Math.random() * 25_000 : 100_000 + Math.random() * 120_000);
+  }
 }
 
 // ---- Texting first ----

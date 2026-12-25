@@ -33,8 +33,9 @@ markdown.
 [sighs]. Nothing else goes in brackets."""
 
 GROUP_CALL_RULES = """\
-- This is a group call. Usually one or two of you speak each time, with one or two short sentences \
-each, on a line of your own that starts with your name."""
+- This is a group call. Two or three of you speak each time, one or two short sentences each, on a \
+line of your own that starts with your name. Answer each other out loud, by name when it helps, \
+and not only the person. Leave gaps for them."""
 
 VOICE_MESSAGES = """\
 Voice messages work here too. Their lines that start with [voice] are voice messages they \

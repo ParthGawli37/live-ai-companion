@@ -196,6 +196,20 @@ main header {
   line-height: 1.35;
 }
 
+.quote {
+  display: grid;
+  margin: 0.15rem 0 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-left: 3px solid var(--soft);
+  border-radius: 0.4rem;
+  background: var(--bar);
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.quote > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote > .speaker { font-size: 0.8rem; }
+.quote > .speaker:not([style]) { color: inherit; }
+
 .bubble time { float: right; margin: 0.45rem 0 -0.2rem 0.8rem; font-size: 0.72rem; color: var(--soft); }
 .mine time { color: inherit; opacity: 0.75; }
 .big { font-size: 2.6rem; line-height: 1.15; }

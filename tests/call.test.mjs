@@ -95,3 +95,12 @@ test("each line of a group reply goes to the person it names", () => {
 test("lines for the person, or for someone who left the group, are dropped", () => {
   assert.deepEqual(speakers("You: I agree", "so true", "Munger: hello", "Jobs: ok"), [null, null, null, ["jobs", "ok"]]);
 });
+
+test("a line can answer another member or the person", () => {
+  const turns = new Turns([SHELDON, JOBS], [SHELDON, JOBS, MUNGER]);
+  assert.deepEqual(turns.take("Jobs > Sheldon: No."), { by: "jobs", to: "sheldon", text: "No." });
+  assert.deepEqual(turns.take("**Sheldon → You:** [react 😂]"), { by: "sheldon", to: "you", text: "[react 😂]" });
+  assert.deepEqual(turns.take("Jobs -> Jobs:hm"), { by: "jobs", to: undefined, text: "hm" });
+  assert.deepEqual(turns.take("2 > 1: obviously"), { by: "jobs", to: undefined, text: "2 > 1: obviously" });
+  assert.equal(turns.take("You > Jobs: I agree"), null);
+});

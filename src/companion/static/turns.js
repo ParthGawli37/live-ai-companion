@@ -1,6 +1,8 @@
 // Works out who is speaking in a reply that one model wrote for a whole group.
 
-const PREFIX = /^[\s*_[]*([^:\n]{1,60}?)[\s*_\]]*:[*_]*(?:\s+|$)/;
+const PREFIX = /^[\s*_[]*([^:\n]{1,60}?)[\s*_\]]*:[*_]*\s*/;
+const ARROW = /\s*(?:->|>|→)\s*/;
+const MARKS = /^[\s*_[@]+|[\s*_\]]+$/g;
 const THE_PERSON = /^(?:you|user|them)$/i;
 
 export class Turns {
@@ -18,17 +20,21 @@ export class Turns {
     this.#by = members[0].id;
   }
 
-  // Returns { by, text }, or null for a line nobody in the group should say. A line without a name
-  // belongs to whoever spoke last.
+  // Returns { by, to, text }, or null for a line nobody in the group should say. `to` is who the
+  // line answers: an id, or "you" for the person. A line without a name belongs to whoever spoke
+  // last.
   take(line) {
     const match = line.match(PREFIX);
-    const name = match?.[1].trim() ?? "";
+    const [name = "", target = ""] = (match?.[1] ?? "").split(ARROW).map((part) => part.replace(MARKS, ""));
     const id = this.#ids.get(name.toLowerCase());
     let text = line;
+    let to;
     if (id || THE_PERSON.test(name)) {
       this.#by = this.#members.has(id) ? id : null;
+      to = THE_PERSON.test(target) ? "you" : this.#ids.get(target.toLowerCase());
+      if (to === id) to = undefined;
       text = line.slice(match[0].length);
     }
-    return this.#by && { by: this.#by, text };
+    return this.#by && { by: this.#by, to, text };
   }
 }

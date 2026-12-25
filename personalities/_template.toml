@@ -34,6 +34,11 @@ speech = "Short description"
 # is not a copy of a real person.
 # voice_id = "0123456789abcdef0123456789abcdef"
 
+# Optional: how often they post a status: "often", "sometimes", "rarely" or "never".
+# posts = "sometimes"
+# Optional: what those are about. One is picked each time, so make them different.
+# posts_about = ["A complaint about the weather", "A joke against themselves"]
+
 # Optional: 0.3 is steady, 0.9 is surprising.
 # temperature = 0.8
 

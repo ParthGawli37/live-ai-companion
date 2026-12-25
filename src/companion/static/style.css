@@ -435,6 +435,11 @@ main { isolation: isolate; }
 .quote > .speaker { font-size: 0.8rem; }
 .quote > .speaker:not([style]) { color: inherit; }
 
+/* The status update that a message answers. */
+.quoted { display: grid; margin: 0.1rem 0 0.35rem; padding: 0.35rem 0.6rem; border-left: 0.25rem solid var(--lamp); border-radius: 0.4rem; background: light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.22)); font-size: 0.9rem; }
+.quoted strong { color: var(--lamp); font-weight: 600; }
+.quoted span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
 .bubble time { float: right; display: flex; align-items: center; gap: 0.2rem; margin: 0.5rem 0 -0.25rem 0.7rem; color: var(--soft); font-size: 0.72rem; line-height: 1.3; }
 .mine time { color: light-dark(#4b6350, #a9cdbd); }
 .ticks { width: 1.05rem; height: 0.7rem; stroke-width: 1.5; vertical-align: -0.02rem; }
@@ -527,6 +532,36 @@ main { isolation: isolate; }
 .quick button:hover { background: var(--hover); }
 .quick svg { color: var(--lamp); }
 
+/* ---- Status ---- */
+
+.poster .avatar { box-shadow: 0 0 0 2px var(--list), 0 0 0 4px light-dark(#c4c1be, #5a5d5d); }
+.poster.fresh .avatar { box-shadow: 0 0 0 2px var(--list), 0 0 0 4.5px var(--lamp); }
+#rail .badge.dot { top: 0.1rem; right: 0.1rem; }
+
+#viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 1rem clamp(1rem, 6vw, 6rem) 1.4rem; border: 0; background: hsl(var(--hue) 42% 25%); color: #fff; transition: background 0.3s; }
+#viewer[open] { display: grid; grid-template: auto auto minmax(0, 1fr) auto / 3rem minmax(0, 1fr) 3rem; gap: 0.8rem; align-items: center; }
+#viewer :focus-visible { outline-color: #fff; }
+#viewer-bars { grid-column: 1 / -1; display: flex; gap: 0.3rem; }
+#viewer-bars span { flex: 1; height: 0.2rem; overflow: hidden; border-radius: 1rem; background: rgb(255 255 255 / 0.35); }
+#viewer-bars i { display: block; width: 0; height: 100%; background: #fff; }
+#viewer-bars .done i { width: 100%; }
+#viewer-bars .running i { animation: fill linear forwards; }
+#viewer.held #viewer-bars i { animation-play-state: paused; }
+@keyframes fill { to { width: 100%; } }
+#viewer header { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.8rem; }
+#viewer header div { flex: 1; min-width: 0; }
+#viewer header p { opacity: 0.85; font-size: 0.88rem; }
+#viewer h2 { font-size: 1.1rem; font-weight: 600; }
+#viewer .icon:hover { background: rgb(255 255 255 / 0.18); }
+#viewer .icon:disabled { visibility: hidden; }
+#viewer-pause[aria-pressed="false"] svg:last-child, #viewer-pause[aria-pressed="true"] svg:first-child { display: none; }
+#viewer-text { grid-area: 3 / 2; max-width: 44rem; max-height: 100%; margin: 0 auto; overflow-y: auto; line-height: 1.35; overflow-wrap: anywhere; text-align: center; }
+#viewer-back { grid-area: 3 / 1; }
+#viewer-next { grid-area: 3 / 3; }
+#viewer-form { grid-column: 1 / -1; display: flex; gap: 0.5rem; justify-self: center; width: min(40rem, 100%); }
+#viewer-reply { flex: 1; min-width: 0; padding: 0.65rem 1.2rem; border: 0; border-radius: 1.5rem; background: rgb(0 0 0 / 0.35); color: #fff; }
+#viewer-reply::placeholder { color: rgb(255 255 255 / 0.8); }
+
 /* ---- Menus, questions and notices ---- */
 
 #menu { inset: auto; min-width: 12rem; margin: 0; padding: 0.4rem; border: 0; border-radius: 0.9rem; background: light-dark(#fff, #232525); color: var(--ink); box-shadow: 0 0.2rem 1.2rem rgb(0 0 0 / 0.28); }
@@ -553,6 +588,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
 /* One thing at a time, with the bar at the bottom. */
 @media (max-width: 44rem) {
+  #viewer { padding-inline: 0.7rem; }
+  #viewer[open] { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; column-gap: 0.2rem; }
   body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
   #rail { grid-row: 2; flex-direction: row; justify-content: space-around; padding: 0.4rem; border: 0; border-top: 1px solid var(--line); }
   #rail .gap { display: none; }

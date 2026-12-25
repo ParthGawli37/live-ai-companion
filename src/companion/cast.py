@@ -50,6 +50,7 @@ class Draft(BaseModel):
     accent: Text = ""
     texting: Text = ""
     voice: Line = ""
+    posts: Literal["often", "sometimes", "rarely", "never"] = "sometimes"
     picture: str | None = None  # a new JPEG picture in base64, or "" to remove the present one
 
     @model_validator(mode="after")
@@ -75,6 +76,7 @@ class Draft(BaseModel):
             "accent": self.accent,
             "texting": self.texting,
             "voice": self.voice,
+            "posts": self.posts,
         }
 
 
@@ -123,6 +125,7 @@ class Cast:
                 "picture": picture_link(p.id, face),
                 "picture_credit": face.credit if face else None,
                 "own": self._is_own(p.id),
+                "posts": p.posts,
             }
 
         people = sorted(everybody.values(), key=lambda p: p.id != self._default)

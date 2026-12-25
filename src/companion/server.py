@@ -40,6 +40,7 @@ from companion.personalities import (
     read_all,
 )
 from companion.router import Router, recent
+from companion.status import Post, status_routes
 
 STATIC = Path(__file__).parent / "static"
 
@@ -83,6 +84,7 @@ class ChatRequest(BaseModel):
     group: Annotated[list[str], Field(max_length=MAX_GROUP)] = []  # who is in the group chat
     group_name: Annotated[str, Field(max_length=60)] = ""
     your_name: Annotated[str, Field(max_length=60)] = ""  # what the person using the app is called
+    posted: Annotated[list[Post], Field(max_length=5)] = []  # their status updates still showing
     nudge: Literal["open", "quiet"] | None = None
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
@@ -151,6 +153,9 @@ def create_app(
             system = person.prompt(rules, texting=not request.call) if person else rules
         if you := " ".join(request.your_name.split()):
             system += f"\n\nThe person you are talking with is called {you}. Use it now and then."
+        if request.posted and person and not members:
+            system += "\n\nYour status updates showing now, which they can see: "
+            system += " / ".join(f'"{post}"' for post in request.posted)
         system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
 
         async def lines() -> AsyncIterator[str]:
@@ -170,6 +175,7 @@ def create_app(
     app.include_router(
         call_routes(Caller(settings.voice, client, env), lambda: read_all(folders)[0])
     )
+    app.include_router(status_routes(router, lambda: read_all(folders)[0]))
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
 

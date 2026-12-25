@@ -63,6 +63,7 @@ export async function editPerson(person, on) {
       for (const name of ["name", "summary", "inspired_by", "character_from", "speech", "accent", "texting"]) {
         field[name].value = saved[name] ?? "";
       }
+      field.posts.value = saved.posts ?? "sometimes";
       field.thinking.value = (saved.thinking ?? []).join("\n");
       field.based_on.value = saved.character_from ? "character" : saved.inspired_by ? "person" : "nobody";
       const [, sound, sex] = (saved.voice ?? "").match(/^(.*?)\s*\b(male|female)$/i) ?? [, saved.voice ?? "", ""];
@@ -113,7 +114,7 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = (name) => field[name].value.trim();
   const draft = { voice: field.sex.value && `${text("sound")} ${field.sex.value}`.trim() };
-  for (const name of ["name", "based_on", "inspired_by", "character_from", "summary", "speech", "accent", "texting"]) {
+  for (const name of ["name", "based_on", "inspired_by", "character_from", "summary", "speech", "accent", "texting", "posts"]) {
     draft[name] = text(name);
   }
   draft.thinking = text("thinking").split("\n").filter((line) => line.trim());

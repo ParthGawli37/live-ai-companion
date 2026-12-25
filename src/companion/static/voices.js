@@ -1,8 +1,10 @@
 // Choosing a Fish Audio voice for someone, and saving the Fish Audio key.
 import { el } from "./format.js";
 import { go, sure, toast } from "./panels.js";
+import { asTable, kind, sharing, state } from "./voice-list.js";
 import { silence } from "./voice.js";
 
+const LOCAL = "Voices are made online. Pick another option than This computer in Settings, under Replies.";
 const $ = (id) => document.getElementById(id);
 
 async function send(method, path, body) {
@@ -18,9 +20,15 @@ async function send(method, path, body) {
   if (response.status === 204) return null;
   if (response.ok && response.headers.get("content-type") === "audio/mpeg") return response.blob();
   const answer = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(answer.reason ? `${answer.reason}.` : "That did not work. Try again.");
+  if (!response.ok) throw Object.assign(new Error(answer.reason ? `${answer.reason}.` : "That did not work. Try again."), { answer });
   return answer;
 }
+
+const RIGHTS = {
+  own: "It's my own voice",
+  permission: "The speaker gave me permission",
+  licence: "I have a licence for it",
+};
 
 let playing = null;
 
@@ -56,22 +64,46 @@ export function voiceCard(person, isLocal) {
   const save = el("button", "main", "Save");
   save.disabled = true;
 
+  // Asked about a voice that isn't a designed one.
+  const rights = el("fieldset", "rights");
+  rights.hidden = true;
+  const source = el("input");
+  Object.assign(source, { type: "text", maxLength: 300, placeholder: "Whose voice, and from where" });
+  source.setAttribute("aria-label", "Whose voice it is, and where your right to use it comes from");
+  rights.append(
+    el("legend", "", "Why you may use this voice"),
+    ...Object.entries(RIGHTS).map(([value, label]) => {
+      const line = el("label");
+      const radio = Object.assign(el("input"), { type: "radio", name: "rights", value });
+      line.append(radio, label);
+      return line;
+    }),
+    source,
+    el("p", "small", "To spot copies, the voice's title, tags and any names here are looked up on Wikipedia."),
+  );
+  const wish = () => ({ voice: input.value, rights: form.elements.rights.value || null, source: source.value });
+  const askRights = ({ answer }) => {
+    if (answer?.ask_rights) rights.hidden = false;
+  };
+
   // Plays the voice they have now, or with `pasted` the one in the box before it is saved.
   const tester = (label, pasted) => {
     const node = button("plain", label, async () => {
       if (isLocal()) {
-        hint.textContent = "Voices are made online. Pick another option than This computer in Settings, under Replies.";
+        hint.textContent = LOCAL;
         return;
       }
       node.disabled = true;
       hint.textContent = "Getting the voice…";
       try {
-        const sound = await send("POST", `${path}/test`, { voice: pasted ? input.value : "" });
+        const sound = await send("POST", `${path}/test`, pasted ? wish() : { voice: "" });
         hint.textContent = pasted ? "Like it? Press Save to keep it." : "";
         // Someone who has gone to another page meanwhile doesn't want to hear it.
         if (card.isConnected) await play(sound);
+        refresh();
       } catch (error) {
         hint.textContent = error.message;
+        if (pasted) askRights(error);
       }
       node.disabled = pasted && !input.value.trim();
     });
@@ -83,22 +115,28 @@ export function voiceCard(person, isLocal) {
   const automatic = button("plain", "Back to automatic", async () => {
     try {
       await send("DELETE", path);
-      show(null);
+      refresh();
       hint.textContent = "The app picks a voice again.";
     } catch (error) {
       hint.textContent = error.message;
     }
   });
-  form.append(input, testCode, save);
+  form.append(input, rights, testCode, save);
   input.addEventListener("input", () => {
     save.disabled = testCode.disabled = !input.value.trim();
+    // An answer is about one voice only.
+    rights.hidden = true;
+    source.value = "";
+    for (const radio of rights.querySelectorAll("[type=radio]")) radio.checked = false;
     hint.textContent = "";
   });
 
-  function show(title) {
-    now.textContent = title ? `Your choice: ${title}` : "Automatic: a designed voice that fits them";
+  function show(title, given) {
+    if (title) now.textContent = given ? `Your choice, ${title}, is not available now. Until then: ${given}` : `Your choice: ${title}`;
+    else now.textContent = `Automatic: ${given ?? "a designed voice that fits them"}`;
     automatic.hidden = !title;
   }
+  const refresh = () => send("GET", path).then(({ title, given }) => show(title, given), () => {});
   show(null);
 
   form.addEventListener("submit", async (event) => {
@@ -107,18 +145,22 @@ export function voiceCard(person, isLocal) {
     save.disabled = true;
     hint.textContent = "Checking the voice…";
     try {
-      const { title } = await send("PUT", path, { voice: input.value });
+      const { title } = await send("PUT", path, wish());
       show(title);
       input.value = "";
+      rights.hidden = true;
       testCode.disabled = true;
       hint.textContent = `Saved. ${person.name} keeps this voice in calls, voice messages and groups.`;
     } catch (error) {
       hint.textContent = `${error.message} ${person.name}'s voice stays as it was.`;
+      askRights(error);
       save.disabled = false;
     }
   });
 
-  const rule = el("p", "small", "Only designed voices work here, not copies of a real person's voice.");
+  const rule = el("p", "small", person.inspired_by && !person.character_from
+    ? `Only voices Fish Audio marks as designed work for ${person.name}, who is based on a real person.`
+    : "Designed voices work right away. Others work if they are yours, or if you have permission or a licence. Copies of well-known people, actors or characters don't.");
   const key = button("link", "Fish Audio key", () => {
     document.body.classList.remove("in-chat");
     go("settings", { focus: false });
@@ -127,7 +169,7 @@ export function voiceCard(person, isLocal) {
   const buttons = el("div", "buttons");
   buttons.append(test, automatic);
   card.append(el("h3", "", "Voice in calls and voice messages"), now, buttons, form, hint, rule, key);
-  send("GET", path).then(({ title }) => show(title), () => {});
+  refresh();
   return card;
 }
 
@@ -159,6 +201,7 @@ $("voices").addEventListener("shown", async () => {
   } catch (error) {
     tellKey(error.message, "bad");
   }
+  drawEveryone();
 });
 
 $("fish-form").addEventListener("submit", async (event) => {
@@ -168,6 +211,7 @@ $("fish-form").addEventListener("submit", async (event) => {
   try {
     const answer = await send("PUT", "fish-key", { key: $("fish-key").value });
     drawKey(answer);
+    drawEveryone();
     $("fish-key").value = "";
     if (answer.unchecked) tellKey(`Key saved, but it could not be checked. ${answer.unchecked}.`, "good");
     else tellKey("Key saved. It works.", "good");
@@ -181,9 +225,70 @@ $("fish-remove").addEventListener("click", async () => {
   if (!(await sure("Remove the Fish Audio key?", "People then use your computer's own voice.", "Remove key"))) return;
   try {
     drawKey(await send("DELETE", "fish-key"));
+    drawEveryone();
     tellKey("");
     toast("Key removed");
   } catch (error) {
     tellKey(error.message, "bad");
+  }
+});
+
+// ---- Everyone's voices, in Settings ----
+
+let everyone = [];
+let isLocal = () => false;
+let asked = 0;
+
+// `local` says whether everything has to stay on this computer.
+export const setUpVoices = (local) => (isLocal = local);
+
+function row(person) {
+  const node = el("li");
+  const status = el("span", "state", state(person, sharing(person, everyone)));
+  const test = button("plain", "Test", async () => {
+    if (isLocal()) return toast(LOCAL);
+    test.disabled = true;
+    try {
+      const sound = await send("POST", `voices/${encodeURIComponent(person.id)}/test`, { voice: "" });
+      if (!$("voices").hidden) await play(sound);
+      await drawEveryone();
+    } catch (error) {
+      toast(error.message);
+    }
+    test.disabled = false;
+  });
+  test.setAttribute("aria-label", `Test ${person.name}'s voice`);
+  test.hidden = !person.voice;
+  node.append(el("strong", "", person.name), test, el("span", "", person.about));
+  node.append(el("span", "small", kind(person)), el("span", "small", person.style && `Speaks: ${person.style}`));
+  if (person.voice) node.append(el("span", "small", `Voice: ${person.voice.title}`), el("code", "", person.voice.id));
+  node.append(status);
+  return node;
+}
+
+async function drawEveryone() {
+  const turn = ++asked;
+  if (!everyone.length) $("everyone-state").textContent = "Looking for voices that fit everyone. The first time takes a little while…";
+  try {
+    const { key, problem, people } = await send("GET", "voices");
+    if (turn !== asked) return;
+    everyone = people;
+    const ready = people.filter((p) => p.voice).length;
+    $("everyone-state").textContent = !key
+      ? "Save your key above, and the app gives each of them a voice of their own."
+      : `${ready} of ${people.length} have a voice.${problem ? ` ${problem}. Open this page again later.` : ""}`;
+    $("everyone").replaceChildren(...people.map(row));
+    $("everyone-copy").hidden = !ready;
+  } catch (error) {
+    if (turn === asked) $("everyone-state").textContent = error.message;
+  }
+}
+
+$("everyone-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(asTable(everyone));
+    toast("List copied");
+  } catch {
+    toast("The list could not be copied.");
   }
 });

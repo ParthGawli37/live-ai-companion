@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import sys
@@ -116,10 +117,14 @@ def create_app(
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
     router = Router(settings, client, env)
+    caller = Caller(settings.voice, client, env, lambda: read_all(folders)[0], folders, fish_source)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # In the background, so the page opens at once.
+        voices = asyncio.create_task(caller.prepare())
         yield
+        voices.cancel()
         await client.aclose()
 
     app = FastAPI(title=NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -223,12 +228,7 @@ def create_app(
     )
     app.include_router(cast_routes(Cast(folders, settings.personality, library)))
     app.include_router(library_routes(library))
-    app.include_router(
-        call_routes(
-            Caller(settings.voice, client, env, folders[-1] if folders else None, fish_source),
-            lambda: read_all(folders)[0],
-        )
-    )
+    app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
     app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
     app.mount("/", Pages(directory=STATIC, html=True))

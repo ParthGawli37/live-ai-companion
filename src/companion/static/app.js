@@ -10,7 +10,7 @@ import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, toge
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { draw as drawUpdates, showing, startStatus } from "./status.js";
 import { Turns } from "./turns.js";
-import { voiceCard } from "./voices.js";
+import { setUpVoices, voiceCard } from "./voices.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -626,6 +626,7 @@ function settle(id, found, spoke, said) {
 
 const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
 const staysLocal = () => Boolean(routes.find((r) => r.id === chosenRoute())?.local);
+setUpVoices(staysLocal);
 
 export async function* events(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

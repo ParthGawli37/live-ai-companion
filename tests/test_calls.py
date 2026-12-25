@@ -4,15 +4,18 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from companion.calls import VOICE_ID
 from companion.config import Route, Settings, Voice, load
 from companion.keys import gather
 from companion.personalities import read_all
 from companion.server import create_app
+from companion.voices import AGES, read_profiles
 
 ROOT = Path(__file__).parents[1]
 KEYS = {"FISH_API_KEY": "fish", "GROQ_API_KEY": "groq", "A_KEY": "a"}
@@ -34,6 +37,10 @@ def call(tmp_path):
         sent = []
 
         def handle(request):
+            if request.url.host == "en.wikipedia.org":
+                name = unquote(request.url.path.rsplit("/", 1)[1]).replace("_", " ")
+                about = handlers.get("wikipedia", {}).get(name)
+                return httpx.Response(200, json=about) if about else httpx.Response(404)
             sent.append(request)
             return handlers[request.url.path](request)
 
@@ -196,14 +203,14 @@ def test_a_voice_can_be_chosen_for_someone_and_taken_back(call):
         "/v1/tts": mp3,
     }
     page, sent = call(handlers, 'voice="male"')
-    assert page.get("/api/voices/zed").json() == {"title": None}
+    assert page.get("/api/voices/zed").json()["title"] is None
     # The address of the voice's page works as well as the bare id.
     link = {"voice": f" https://fish.audio/m/{MINE}/ "}
     assert page.put("/api/voices/zed", json=link).json() == {"title": "Deep"}
     page.post("/api/speak", json=SAY)
     assert json.loads(sent[-1].content)["reference_id"] == MINE
     page, sent = call(handlers, 'voice="male"')  # after a restart
-    assert page.get("/api/voices/zed").json() == {"title": "Deep"}
+    assert page.get("/api/voices/zed").json()["title"] == "Deep"
     assert page.get("/api/call?personality=zed").json()["voices"] == {"zed": MINE}
     assert page.delete("/api/voices/zed").status_code == 204
     page.post("/api/speak", json=SAY)
@@ -223,11 +230,11 @@ def test_a_voice_can_be_heard_before_it_is_saved(call):
     assert heard.content == b"mp3 bytes"
     spoken = json.loads(sent[-1].content)
     assert (spoken["reference_id"], "Zed" in spoken["text"]) == (MINE, True)
-    assert page.get("/api/voices/zed").json() == {"title": None}
+    assert page.get("/api/voices/zed").json()["title"] is None
     page.post("/api/voices/zed/test", json={"voice": ""})  # the voice they have now
     assert json.loads(sent[-1].content)["reference_id"] == "auto"
     before = len([r for r in sent if r.url.path == "/v1/tts"])
-    refused = page.post("/api/voices/zed/test", json={"voice": COPY})
+    refused = page.post("/api/voices/zed/test", json={"voice": COPY})  # nothing said about it
     assert "not marked as a designed voice" in refused.json()["reason"]
     assert len([r for r in sent if r.url.path == "/v1/tts"]) == before
 
@@ -247,8 +254,8 @@ def test_the_test_line_is_in_their_own_words(call):
         ("hello", None, "not a voice ID"),
         ("a" * 32, None, "your API key"),
         (MINE, lambda r: httpx.Response(404), "no voice with that ID"),
-        (MINE, one("Someone", None), "not marked as a designed voice"),
-        (MINE, one("Elon style"), "mentions Elon Musk"),
+        (MINE, one("Someone", None), "is based on a real person"),
+        (MINE, one("Elon style"), "points to Elon Musk"),
         (MINE, lambda r: httpx.Response(401), "key was refused"),
     ],
 )
@@ -260,7 +267,7 @@ def test_a_voice_that_cannot_be_used_leaves_the_present_one(call, pasted, answer
     refused = page.put("/api/voices/zed", json={"voice": pasted})
     assert refused.status_code == 502
     assert reason in refused.json()["reason"]
-    assert page.get("/api/voices/zed").json() == {"title": "Good"}
+    assert page.get("/api/voices/zed").json()["title"] == "Good"
 
 
 @pytest.fixture
@@ -344,11 +351,202 @@ def test_a_group_call_gives_each_person_a_voice_of_their_own(call, tmp_path):
     page, sent = call({"/model": voices, "/v1/tts": mp3}, 'voice="old male"')
     group = {"personality": ["zed", "ann", "gone"]}
     status = page.get("/api/call", params=group).json()
-    assert status["voices"] == {"zed": "best", "ann": "next"}
-    page.post("/api/speak", json={"text": "hi", "personality": "ann", "voice_id": "next"})
-    assert json.loads(sent[-1].content)["reference_id"] == "next"
-    # Called alone, each keeps the voice that suits them best.
-    assert page.get("/api/call", params={"personality": "ann"}).json()["voices"] == {"ann": "best"}
+    assert sorted(status["voices"].values()) == ["best", "next"]
+    # They sound the same alone, in a voice message and in a test, whatever the page asks for.
+    for id, theirs in status["voices"].items():
+        alone = page.get("/api/call", params={"personality": id}).json()
+        assert alone["voices"] == {id: theirs}
+        page.post("/api/speak", json={"text": "hi", "personality": id, "voice_id": "other"})
+        assert json.loads(sent[-1].content)["reference_id"] == theirs
+        page.post(f"/api/voices/{id}/test", json={"voice": ""})
+        assert json.loads(sent[-1].content)["reference_id"] == theirs
+
+
+def spoken_by(page, sent, id="zed"):
+    assert page.post("/api/speak", json={**SAY, "personality": id}).status_code == 200
+    return json.loads(sent[-1].content)["reference_id"]
+
+
+def test_everyone_keeps_their_voice_after_a_restart_and_when_others_join(call, tmp_path):
+    handlers = {"/model": library(voice("a", "A", ["male", "old"]), voice("b", "B", ["male"]))}
+    page, sent = call({**handlers, "/v1/tts": mp3}, 'voice="male"')
+    first = spoken_by(page, sent)
+    (tmp_path / "ann.toml").write_text(PERSON.replace("Zed", "Ann") + 'voice="old male"')
+    page, sent = call({**handlers, "/v1/tts": mp3}, 'voice="male"')
+    assert {spoken_by(page, sent, "ann"), first} == {"a", "b"}
+    assert spoken_by(page, sent) == first
+    # Another description of someone you added means another voice.
+    page, sent = call(
+        {"/model": library(voice("w", "W", ["female"])), "/v1/tts": mp3}, 'voice="female"'
+    )
+    assert spoken_by(page, sent) == "w"
+
+
+def test_a_voice_chosen_for_one_is_no_longer_given_to_another(call, tmp_path):
+    (tmp_path / "ann.toml").write_text(PERSON.replace("Zed", "Ann") + 'voice="male"')
+    voices = library(
+        voice(MINE, "One", ["male"]), voice("b", "B", ["male"]), voice("c", "C", ["male"])
+    )
+    page, sent = call(
+        {"/model": voices, f"/model/{MINE}": one("One"), "/v1/tts": mp3}, 'voice="male"'
+    )
+    had = next(id for id in ("zed", "ann") if spoken_by(page, sent, id) == MINE)
+    other = {"zed": "ann", "ann": "zed"}[had]
+    page.put(f"/api/voices/{other}", json={"voice": MINE})
+    assert spoken_by(page, sent, other) == MINE
+    assert spoken_by(page, sent, had) in ("b", "c")
+
+
+def test_someone_whose_voice_is_gone_gets_another(call):
+    gone = {"on": False}
+
+    def speech(request):
+        lost = gone["on"] and json.loads(request.content)["reference_id"] == "a"
+        return httpx.Response(400) if lost else mp3(request)
+
+    handlers = {
+        "/model": library(voice("a", "A", ["male", "old"]), voice("b", "B", ["male"])),
+        "/model/a": lambda r: httpx.Response(404),
+        "/v1/tts": speech,
+    }
+    page, sent = call(handlers, 'voice="old male"')
+    assert spoken_by(page, sent) == "a"
+    gone["on"] = True
+    assert spoken_by(page, sent) == "b"
+
+
+def test_a_chosen_voice_comes_back_when_it_is_available_again(call):
+    speech = {"/v1/tts": mp3, "/model": library(voice("auto", "Plain", ["male"]))}
+    page, sent = call({**speech, f"/model/{MINE}": one("Deep")}, 'voice="male"')
+    page.put("/api/voices/zed", json={"voice": MINE})
+    page, sent = call({**speech, f"/model/{MINE}": lambda r: httpx.Response(404)}, 'voice="male"')
+    assert spoken_by(page, sent) == "auto"
+    assert page.get("/api/voices/zed").json() == {"title": "Deep", "given": "Plain"}
+    assert page.get("/api/voices").json()["people"][0]["unavailable"] == "Deep"
+    page, sent = call({**speech, f"/model/{MINE}": one("Deep")}, 'voice="male"')
+    assert spoken_by(page, sent) == MINE
+
+
+def test_the_registry_decides_the_voice_and_the_way_of_speaking(call, tmp_path):
+    (tmp_path / "_voices.toml").write_text(
+        '[zed]\nabout="Sly"\ngender="male"\naccent="british"\nstyle="sly and slow"\nspeed=0.9\n'
+        'avoid=["Jim Star"]\n'
+    )
+    found = library(
+        voice("us", "Sam", ["male", "american"]),
+        voice("actor", "Jim Star style", ["male", "british"]),
+        {**voice("copy", "Tim", ["male", "british"]), "source": "normal"},
+        voice("uk", "Tim", ["male", "british"]),
+    )
+    page, sent = call({"/model": found, "/v1/tts": mp3}, 'voice="american male"')
+    assert spoken_by(page, sent) == "uk"
+    said = json.loads(sent[-1].content)
+    assert said["text"] == "[sly and slow] Hello."
+    assert "prosody" not in said  # the free model refuses any other speed
+    page, sent = call({"/model": found, "/v1/tts": mp3}, fish_model="s3-pro")
+    spoken_by(page, sent)
+    assert json.loads(sent[-1].content)["prosody"] == {"speed": 0.9}
+    row = page.get("/api/voices").json()["people"][0]
+    assert row["voice"] == {"id": "uk", "title": "Tim"}
+    assert (row["about"], row["accent"], row["heard"], row["chosen"]) == (
+        "Sly",
+        "british",
+        True,
+        False,
+    )
+
+
+def test_someone_added_without_a_voice_gets_one(call):
+    page, sent = call({"/model": library(voice("a", "A", ["male"])), "/v1/tts": mp3})
+    assert spoken_by(page, sent) == "a"
+
+
+def test_the_report_makes_no_speech_and_works_without_a_key(call):
+    page, sent = call({"/model": library(voice("a", "A", ["male"]))}, 'voice="male"')
+    report = page.get("/api/voices").json()
+    assert report["people"][0]["voice"] == {"id": "a", "title": "A"}
+    assert report["people"][0]["heard"] is False
+    assert {r.url.path for r in sent} == {"/model"}
+    page, _ = call({}, 'voice="male"', keys={})
+    assert page.get("/api/voices").json()["key"] is False
+
+
+OWN = {"voice": MINE, "rights": "own"}
+LICENCE = {"voice": MINE, "rights": "licence", "source": "Bought from a voice shop"}
+
+
+def usual(title="Calm Reader", description="A calm voice reading slow stories", tags=()):
+    details = {**voice(MINE, title, tags, description), "source": "normal"}
+    return {
+        f"/model/{MINE}": lambda r: httpx.Response(200, json=details),
+        "/model": library(voice("auto", "Plain", ["male"])),
+        "/v1/tts": mp3,
+    }
+
+
+def test_a_voice_you_have_the_right_to_use_works_for_a_character(call):
+    page, sent = call(usual(), 'voice="male"')
+    for path, ask in ((page.put, "/api/voices/zed"), (page.post, "/api/voices/zed/test")):
+        asked = path(ask, json={"voice": MINE}).json()
+        assert (asked["ask_rights"], asked["ask_source"]) == (True, False)
+        assert "Say why" in asked["reason"]
+    assert page.put("/api/voices/zed", json={**LICENCE, "source": ""}).json()["ask_source"] is True
+    assert page.put("/api/voices/zed", json=LICENCE).json() == {"title": "Calm Reader"}
+    page, sent = call(usual(), 'voice="male"')  # after a restart
+    assert spoken_by(page, sent) == MINE
+    row = page.get("/api/voices").json()["people"][0]
+    assert (row["rights"], row["source"]) == ("you have a licence", LICENCE["source"])
+    # Someone based on a real person cannot keep it.
+    page, sent = call(usual(), 'voice="male"\ninspired_by="Ann Real"')
+    assert spoken_by(page, sent) == "auto"
+
+
+def test_a_voice_that_says_too_little_needs_its_source(call):
+    page, _ = call(usual(description=""), 'voice="male"')
+    asked = page.put("/api/voices/zed", json=OWN).json()
+    assert asked["ask_source"] is True and "Write whose it is" in asked["reason"]
+    said = {**OWN, "source": "Me, recorded at home"}
+    assert page.put("/api/voices/zed", json=said).status_code == 200
+
+
+ACTOR = {"type": "standard", "description": "American actress (born 2002)"}
+HERO = {"type": "standard", "description": "Fictional character from a manga"}
+
+
+@pytest.mark.parametrize(
+    ("details", "source", "wikipedia", "who"),
+    [
+        ({"title": "Sadie Sink"}, "", {"Sadie Sink": ACTOR}, "Sadie Sink"),
+        ({"title": "sadie sink voice"}, "", {"Sadie Sink": ACTOR}, "sadie sink"),
+        ({"title": "Reader", "tags": ["Goku"]}, "", {"Goku": HERO}, "Goku"),
+        ({"description": "Sounds just like Sadie Sink on stage"}, "", {"Sadie Sink": ACTOR}, "Sad"),
+        ({"tags": ["anime"]}, "", {}, "anime"),
+        ({}, "Clips of Sadie Sink", {"Sadie Sink": ACTOR}, "Sadie Sink"),
+        ({"title": "Jo Actor reads"}, "", {}, "Jo Actor"),
+        ({"title": "From The Big Show"}, "", {}, "The Big Show"),
+    ],
+)
+def test_a_copy_of_someone_known_is_refused_whatever_right_is_claimed(
+    call, tmp_path, details, source, wikipedia, who
+):
+    (tmp_path / "_voices.toml").write_text('[ann]\navoid=["Jo Actor"]')
+    (tmp_path / "ann.toml").write_text(
+        PERSON.replace("Zed", "Ann") + 'inspired_by="Ann"\ncharacter_from="The Big Show"'
+    )
+    page, _ = call({**usual(**details), "wikipedia": wikipedia}, 'voice="male"')
+    wish = {**LICENCE, "source": source or LICENCE["source"]}
+    for reply in (
+        page.put("/api/voices/zed", json=wish),
+        page.post("/api/voices/zed/test", json=wish),
+    ):
+        assert reply.status_code == 502
+        assert (
+            f"points to {who}" in reply.json()["reason"]
+            or f'"{who}"' in reply.json()["reason"]
+            or who == "Sad"
+        )
+        assert "also not with a permission" in reply.json()["reason"]
+        assert "ask_rights" not in reply.json()
 
 
 @pytest.mark.parametrize(
@@ -407,10 +605,19 @@ def test_shipped_settings_are_free_and_every_personality_has_a_voice():
     people, _ = read_all([ROOT / "personalities"])
     for p in people.values():
         assert p.voice and p.voice.split()[-1] in ("male", "female"), p.id
+    registry = read_profiles([ROOT / "personalities"])
+    assert set(registry) == set(people)
+    for id, wanted in registry.items():
+        assert wanted.about and wanted.style and wanted.accent and wanted.language, id
+        assert wanted.gender == people[id].voice.split()[-1], id  # levels go by the file
+        assert wanted.age in AGES and wanted.pitch in ("low", "medium", "high"), id
+        assert 0.5 <= wanted.speed <= 2 and len(wanted.style) < 60, id
+        assert not wanted.voice_id or VOICE_ID.fullmatch(wanted.voice_id), id
+    assert len({w.style for w in registry.values()}) == len(registry)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
-@pytest.mark.parametrize("name", ["bonds", "call", "voice"])
+@pytest.mark.parametrize("name", ["bonds", "call", "voice", "voices"])
 def test_page_logic(name):
     done = subprocess.run(
         ["node", "--test", ROOT / "tests" / f"{name}.test.mjs"], capture_output=True, text=True

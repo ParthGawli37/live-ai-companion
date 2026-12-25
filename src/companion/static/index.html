@@ -193,7 +193,7 @@
         <button type="button" class="item person" data-go="profile"><span class="avatar me" aria-hidden="true"></span><strong id="my-name"></strong><span>Your profile</span></button>
         <hr>
         <button type="button" class="item" data-go="replies"><svg aria-hidden="true"><use href="#i-bolt"/></svg><strong>Replies</strong><span>Which AI service answers</span></button>
-        <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Fish Audio key for calls and voice messages</span></button>
+        <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Everyone's voices, Fish Audio key</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
         <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span>Message notifications</span></button>
@@ -238,6 +238,10 @@
         <p id="fish-hint" role="status"></p>
         <p>Create a key on <a href="https://fish.audio/app/api-keys" target="_blank" rel="noopener">Fish Audio's API keys page</a>. It is kept in this computer's protected place for passwords, not in the browser, and only ever sent to Fish Audio.</p>
         <p>To give someone a voice of your choice, open their chat, press the three dots and choose Change voice. Paste a voice code, test it and save it.</p>
+        <h2 id="everyone-title">Everyone's voices</h2>
+        <p id="everyone-state" role="status"></p>
+        <ul id="everyone" aria-labelledby="everyone-title"></ul>
+        <div class="buttons"><button id="everyone-copy" type="button" class="plain" hidden>Copy the list</button></div>
       </div>
     </section>
 

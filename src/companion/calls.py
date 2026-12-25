@@ -3,24 +3,28 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import unicodedata
-from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from companion import keys as key_store
 from companion.cast import write
 from companion.config import Voice
 from companion.groups import MAX_GROUP
 from companion.personalities import Personality
+from companion.rights import RIGHTS, Unchecked, is_thin, known_name, points_to
+from companion.voices import REGISTRY, Profile, match, names, profile_of, read_profiles
 
 GROQ = "https://api.groq.com/openai/v1/audio/transcriptions"
 FISH = "https://api.fish.audio"
@@ -65,6 +69,18 @@ class NotDesigned(CallError):
     """A voice that was asked for by its id must not or cannot be used."""
 
 
+class NeedsRights(CallError):
+    """A voice can be used once the person says why they may. `source` is whether to say whose."""
+
+    def __init__(self, message: str, source: bool) -> None:
+        super().__init__(message)
+        self.source = source
+
+
+class NoVoice(CallError):
+    """Nothing on Fish Audio fits this one person."""
+
+
 def _problem(service: str, response: httpx.Response) -> CallError:
     reasons = {
         401: "key was refused",
@@ -76,46 +92,6 @@ def _problem(service: str, response: httpx.Response) -> CallError:
         response.status_code, f"service is having trouble ({response.status_code})"
     )
     return CallError(f"{service}: {reason}")
-
-
-def _words(text: str) -> set[str]:
-    return set(re.findall(r"\w+", text.lower()))
-
-
-def _about(voice: Mapping[str, Any]) -> set[str]:
-    text = [voice.get("title"), voice.get("description"), *(voice.get("tags") or [])]
-    return _words(" ".join(t for t in text if t))
-
-
-def _names(voice: Mapping[str, Any], person: Personality) -> bool:
-    """Whether a voice mentions who the personality is based on, so it may imitate them."""
-    return bool(_about(voice) & {w for w in _words(person.inspired_by or "") if len(w) > 2})
-
-
-def choose_voice(
-    found: list[dict[str, Any]], person: Personality, taken: Collection[str] = ()
-) -> dict[str, Any] | None:
-    """The voice that matches most of the wanted words. The last one, male or female, is a must.
-
-    A voice that mentions the person behind the personality is skipped, so nobody is copied.
-    One already `taken` by someone else in the call is used only if nothing else fits.
-    """
-    wanted = person.voice.lower().split()
-    best, best_score = None, (False, 0)
-    for voice in found:
-        words = _about(voice)
-        if wanted[-1] not in words or _names(voice, person):
-            continue
-        score = (voice["_id"] not in taken, sum(w in words for w in wanted))
-        if score > best_score:
-            best, best_score = voice, score
-    return best
-
-
-def _searches(person: Personality) -> list[str]:
-    """What to look for. The full description may match little, so each word is tried as well."""
-    voice = (person.voice or "").strip()
-    return list(dict.fromkeys((voice, *voice.split()))) if voice else []
 
 
 def test_line(person: Personality) -> str:
@@ -130,15 +106,33 @@ def test_line(person: Personality) -> str:
     return " ".join([f"Hey, it's {person.name}.", *said])[:300]
 
 
+def _is_designed(voice: Mapping[str, Any]) -> bool:
+    return voice.get("source") == "voice_design"
+
+
+def _copy_of(title: str, who: str) -> str:
+    return (
+        f"\"{title}\" points to {who}, so it may copy a real person's or an actor's voice. That "
+        "cannot be used, also not with a permission. Choose a voice of someone else"
+    )
+
+
+def _words_for(person: Personality, registry: Mapping[str, Profile]) -> str:
+    """What the person wrote about the voice of someone they added. A change means a new voice."""
+    return "" if person.id in registry else person.voice or ""
+
+
 class Caller:
-    """`own` is the person's own folder, where the voices they chose are kept."""
+    """`everyone` returns the people in the app now. The last of `folders` is the person's own,
+    where the voice of each of them is kept."""
 
     def __init__(
         self,
         voice: Voice,
         client: httpx.AsyncClient,
         keys: Mapping[str, str],
-        own: Path | None = None,
+        everyone: Callable[[], Mapping[str, Personality]],
+        folders: Sequence[Path] = (),
         fish_source: str | None = None,
     ) -> None:
         self._settings = voice
@@ -146,32 +140,32 @@ class Caller:
         self._groq = keys.get("GROQ_API_KEY")
         self._fish = keys.get(key_store.FISH)
         self._fish_source = fish_source
-        self._file = own / VOICES if own else None
+        self._everyone = everyone
+        self._folders = folders
+        self._file = folders[-1] / VOICES if folders else None
+        self._unsaved: dict[str, dict[str, Any]] = {}  # used when there is no folder
         self._checked: dict[str, dict[str, Any]] = {}
-        self._found: dict[str, list[dict[str, Any]]] = {}
+        self._found: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._gone: set[str] = set()  # voices Fish Audio does not have any more
+        self._refused: set[tuple[str, str]] = set()  # person and voice that may not go together
+        self._assigning = asyncio.Lock()
+        self._profiles: tuple[list[int], dict[str, Profile]] | None = None
 
     async def pick_up(self, people: Sequence[Personality]) -> dict[str, Any]:
         """What the page needs to start a call. Finds the voice now, so the first words are fast."""
         voices: dict[str, str | None] = {}
-        problem = failed = ""
-        try:
-            await self._look_up([p for p in people if not self._pinned(p)])
-        except CallError as exc:
-            # Asking again for each person would only make a big group wait for the same answer.
-            problem = failed = str(exc)
+        problem = ""
         for person in people:
-            if failed and not self._pinned(person):
-                voices[person.id] = None
-                continue
-            # In turn, so that each person in a group gets a voice of their own.
             try:
-                voices[person.id] = (await self._voice(person, voices.values()))["_id"]
+                voices[person.id] = (await self._voice(person))["id"]
             except CallError as exc:
                 voices[person.id] = None
                 problem = problem or str(exc)
+                if not isinstance(exc, NoVoice):
+                    break  # the others would only wait for the same answer
         return {
             "listening": bool(self._groq),
-            "voices": voices,
+            "voices": {p.id: voices.get(p.id) for p in people},
             "problem": problem,
             "pause_ms": self._settings.pause_ms,
         }
@@ -201,84 +195,306 @@ class Caller:
             problem = _problem("Groq", response)
         raise problem or CallError("listen_models in config.toml is empty")
 
-    async def _voice(
-        self, person: Personality, taken: Collection[str | None] = ()
-    ) -> dict[str, Any]:
+    # ---- Everyone's voice ----
+
+    async def _voice(self, person: Personality) -> dict[str, Any]:
+        """Someone's voice: the one chosen for them, or the one the app gave them."""
         if not self._fish:
             raise CallError("No Fish Audio key (FISH_API_KEY). Save one in Settings, under Voices")
-        exact = self._pinned(person)
-        if exact:
+        if exact := self._pinned(person):
             try:
-                return await self._exact(exact, person)
+                voice = await self._exact(exact, person)
+                if not _is_designed(voice):
+                    self._allowed(voice, person)
             except NotDesigned:
-                pass  # carry on with the automatic one
-        if not (person.voice or "").strip():
-            raise CallError(f"Fish Audio: {person.name} has no voice set")
-        await self._look_up([person])
-        found = [voice for words in _searches(person) for voice in self._found[words]]
-        voice = choose_voice(found, person, taken)
-        if voice is None:
-            raise CallError(f"Fish Audio: no matching voice for {person.name}")
-        return voice
+                self._refused.add((person.id, exact))  # carry on with one the app gives them
+            else:
+                return {"id": exact, "title": voice.get("title") or "Untitled voice", "auto": False}
+        given = self._given(person)
+        if not given:
+            await self.assign()
+            given = self._given(person)
+        if not given:
+            raise NoVoice(f"Fish Audio: no matching voice for {person.name}")
+        return given
+
+    def _given(self, person: Personality) -> dict[str, Any] | None:
+        """The voice the app gave someone, if it is still theirs."""
+        saved = self._saved()
+        voice = saved.get(person.id, {})
+        chosen = {v["id"] for v in saved.values() if not v.get("auto")}
+        same = voice.get("for") == _words_for(person, self._registry())
+        free = voice.get("id") not in chosen | self._gone
+        return voice if voice.get("auto") and same and free else None
+
+    def _registry(self) -> dict[str, Profile]:
+        """The registry, read again only when one of its files has changed."""
+        files = [folder / REGISTRY for folder in self._folders]
+        times = [file.stat().st_mtime_ns if file.is_file() else 0 for file in files]
+        if self._profiles is None or self._profiles[0] != times:
+            self._profiles = (times, read_profiles(self._folders))
+        return self._profiles[1]
+
+    def _profile(self, person: Personality) -> Profile:
+        return profile_of(person, self._registry())
 
     def _pinned(self, person: Personality) -> str | None:
-        return self.chosen().get(person.id, {}).get("id") or person.voice_id
+        """The exact voice asked for, in the app or in a file, unless it turned out unusable."""
+        for id in (self.chosen().get(person.id, {}).get("id"), self._profile(person).voice_id):
+            if id and id not in self._gone and (person.id, id) not in self._refused:
+                return id
+        return None
 
-    async def _look_up(self, people: Sequence[Personality]) -> None:
-        """Finds the voices that could suit these people, a few searches at a time."""
+    async def assign(self) -> None:
+        """Gives everyone without a voice one of their own, and keeps it. Makes no speech."""
         if not self._fish:
             return
-        words = dict.fromkeys(w for p in people for w in _searches(p))
-        turns = asyncio.Semaphore(8)
+        async with self._assigning:
+            people = self._everyone()
+            registry = self._registry()
+            saved = self._saved()
+            pinned = {id: self._pinned(person) for id, person in people.items()}
+            taken = {v["id"] for v in saved.values() if not v.get("auto")} | self._gone
+            taken |= {id for id in pinned.values() if id}
+            # Whoever was given a voice keeps it, unless it is gone, was chosen for someone else
+            # since, or a different kind of voice is wanted for them now.
+            kept, lost = set(), set()
+            for id, voice in saved.items():
+                if not voice.get("auto"):
+                    continue
+                wanted = _words_for(people[id], registry) if id in people else voice.get("for")
+                bad = voice["id"] in taken | kept or voice.get("for") != wanted
+                (lost if bad else kept).add(id if bad else voice["id"])
+            has = {id for id, v in saved.items() if v.get("auto") and id not in lost}
+            need = [
+                (person, profile_of(person, registry))
+                for id, person in people.items()
+                if id not in has and not pinned[id]
+            ]
+            if not need:
+                return
+            await self._look_up([profile for _, profile in need])
+            nobody = [n for profile in registry.values() for n in profile.avoid]
+            nobody += [p.inspired_by for p in people.values() if " " in (p.inspired_by or "")]
+            found = [voice for voices in self._found.values() for voice in voices]
+            given = match(need, found, taken | kept, nobody)
+            now = self._saved()  # may have changed while Fish Audio was answering
+            for person, _ in need:
+                mine = now.get(person.id, {})
+                if mine and not mine.get("auto") and self._pinned(person):
+                    continue
+                voice = given.get(person.id)
+                chosen = mine.get("chosen") or (mine if mine and not mine.get("auto") else None)
+                if voice:
+                    now[person.id] = {
+                        "id": voice["_id"],
+                        "title": voice.get("title") or "Untitled voice",
+                        "auto": True,
+                        "for": _words_for(person, registry),
+                        **({"chosen": chosen} if chosen else {}),
+                    }
+                elif mine.get("auto"):
+                    del now[person.id]
+            self._save(now)
 
-        async def search(words: str) -> None:
+    async def prepare(self) -> None:
+        """Gives out voices ahead of time, so the first call does not have to wait for it."""
+        with contextlib.suppress(CallError):
+            await self.assign()
+
+    async def _look_up(self, profiles: Sequence[Profile]) -> None:
+        """Finds the voices that could suit these people, a few searches at a time."""
+        default = self._settings.language or "en"
+        searches = dict.fromkeys(
+            (words, p.language or default) for p in profiles for words in p.searches()
+        )
+        turns = asyncio.Semaphore(4)
+        failed = False
+
+        async def search(key: tuple[str, str]) -> None:
+            nonlocal failed
             async with turns:
-                self._found[words] = await self._search(words)
+                if failed:
+                    return
+                try:
+                    self._found[key] = await self._search(*key)
+                except CallError:
+                    failed = True
+                    raise
 
-        await asyncio.gather(*(search(w) for w in words if w not in self._found))
+        new = [search(key) for key in searches if key not in self._found]
+        for result in await asyncio.gather(*new, return_exceptions=True):
+            if isinstance(result, BaseException):
+                raise result
 
-    # ---- Voices chosen by hand ----
+    async def report(self) -> dict[str, Any]:
+        """Everyone's voice, what it should be like, and whether it has been heard."""
+        rows, problem = [], ""
+        for person in self._everyone().values():
+            voice = None
+            if self._fish and not problem:
+                try:
+                    voice = await self._voice(person)
+                except NoVoice:
+                    pass
+                except CallError as exc:
+                    problem = str(exc)
+            wanted = self._profile(person)
+            asked = self.chosen().get(person.id, {})
+            saved = self._saved().get(person.id, {})
+            rows.append(
+                {
+                    "id": person.id,
+                    "name": person.name,
+                    "voice": voice and {"id": voice["id"], "title": voice["title"]},
+                    "chosen": bool(voice and not voice["auto"]),
+                    "unavailable": asked.get("title") if voice and voice["auto"] else None,
+                    "rights": RIGHTS.get(asked.get("rights"))
+                    if voice and not voice["auto"]
+                    else None,
+                    "source": asked.get("source") if voice and not voice["auto"] else None,
+                    "heard": bool(voice and saved.get("heard") == voice["id"]),
+                    "about": wanted.about or " ".join(wanted.words),
+                    "gender": wanted.gender,
+                    "age": wanted.age,
+                    "language": wanted.language or self._settings.language or "en",
+                    "accent": wanted.accent,
+                    "pitch": wanted.pitch,
+                    "style": wanted.style,
+                    "speed": wanted.speed if self._can_change_speed() else 1,
+                }
+            )
+        return {
+            "key": bool(self._fish),
+            "model": self._settings.fish_model,
+            "problem": problem,
+            "people": rows,
+        }
 
-    def chosen(self) -> dict[str, dict[str, str]]:
-        """The voices chosen in the app: {personality id: {id, title}}."""
+    def _can_change_speed(self) -> bool:
+        return not self._settings.fish_model.endswith("-free")  # refused with any other speed
+
+    # ---- What is saved ----
+
+    def _saved(self) -> dict[str, dict[str, Any]]:
+        """{personality id: {id, title}}, with `auto` for voices the app gave out itself."""
+        if not self._file:
+            return dict(self._unsaved)
         try:
-            saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file else {}
+            saved = json.loads(self._file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        return saved if isinstance(saved, dict) else {}
+        entries = saved.items() if isinstance(saved, dict) else ()
+        return {k: v for k, v in entries if isinstance(v, dict) and isinstance(v.get("id"), str)}
 
-    async def choose(self, person: Personality, pasted: str) -> str:
-        """Checks and saves a voice for someone. It stays until they are given another one."""
-        voice = await self._pasted(person, pasted)
-        title = voice.get("title") or "Untitled voice"
-        self._save_chosen({**self.chosen(), person.id: {"id": voice["_id"], "title": title}})
-        return title
-
-    async def test(self, person: Personality, pasted: str) -> AsyncIterator[bytes]:
-        """Someone's voice, or the pasted one before it is saved."""
-        voice = await self._pasted(person, pasted) if pasted.strip() else await self._voice(person)
-        return await self.speak(test_line(person), person, voice["_id"])
-
-    async def _pasted(self, person: Personality, pasted: str) -> dict[str, Any]:
-        """The voice someone pasted, by its id or the address of its page, if it can be used."""
-        if not self._fish:
-            raise CallError("Save your Fish Audio key first, in Settings, under Voices")
-        if pasted.strip() == self._fish:
-            raise CallError("That is your API key. It goes in Settings, under Voices")
-        match = VOICE_ID.search(pasted.lower())
-        if not match:
-            raise CallError("That is not a voice ID. It has 32 letters and numbers")
-        return await self._exact(match[0], person)
-
-    def unchoose(self, id: str) -> None:
-        self._save_chosen({k: v for k, v in self.chosen().items() if k != id})
-
-    def _save_chosen(self, voices: Mapping[str, Mapping[str, str]]) -> None:
+    def _save(self, voices: Mapping[str, Mapping[str, Any]]) -> None:
+        self._unsaved = dict(voices)
         if self._file:
             write(self._file, json.dumps(voices, ensure_ascii=False, indent=2).encode())
 
+    def chosen(self) -> dict[str, dict[str, Any]]:
+        """The voices chosen in the app, also those Fish Audio cannot give at the moment."""
+        found = {id: v.get("chosen") if v.get("auto") else v for id, v in self._saved().items()}
+        return {id: v for id, v in found.items() if v}
+
+    async def choose(self, person: Personality, wish: ChosenVoice) -> str:
+        """Checks and saves a voice for someone. It stays until they are given another one."""
+        voice = await self._pasted(person, wish)
+        title = voice.get("title") or "Untitled voice"
+        self._gone.discard(voice["_id"])
+        self._refused.discard((person.id, voice["_id"]))
+        entry = {"id": voice["_id"], "title": title}
+        if not _is_designed(voice):
+            entry |= {"rights": wish.rights, "source": wish.source.strip()}
+        self._save({**self._saved(), person.id: entry})
+        return title
+
+    def about(self, id: str) -> dict[str, Any]:
+        """What the contact page shows. `title` is the chosen voice and `given` the app's own."""
+        saved = self._saved().get(id, {})
+        return {
+            "title": self.chosen().get(id, {}).get("title"),
+            "given": saved.get("title") if saved.get("auto") else None,
+        }
+
+    async def test(self, person: Personality, wish: ChosenVoice) -> AsyncIterator[bytes]:
+        """Someone's voice, or the pasted one before it is saved."""
+        exact = (await self._pasted(person, wish))["_id"] if wish.voice.strip() else None
+        return await self.speak(test_line(person), person, exact)
+
+    async def _pasted(self, person: Personality, wish: ChosenVoice) -> dict[str, Any]:
+        """The voice someone pasted, by its id or the address of its page, if it can be used."""
+        if not self._fish:
+            raise CallError("Save your Fish Audio key first, in Settings, under Voices")
+        if wish.voice.strip() == self._fish:
+            raise CallError("That is your API key. It goes in Settings, under Voices")
+        match = VOICE_ID.search(wish.voice.lower())
+        if not match:
+            raise CallError("That is not a voice ID. It has 32 letters and numbers")
+        voice = await self._exact(match[0], person)
+        if not _is_designed(voice):
+            await self._check_rights(voice, person, wish)
+        return voice
+
+    async def _check_rights(
+        self, voice: Mapping[str, Any], person: Personality, wish: ChosenVoice
+    ) -> None:
+        """Lets a voice that isn't a designed one through only with a right to use it."""
+        title = voice.get("title") or "That voice"
+        self._not_for_real_people(voice, person)
+        try:
+            who = await points_to(voice, self._known(), wish.source, self._client)
+        except Unchecked:
+            raise CallError(
+                f'"{title}" could not be checked against Wikipedia just now. Try again in a minute'
+            ) from None
+        if who:
+            raise NotDesigned(_copy_of(title, who))
+        if not wish.rights:
+            raise NeedsRights(
+                f'"{title}" is not marked as a designed voice. Say why you may use it',
+                is_thin(voice),
+            )
+        if len(wish.source.strip()) < 3 and (wish.rights != "own" or is_thin(voice)):
+            raise NeedsRights(
+                f'Fish Audio\'s page does not show whose voice "{title}" is. Write whose it is and '
+                "where your right to use it comes from",
+                True,
+            )
+
+    def _allowed(self, voice: Mapping[str, Any], person: Personality) -> None:
+        """Whether a voice that isn't a designed one was saved for this person with a reason."""
+        title = voice.get("title") or "That voice"
+        self._not_for_real_people(voice, person)
+        saved = self.chosen().get(person.id, {})
+        if saved.get("id") != voice["_id"] or saved.get("rights") not in RIGHTS:
+            raise NotDesigned(f'"{title}" is not a designed voice. Choose it in the app to use it')
+        if who := known_name(
+            [title, voice.get("description") or "", *(voice.get("tags") or [])], self._known()
+        ):
+            raise NotDesigned(_copy_of(title, who))
+
+    @staticmethod
+    def _not_for_real_people(voice: Mapping[str, Any], person: Personality) -> None:
+        if person.is_real:
+            raise NotDesigned(
+                f"{person.name} is based on a real person, so only voices Fish Audio marks as "
+                f'designed can be used for them, and "{voice.get("title") or "that voice"}" is '
+                "not. Choose a designed one, or use this voice for a character of your own"
+            )
+
+    def _known(self) -> list[str]:
+        """Real people, actors, characters and shows whose voices would be copies."""
+        people = self._everyone().values()
+        found = [n for p in self._registry().values() for n in p.avoid]
+        found += [p.inspired_by for p in people if " " in (p.inspired_by or "")]
+        return found + [p.character_from for p in people if p.character_from]
+
+    def unchoose(self, id: str) -> None:
+        self._save({k: v for k, v in self._saved().items() if k != id})
+
     async def _exact(self, id: str, person: Personality) -> dict[str, Any]:
-        """One voice by its id, if it is a designed one that does not imitate the person."""
+        """One voice by its id, if it does not imitate the person."""
         if id not in self._checked:
             response = await self._get(f"/model/{quote(id, safe='')}")
             if response.status_code in (400, 404, 422):
@@ -288,13 +504,8 @@ class Caller:
             self._checked[id] = {**response.json(), "_id": id}
         voice = self._checked[id]
         title = voice.get("title") or "That voice"
-        if voice.get("source") != "voice_design":
-            raise NotDesigned(
-                f'"{title}" is not marked as a designed voice on Fish Audio, so it may be a copy '
-                "of a real person's voice"
-            )
-        if _names(voice, person):
-            raise NotDesigned(f'"{title}" mentions {person.inspired_by}, so it may imitate them')
+        if name := names(voice, person, self._profile(person).avoid):
+            raise NotDesigned(_copy_of(title, name))
         return voice
 
     # ---- The key ----
@@ -344,15 +555,15 @@ class Caller:
         except httpx.HTTPError:
             raise CallError("Fish Audio: could not connect") from None
 
-    async def _search(self, words: str) -> list[dict[str, Any]]:
+    async def _search(self, words: str, language: str) -> list[dict[str, Any]]:
         response = await self._get(
             "/model",
             {
                 # Voices made from a written description, not from a recording of someone.
                 "source": "voice_design",
                 "title": words,
-                "language": self._settings.language or "en",
-                "page_size": 50,
+                "language": language,
+                "page_size": 100,
             },
         )
         if response.status_code != 200:
@@ -364,31 +575,20 @@ class Caller:
     ) -> AsyncIterator[bytes]:
         """Starts the speech and returns its audio (MP3) as it arrives.
 
-        `voice_id` is the voice `pick_up` chose, which in a group can differ from the usual one.
+        `voice_id` is for hearing a voice that is not theirs yet.
         """
-        if not (self._fish and voice_id):
-            voice_id = (await self._voice(person))["_id"]
-        try:
-            request = self._client.build_request(
-                "POST",
-                f"{FISH}/v1/tts",
-                headers={
-                    "Authorization": f"Bearer {self._fish}",
-                    "model": self._settings.fish_model,
-                },
-                json={
-                    "text": text,
-                    "reference_id": voice_id,
-                    "format": "mp3",
-                    "latency": "low",
-                },
-            )
-            response = await self._client.send(request, stream=True)
-        except httpx.HTTPError:
-            raise CallError("Fish Audio: could not connect") from None
+        id = voice_id or (await self._voice(person))["id"]
+        response = await self._say(text, person, id)
+        if response.status_code in (400, 404, 422) and not voice_id and await self._is_gone(id):
+            # They get another voice rather than falling silent.
+            id = (await self._voice(person))["id"]
+            response = await self._say(text, person, id)
         if response.status_code != 200:
-            await response.aclose()
             raise _problem("Fish Audio", response)
+        mine = self._saved()
+        if mine.get(person.id, {}).get("id") == id and mine[person.id].get("heard") != id:
+            mine[person.id]["heard"] = id
+            self._save(mine)
 
         async def audio() -> AsyncIterator[bytes]:
             try:
@@ -399,15 +599,48 @@ class Caller:
 
         return audio()
 
+    async def _say(self, text: str, person: Personality, id: str) -> httpx.Response:
+        wanted = self._profile(person)
+        body: dict[str, Any] = {
+            "text": f"[{wanted.style}] {text}" if wanted.style else text,
+            "reference_id": id,
+            "format": "mp3",
+            "latency": "low",
+        }
+        if wanted.speed != 1 and self._can_change_speed():
+            body["prosody"] = {"speed": wanted.speed}
+        headers = {"Authorization": f"Bearer {self._fish}", "model": self._settings.fish_model}
+        try:
+            request = self._client.build_request(
+                "POST", f"{FISH}/v1/tts", headers=headers, json=body
+            )
+            response = await self._client.send(request, stream=True)
+        except httpx.HTTPError:
+            raise CallError("Fish Audio: could not connect") from None
+        if response.status_code != 200:
+            await response.aclose()
+        return response
+
+    async def _is_gone(self, id: str) -> bool:
+        """Whether Fish Audio lost a voice, and not just disliked the request."""
+        response = await self._get(f"/model/{quote(id, safe='')}")
+        if response.status_code not in (400, 404, 422):
+            return False
+        self._gone.add(id)
+        self._checked.pop(id, None)
+        return True
+
 
 class SpeakRequest(BaseModel):
     text: Annotated[str, Field(min_length=1, max_length=2000)]
     personality: str
-    voice_id: Annotated[str, Field(max_length=100)] | None = None
 
 
 class ChosenVoice(BaseModel):
     voice: Annotated[str, Field(max_length=500)]
+    # For a voice that isn't a designed one: why it may be used, and whose it is.
+    rights: Literal["own", "permission", "licence"] | None = None
+    source: Annotated[str, Field(max_length=300)] = ""
 
 
 class NewKey(BaseModel):
@@ -418,7 +651,8 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
     api = APIRouter(prefix="/api")
 
     def failed(exc: CallError) -> JSONResponse:
-        return JSONResponse({"reason": str(exc)}, status_code=502)
+        ask = {"ask_rights": True, "ask_source": exc.source} if isinstance(exc, NeedsRights) else {}
+        return JSONResponse({"reason": str(exc), **ask}, status_code=502)
 
     @api.get("/call")
     async def pick_up(personality: Annotated[list[str], Query(max_length=MAX_GROUP)]) -> dict:
@@ -450,16 +684,20 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         if person is None:
             raise HTTPException(404)
         try:
-            audio = await caller.speak(request.text, person, request.voice_id)
+            audio = await caller.speak(request.text, person)
         except CallError as exc:
             return failed(exc)
         return StreamingResponse(audio, media_type="audio/mpeg")
 
     # Changes use PUT or DELETE, which browsers do not let other websites send here.
 
+    @api.get("/voices")
+    async def report() -> dict:
+        return await caller.report()
+
     @api.get("/voices/{id}")
-    def chosen_voice(id: str) -> dict:
-        return {"title": caller.chosen().get(id, {}).get("title")}
+    def their_voice(id: str) -> dict:
+        return caller.about(id)
 
     @api.put("/voices/{id}")
     async def choose(id: str, chosen: ChosenVoice) -> Response:
@@ -467,7 +705,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         if person is None:
             raise HTTPException(404)
         try:
-            return JSONResponse({"title": await caller.choose(person, chosen.voice)})
+            return JSONResponse({"title": await caller.choose(person, chosen)})
         except CallError as exc:
             return failed(exc)
 
@@ -477,7 +715,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         if person is None:
             raise HTTPException(404)
         try:
-            audio = await caller.test(person, pasted.voice)
+            audio = await caller.test(person, pasted)
         except CallError as exc:
             return failed(exc)
         return StreamingResponse(audio, media_type="audio/mpeg")
@@ -497,7 +735,8 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         except CallError as exc:
             return failed(exc)
         return JSONResponse(
-            {**caller.key_status(), **({"unchecked": unchecked} if unchecked else {})}
+            {**caller.key_status(), **({"unchecked": unchecked} if unchecked else {})},
+            background=BackgroundTask(caller.prepare),
         )
 
     @api.delete("/fish-key")

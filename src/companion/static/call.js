@@ -29,7 +29,7 @@ class Speaker {
         const response = await fetch("/api/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: spoken(text), personality: by, voice_id: this.voices[by] }),
+          body: JSON.stringify({ text: spoken(text), personality: by }),
           signal,
         });
         if (!response.ok) throw new Error((await response.json()).reason);

@@ -83,3 +83,17 @@
 /* Whether the Fish Audio key was saved, in Settings. */
 .page > #fish-hint[data-result="good"] { color: var(--lamp); font-weight: 600; }
 .page > #fish-hint[data-result="bad"] { color: var(--alarm); font-weight: 600; }
+
+/* Everyone's voices, in Settings. */
+#everyone { display: grid; margin: 0; padding: 0; list-style: none; }
+#everyone li { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.8rem; padding: 0.8rem 0; border-top: 1px solid var(--line); font-size: 0.93rem; }
+#everyone li > :not(strong, .plain) { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+#everyone li > .plain { grid-column: 2; grid-row: 1; justify-self: end; }
+#everyone li > :empty { display: none; }
+#everyone .small, #everyone .state { color: var(--soft); font-size: 0.86rem; }
+#everyone code { font-size: 0.82rem; user-select: all; }
+
+.voice-card .rights { display: grid; flex: 1 0 100%; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.voice-card .rights[hidden] { display: none; }
+.voice-card .rights label { display: flex; gap: 0.5rem; align-items: center; }
+.voice-card .rights [type="radio"] { flex: none; accent-color: var(--lamp); }

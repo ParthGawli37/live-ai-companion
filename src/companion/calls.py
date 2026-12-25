@@ -119,8 +119,23 @@ def _copy_of(title: str, who: str) -> str:
 
 
 def _words_for(person: Personality, registry: Mapping[str, Profile]) -> str:
-    """What the person wrote about the voice of someone they added. A change means a new voice."""
-    return "" if person.id in registry else person.voice or ""
+    """A stable fingerprint of the effective voice profile; changes trigger a fresh auto-match."""
+    profile = profile_of(person, registry)
+    return json.dumps(
+        {
+            "gender": profile.gender,
+            "age": profile.age,
+            "language": profile.language,
+            "accent": profile.accent,
+            "pitch": profile.pitch,
+            "words": profile.words,
+            "style": profile.style,
+            "speed": profile.speed,
+            "avoid": profile.avoid,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
 
 
 class Caller:

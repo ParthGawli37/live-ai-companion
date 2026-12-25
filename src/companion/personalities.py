@@ -124,7 +124,7 @@ class Personality:
         lines.append("Thinks: " + " ".join(self.thinking))
         lines.append(f"Talks: {self.speech}")
         if self.accent:
-            lines.append(f"Accent, through word choice only: {self.accent}")
+            lines.append(f"Accent and pronunciation: {self.accent}")
         if texting and self.texting:
             lines.append(f"Texts: {self.texting}")
         return "\n".join(lines)
@@ -145,9 +145,17 @@ class Personality:
         voice = f"How you talk: {self.speech}"
         if self.accent:
             voice += (
-                f"\nAccent, shown through word choice and rhythm only: {self.accent}"
-                "\nUse signature words lightly, not in every reply."
+                f"\nAccent and pronunciation: {self.accent}"
+                "\nKeep this accent consistent in every spoken reply. Reflect it in natural pronunciation, "
+                "vowel and consonant sounds, stress, intonation and rhythm. In written replies, reflect "
+                "the same regional language naturally through vocabulary, idioms and sentence rhythm. "
+                "Never spell words phonetically, distort grammar, or turn the accent into a caricature."
             )
+        voice += (
+            "\nKeep the character's established speaking manner consistent: diction, pace, sentence "
+            "length, confidence, pauses, humour and level of formality. Do not flatten their distinctive "
+            "voice into generic assistant language."
+        )
         if texting and self.texting:
             voice += f"\nHow you text: {self.texting}"
         parts.append(voice)

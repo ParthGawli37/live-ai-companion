@@ -203,14 +203,12 @@ class Caller:
         if not self._fish:
             raise CallError("No Fish Audio key (FISH_API_KEY). Save one in Settings, under Voices")
         if exact := self._pinned(person):
-            try:
-                voice = await self._exact(exact, person)
-                if not _is_designed(voice):
-                    self._allowed(voice, person)
-            except NotDesigned:
-                self._refused.add((person.id, exact))  # carry on with one the app gives them
-            else:
-                return {"id": exact, "title": voice.get("title") or "Untitled voice", "auto": False}
+            # A human-selected voice is authoritative. If it is unavailable or disallowed,
+            # surface the failure; never replace it behind the user's back.
+            voice = await self._exact(exact, person)
+            if not _is_designed(voice):
+                self._allowed(voice, person)
+            return {"id": exact, "title": voice.get("title") or "Untitled voice", "auto": False}
         given = self._given(person)
         if not given:
             await self.assign()
@@ -242,7 +240,7 @@ class Caller:
     def _pinned(self, person: Personality) -> str | None:
         """The exact voice asked for, in the app or in a file, unless it turned out unusable."""
         for id in (self.chosen().get(person.id, {}).get("id"), self._profile(person).voice_id):
-            if id and id not in self._gone and (person.id, id) not in self._refused:
+            if id:
                 return id
         return None
 
@@ -333,13 +331,15 @@ class Caller:
         rows, problem = [], ""
         for person in self._everyone().values():
             voice = None
-            if self._fish and not problem:
+            error = None
+            if self._fish:
                 try:
                     voice = await self._voice(person)
                 except NoVoice:
                     pass
                 except CallError as exc:
-                    problem = str(exc)
+                    error = str(exc)
+                    problem = problem or error
             wanted = self._profile(person)
             asked = self.chosen().get(person.id, {})
             saved = self._saved().get(person.id, {})
@@ -348,6 +348,7 @@ class Caller:
                     "id": person.id,
                     "name": person.name,
                     "voice": voice and {"id": voice["id"], "title": voice["title"]},
+                    "error": error,
                     "chosen": bool(voice and not voice["auto"]),
                     "unavailable": asked.get("title") if voice and voice["auto"] else None,
                     "rights": RIGHTS.get(asked.get("rights"))

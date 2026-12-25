@@ -464,7 +464,7 @@ function drawChat() {
     note.append(again);
     nodes.push(note);
   }
-  const rewards = waitingNote(personOf(current) ? [current] : membersOf(current).map((p) => p.id));
+  const rewards = !run?.typing && waitingNote(personOf(current) ? [current] : membersOf(current).map((p) => p.id));
   if (rewards) nodes.push(rewards);
   log.replaceChildren(...nodes);
   drawStatus();

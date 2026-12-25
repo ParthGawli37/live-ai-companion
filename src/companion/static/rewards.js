@@ -42,7 +42,12 @@ function change(id, act) {
 }
 
 const personOf = (id) => app.people?.().find((p) => p.id === id);
-const pending = (id) => (gives[id] ? waiting(app.best(id), shelfOf(id).opened) : []);
+// Nothing waits before they have said something that can go on a card.
+function pending(id) {
+  const { opened } = shelfOf(id);
+  const met = gives[id] && (opened || app.lines(id).some((line) => !line.mine && fits(line.text)));
+  return met ? waiting(app.best(id), opened) : [];
+}
 
 export const hasWaiting = (id) => pending(id).length > 0;
 
@@ -247,6 +252,7 @@ function turnOver(person, [card, ...rest]) {
 export function waitingNote(ids) {
   const who = ids.map(personOf).filter((p) => p && pending(p.id).length);
   if (!who.length) return null;
+  $("rewards-new").hidden = false;
   const note = el("p", "reward-note");
   for (const p of who) {
     const { length } = pending(p.id);

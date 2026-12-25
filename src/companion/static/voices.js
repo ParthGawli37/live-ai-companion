@@ -79,7 +79,7 @@ export function voiceCard(person, isLocal) {
       return line;
     }),
     source,
-    el("p", "small", "To spot copies, the voice's title, tags and any names here are looked up on Wikipedia."),
+    el("p", "small", "Voice details are checked against names already known to this app."),
   );
   const wish = () => ({ voice: input.value, rights: form.elements.rights.value || null, source: source.value });
   const askRights = ({ answer }) => {

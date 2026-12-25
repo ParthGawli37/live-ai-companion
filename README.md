@@ -57,6 +57,20 @@ Groq turns your speech into text and [Fish Audio](https://fish.audio) speaks the
 
 If it cuts you off, raise `pause_ms` under `[voice]` in `config.toml`. If you don't speak English on calls, change `language` there.
 
+## Voice messages
+
+When the box is empty, the round button is a microphone: press it, talk, then send or bin the recording. Groq writes your message down so they can answer it. They can send voice messages too, when you ask or when they feel like it, in the same Fish Audio voices as calls. Without a Fish Audio key, your computer's own voice reads them out. "Show text" shows the words.
+
+Recordings are saved in your browser and deleted when you clear the chat. Each one you send uses one of the free listening requests above. Like calls, voice messages are off while **This computer** is chosen.
+
+## Groups
+
+Press the button with a person and a plus at the top of the chat list, pick two to six personalities and give the group a name. They answer you and each other, and usually only those with something to say speak. Say a name to ask one of them. The button with two people, at the top of a group, changes or deletes it.
+
+The phone button in a group starts a group call. Everyone is on it, each with a voice of their own when Fish Audio has enough that fit, and the one speaking lights up.
+
+One model writes for the whole group, so each message you send uses one request however many are in it. In a call, each time you speak uses one listening request, as in a call with one person.
+
 ## Personalities
 
 Each personality is a contact with a chat of its own.

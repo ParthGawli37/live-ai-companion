@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
-from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, Caller, call_routes
+from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
 from companion.launcher import install, update_commands
@@ -74,6 +74,7 @@ class ChatRequest(BaseModel):
     group_name: Annotated[str, Field(max_length=60)] = ""
     nudge: Literal["open", "quiet"] | None = None
     call: bool = False  # the reply will be spoken aloud
+    voice: bool = False  # the reply may include voice messages
 
     @model_validator(mode="after")
     def someone_speaks(self) -> ChatRequest:
@@ -132,6 +133,8 @@ def create_app(
         style = SPOKEN_RULES if request.call else settings.texting
         if members and request.call:
             style += f"\n{GROUP_CALL_RULES}"
+        if request.voice and not request.call:
+            style = f"{style.strip()}\n\n{VOICE_MESSAGES}"
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
         history = conversation(messages)
         if members:

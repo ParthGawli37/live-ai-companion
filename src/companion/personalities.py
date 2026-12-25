@@ -28,7 +28,7 @@ This is a group chat called "{group}". In it are the person you are talking with
 You write for {names}. The person writes for themselves: never write their lines or say what \
 they do.
 - Start every line with the speaker's name and a colon, like "{first}: text". Use the names \
-exactly as given.
+exactly as given. The name comes first even when a [react] or [voice] mark follows it.
 - Not everyone answers every time. Usually one to three of them speak. Whoever has something real \
 to say goes first, and quieter ones join when the subject is theirs.
 - If the person speaks to someone by name, that one answers. The others join only if they can't \

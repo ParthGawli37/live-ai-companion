@@ -17,7 +17,8 @@ from companion.personalities import Personality
 
 GROQ = "https://api.groq.com/openai/v1/audio/transcriptions"
 FISH = "https://api.fish.audio"
-MAX_AUDIO = 4_000_000  # about two minutes, well past the longest turn the page records
+MAX_AUDIO = 4_000_000  # well past the longest turn or voice message the page records
+SOUNDS = {"audio/wav": "wav", "audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg"}
 
 SPOKEN_RULES = """\
 This is a live voice call. Your words are spoken aloud and theirs are transcribed, so forgive \
@@ -34,6 +35,16 @@ markdown.
 GROUP_CALL_RULES = """\
 - This is a group call. Usually one or two of you speak each time, with one or two short sentences \
 each, on a line of your own that starts with your name."""
+
+VOICE_MESSAGES = """\
+Voice messages work here too. Their lines that start with [voice] are voice messages they \
+recorded, written down for you, so forgive odd words.
+- To send one yourself, start a line with [voice] and write the words you would say, all on that \
+line: one to four natural sentences, no emoji or symbols. You may put a sound in brackets where \
+it happens, such as [laughs].
+- Send one when they ask for it, often when they just sent you one, and otherwise only now and \
+then, when hearing you says more than reading you: a story, comfort, excitement. Most messages \
+stay typed."""
 
 
 class CallError(Exception):
@@ -105,9 +116,9 @@ class Caller:
             "pause_ms": self._settings.pause_ms,
         }
 
-    async def listen(self, audio: bytes) -> str:
+    async def listen(self, audio: bytes, kind: str = "audio/wav") -> str:
         if not self._groq:
-            raise CallError("Calls need a free Groq key to hear you. Add GROQ_API_KEY to .env")
+            raise CallError("Hearing you needs a free Groq key. Add GROQ_API_KEY to .env")
         problem = None
         for model in self._settings.listen_models:
             data = {"model": model, "response_format": "verbose_json", "temperature": "0"}
@@ -118,7 +129,7 @@ class Caller:
                     GROQ,
                     headers={"Authorization": f"Bearer {self._groq}"},
                     data=data,
-                    files={"file": ("turn.wav", audio, "audio/wav")},
+                    files={"file": (f"turn.{SOUNDS[kind]}", audio, kind)},
                 )
             except httpx.HTTPError:
                 raise CallError("Groq: could not connect") from None
@@ -234,8 +245,9 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
 
     @api.post("/listen")
     async def listen(request: Request) -> Response:
-        # A type other websites cannot send here without the browser asking this server first.
-        if request.headers.get("content-type") != "audio/wav":
+        # Types other websites cannot send here without the browser asking this server first.
+        kind = request.headers.get("content-type", "").split(";")[0].strip()
+        if kind not in SOUNDS:
             raise HTTPException(415)
         audio = b""
         async for piece in request.stream():
@@ -243,7 +255,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
             if len(audio) > MAX_AUDIO:
                 raise HTTPException(413)
         try:
-            return JSONResponse({"text": await caller.listen(audio)})
+            return JSONResponse({"text": await caller.listen(audio, kind)})
         except CallError as exc:
             return failed(exc)
 

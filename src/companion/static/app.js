@@ -1,6 +1,7 @@
-import { Lines, el, format, onlyEmoji, plain } from "./format.js";
+import { Lines, el, format, onlyEmoji } from "./format.js";
 import { editGroup, groups } from "./groups.js";
 import { Turns } from "./turns.js";
+import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const APP = document.title;
@@ -19,7 +20,7 @@ const chats = load();
 const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
 
 // ---- Saved chats ----
-// Each chat is { log: [{ role, text, at, reaction, by }], unread }. `by` is who spoke in a group.
+// Each chat is { log: [{ role, text, at, reaction, voice, by }], unread }. `by` is who spoke in a group.
 
 function load() {
   try {
@@ -87,9 +88,10 @@ function portrait(node, contact) {
   );
 }
 
-function typingText(id) {
-  const typing = live[id]?.typing;
-  return typing && (typing === true ? "typing…" : `${nameOf(typing)} is typing…`);
+// What someone is busy with. In a group `typing` can hold who it is.
+function doing(id) {
+  const what = live[id].recording ? "recording a voice message…" : "typing…";
+  return live[id].typing === true ? what : `${nameOf(live[id].typing)} is ${what}`;
 }
 
 function drawContacts() {
@@ -111,13 +113,13 @@ function drawContacts() {
       const avatar = el("span", "avatar");
       avatar.setAttribute("aria-hidden", "true");
       portrait(avatar, p);
-      let preview = p.members ? membersOf(p.id).map((m) => m.name).join(", ") : p.summary;
-      if (live[p.id]?.typing) preview = typingText(p.id);
+      let line = p.members ? membersOf(p.id).map((m) => m.name).join(", ") : p.summary;
+      if (live[p.id]?.typing) line = doing(p.id);
       else if (last) {
         const from = last.role === "user" ? "You: " : last.by ? `${nameOf(last.by)}: ` : "";
-        preview = from + plain(last.text);
+        line = from + preview(last);
       }
-      row.append(avatar, el("strong", "", p.name), el("span", "last", preview));
+      row.append(avatar, el("strong", "", p.name), el("span", "last", line));
       if (last) row.append(timeTag(last.at, day(last.at) === "Today" ? clock(last.at) : day(last.at)));
       if (unread) row.append(el("span", "badge", String(unread)));
       row.addEventListener("click", () => openChat(p.id));
@@ -151,8 +153,12 @@ function bubble(message, previous) {
     node.classList.add("first");
     if (message.by) node.append(...speaker(message.by));
   }
-  if (onlyEmoji(message.text)) node.classList.add("big");
-  format(message.text, node);
+  if (message.voice) {
+    node.append(voiceBubble(message));
+  } else {
+    if (onlyEmoji(message.text)) node.classList.add("big");
+    format(message.text, node);
+  }
   node.append(timeTag(message.at));
   if (message.reaction) {
     node.classList.add("reacted");
@@ -197,7 +203,7 @@ function drawStatus() {
     about = `AI inspired by ${p.inspired_by}`;
     if (p.character_from) about += `, a character from ${p.character_from}`;
   }
-  $("status").textContent = typingText(current) || about;
+  $("status").textContent = live[current]?.typing ? doing(current) : about;
 }
 
 // Redraws whatever a change to chat `id` touches.
@@ -234,8 +240,8 @@ function openChat(id, { focus = true } = {}) {
 // ---- Replies ----
 
 // The text of a message as the model sees it. In a group each line says who is speaking.
-const content = (m) => (m.by ? `${nameOf(m.by)}: ${m.text}` : m.text);
-const historyOf = (id) => chatOf(id).log.map((m) => ({ role: m.role, content: content(m) }));
+const historyOf = (id, words = forModel) =>
+  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${nameOf(m.by)}: ` : "") + words(m) }));
 
 // Tells the server who should answer.
 function answering(id) {
@@ -244,6 +250,7 @@ function answering(id) {
 }
 
 const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
+const staysLocal = () => Boolean(routes.find((r) => r.id === chosenRoute())?.local);
 
 export async function* events(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -265,15 +272,15 @@ function stop(id) {
   run.controller?.abort();
   run.controller = null;
   run.typing = false;
+  run.recording = false;
   run.problem = "";
 }
 
-function send(text) {
-  const id = current;
+function send(text, { id = current, voice } = {}) {
   // A new message interrupts a reply in progress. What already arrived stays, and the next reply
   // takes everything into account, as it would with a person.
   stop(id);
-  chatOf(id).log.push({ role: "user", text, at: Date.now() });
+  chatOf(id).log.push({ role: "user", text, at: Date.now(), ...(voice && { voice }) });
   save();
   changed(id, { arrived: true });
   answerSoon(id);
@@ -291,6 +298,21 @@ function answerSoon(id) {
 // The model marks an emoji reaction to the last message as [react 😂].
 const REACT = /^\[react\s+(\p{RGI_Emoji})\]\s*/v;
 
+// Writes down the voice messages that came in since the last reply.
+async function hear(chat, signal) {
+  const since = chat.log.findLastIndex((m) => m.role === "assistant") + 1;
+  for (const message of chat.log.slice(since)) {
+    if (!message.voice || message.text) continue;
+    try {
+      message.text = await transcribe(message.voice, signal);
+    } catch (error) {
+      // An older one is let go, so that it cannot block the chat.
+      if (signal.aborted || message === chat.log.at(-1)) throw error;
+    }
+  }
+  save();
+}
+
 async function reply(id, nudge = null) {
   stop(id);
   const run = runOf(id);
@@ -307,6 +329,12 @@ async function reply(id, nudge = null) {
   changed(id);
 
   let shownAt = 0;
+  let voiceNext = null; // the turn where [voice] came alone, so its words are on the next line
+  const showWho = (by) => {
+    if (!by) return;
+    run.typing = by;
+    changed(id);
+  };
   async function deliver(line) {
     const turn = turns
       ? turns.take(line)
@@ -322,19 +350,33 @@ async function reply(id, nudge = null) {
       }
       text = text.slice(reaction[0].length);
     }
+    const marked = takeVoice(text);
+    if (marked === "") {
+      voiceNext = turn;
+      return;
+    }
+    let voice;
+    if (marked || (text && voiceNext && voiceNext.by === by)) {
+      text = marked || text;
+      if (!staysLocal()) {
+        run.recording = true;
+        if (by) run.typing = by;
+        changed(id);
+        voice = await makeVoice(text, by ?? id, controller.signal);
+        run.recording = false;
+      }
+    }
+    voiceNext = null;
     if (text) {
       // The first message lands at once. Later ones take roughly as long as typing them quickly.
-      const pause = shownAt ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
+      const pause = shownAt && !voice ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
       if (pause > 0) {
-        if (by) {
-          run.typing = by;
-          changed(id);
-        }
+        showWho(by);
         await sleep(pause);
       }
       if (controller.signal.aborted) return;
       shownAt = Date.now();
-      chat.log.push({ role: "assistant", text, at: shownAt, by });
+      chat.log.push({ role: "assistant", text, at: shownAt, by, ...(voice && { voice }) });
       run.typing = true;
       if (id !== current || document.hidden) chat.unread += 1;
     }
@@ -345,6 +387,7 @@ async function reply(id, nudge = null) {
   const lines = new Lines();
   let problem = "";
   try {
+    await hear(chat, controller.signal);
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -353,6 +396,7 @@ async function reply(id, nudge = null) {
         route: chosenRoute(),
         ...answering(id),
         nudge,
+        voice: !staysLocal(),
       }),
       signal: controller.signal,
     });
@@ -382,6 +426,7 @@ async function reply(id, nudge = null) {
   if (controller.signal.aborted) return;
   run.controller = null;
   run.typing = false;
+  run.recording = false;
   // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
   run.problem = nudge ? "" : problem;
   changed(id);
@@ -452,6 +497,70 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") showEmoji(false);
 });
 
+// ---- Voice messages ----
+
+let recording = null; // { id, recorder }
+
+// Shows a short message in place of the line under the name.
+function hint(text) {
+  $("status").textContent = text;
+  setTimeout(() => current && drawStatus(), 4000);
+}
+
+function closeRecording() {
+  recording = null;
+  $("recording").hidden = true;
+  $("meter").replaceChildren();
+}
+
+async function sendRecording() {
+  const done = recording;
+  if (!done) return;
+  closeRecording();
+  try {
+    const voice = await done.recorder.finish();
+    if (voice) send("", { id: done.id, voice });
+    else hint("That was too short to send");
+  } catch {
+    hint("The recording could not be saved");
+  }
+}
+
+$("record").addEventListener("click", async () => {
+  // Choosing this computer promises that nothing is sent out, and hearing you needs Groq.
+  if (staysLocal()) return hint("Voice messages are written down by Groq online. Pick another option in Settings.");
+  const id = current;
+  try {
+    const recorder = await Recording.start((seconds, level) => {
+      $("recorded").textContent = length(Math.floor(seconds));
+      const bar = el("i");
+      bar.style.height = `${level * 100}%`;
+      $("meter").append(bar);
+      if ($("meter").children.length > 200) $("meter").firstChild.remove();
+    }, sendRecording);
+    if (recording) return recorder.cancel();
+    recording = { id, recorder };
+  } catch (error) {
+    return hint(
+      { NotAllowedError: "Allow the microphone for this page, then try again", NotFoundError: "No microphone was found" }[
+        error.name
+      ] ?? "The microphone could not be used",
+    );
+  }
+  clearTimeout(runOf(id).idle);
+  $("recorded").textContent = "0:00";
+  $("recording").hidden = false;
+  $("send-recording").focus();
+});
+$("send-recording").addEventListener("click", sendRecording);
+$("cancel-recording").addEventListener("click", () => {
+  recording?.recorder.cancel();
+  closeRecording();
+  input.focus();
+});
+
+const tidySounds = () => forget(Object.values(chats).flatMap((chat) => chat.log)).catch(() => {});
+
 // ---- Everything else ----
 
 $("search").addEventListener("input", drawContacts);
@@ -468,6 +577,7 @@ const groupEvents = {
     stop(group.id);
     delete chats[group.id];
     save();
+    tidySounds();
     openChat(people[0].id, { focus: false });
   },
 };
@@ -490,6 +600,8 @@ $("clear").addEventListener("click", () => {
   stop(current);
   delete chats[current];
   save();
+  silence();
+  tidySounds();
   changed(current);
 });
 
@@ -527,6 +639,7 @@ async function start() {
   people = cast.personalities;
   routes = status;
   drawRoutes();
+  tidySounds();
   if (!people.length) throw new Error("There are no personalities to talk to.");
   const saved = localStorage.getItem("person");
   openChat((contactOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });
@@ -553,7 +666,7 @@ export const chat = {
   answering: () => answering(current),
   portrait,
   route: chosenRoute,
-  history: () => historyOf(current),
+  history: () => historyOf(current, (m) => m.text || forModel(m)),
   // Adds one finished message to a chat, on the page and in what is saved. `by` is for groups.
   show(role, text, id = current, by = undefined) {
     clearTimeout(runOf(id).idle);
@@ -562,9 +675,10 @@ export const chat = {
     changed(id, { arrived: true });
   },
   busy: () => Boolean(live[current]?.typing),
-  isLocal: () => Boolean(routes.find((r) => r.id === chosenRoute())?.local),
+  isLocal: staysLocal,
   // Stops a reply being typed, and any message they were about to send first.
   hush() {
+    silence();
     stop(current);
     changed(current);
   },

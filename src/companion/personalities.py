@@ -135,6 +135,13 @@ class Personality:
             parts.append(
                 CHARACTER_RULES.format(person=self.inspired_by, source=self.character_from)
             )
+            if not self.accent:
+                parts.append(
+                    "Use the established accent and pronunciation of this exact character portrayal "
+                    "when it is clearly known. Do not guess a regional accent when the source does not "
+                    "establish one; use clear, neutral pronunciation while preserving the character's "
+                    "distinctive speaking manner."
+                )
         elif self.inspired_by:
             parts.append(REAL_PERSON_RULES.format(person=self.inspired_by))
         parts.append(shared_rules.strip())

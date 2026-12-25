@@ -49,8 +49,8 @@ class Profile:
     def searches(self) -> list[str]:
         """What to look for. The full description may match little, so each word is tried too."""
         parts = [*self.words[:2], *([self.age] if self.age in ("young", "mature") else [])]
-        parts += [*self.accent.split(), *([self.gender] if self.gender else [])]
-        full = " ".join(p for p in (*self.words[:1], *self.accent.split(), self.gender) if p)
+        parts += [*self.accent.split(), *self.style.split()[:3], *([self.gender] if self.gender else [])]
+        full = " ".join(p for p in (*self.words[:1], *self.accent.split(), *self.style.split()[:2], self.gender) if p)
         return list(dict.fromkeys(s for s in (full, *parts) if s)) or ["conversational"]
 
 

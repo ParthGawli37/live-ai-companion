@@ -135,10 +135,23 @@ $("person-research").addEventListener("click", async () => {
     field.sound.value = profile.voice || "";
     drawBasis();
     drawPicture();
-    const sources = profile.sources?.map((item) => item.title).filter(Boolean) ?? [];
-    $("person-hint").textContent = sources.length
-      ? `Draft generated. Research references: ${sources.join("; ")}. Verify the portrayal and edit anything inaccurate before saving.`
-      : "Draft generated from available model knowledge; no matching research reference was found. Verify every detail before saving.";
+    const sources = profile.sources ?? [];
+    const hint = $("person-hint");
+    hint.replaceChildren(document.createTextNode(
+      sources.length
+        ? "Draft generated. Research references: "
+        : "Draft generated from available model knowledge; no matching research reference was found. "
+    ));
+    sources.forEach((item, index) => {
+      if (index) hint.append(document.createTextNode("; "));
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.title;
+      hint.append(link);
+    });
+    hint.append(document.createTextNode(". Verify the portrayal and edit anything inaccurate before saving."));
   } catch (error) {
     $("person-hint").textContent = error.message;
   } finally {
@@ -150,7 +163,7 @@ $("person-research").addEventListener("click", async () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = (name) => field[name].value.trim();
-  const draft = { voice: field.sex.value && `${text("sound")} ${field.sex.value}`.trim() };
+  const draft = { voice: [text("sound"), field.sex.value].filter(Boolean).join(" ") };
   for (const name of ["name", "based_on", "inspired_by", "character_from", "summary", "speech", "accent", "texting", "posts"]) {
     draft[name] = text(name);
   }

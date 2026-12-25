@@ -104,3 +104,7 @@ test("a line can answer another member or the person", () => {
   assert.deepEqual(turns.take("2 > 1: obviously"), { by: "jobs", to: undefined, text: "2 > 1: obviously" });
   assert.equal(turns.take("You > Jobs: I agree"), null);
 });
+
+test("quotation marks around a whole line are dropped, others stay", () => {
+  assert.deepEqual(speakers("Jobs: “Fine.”  ", 'Jobs: "a" and "b"'), [["jobs", "Fine."], ["jobs", '"a" and "b"']]);
+});

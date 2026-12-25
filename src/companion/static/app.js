@@ -1,5 +1,6 @@
 import { Lines, el, format, onlyEmoji } from "./format.js";
 import { editGroup, groups } from "./groups.js";
+import { drawDeleted, editPerson } from "./people.js";
 import { Turns } from "./turns.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
@@ -13,6 +14,7 @@ const KEEP = 400; // messages kept per chat
 const PICKS = "😂 🤣 😭 😅 😊 😍 🥰 😘 😎 🤔 🙄 😏 😬 😴 🤯 😡 🥺 😳 🤡 💀 👀 🔥 ✨ 💯 ❤️ 💔 👍 👎 👏 🙏 💪 🤝 🎉 🚀 ☕ 🍕 🫶 🤷 🤦 👋".split(" ");
 
 let people = [];
+let gone = []; // people who were deleted but can come back
 let routes = [];
 let current = null; // id of the open chat
 let lastKey = 0;
@@ -45,7 +47,10 @@ const personOf = (id) => people.find((p) => p.id === id);
 const contactOf = (id) => groups.find((g) => g.id === id) ?? personOf(id);
 // Who is in a group. Empty for a chat with one person.
 const membersOf = (id) => (contactOf(id)?.members ?? []).map(personOf).filter(Boolean);
-const nameOf = (id) => personOf(id)?.name ?? "Someone";
+// Someone who spoke in a group and may have been deleted since. Without a file, the id has the name.
+const speakerOf = (id) =>
+  personOf(id) ?? gone.find((p) => p.id === id) ?? { id, name: id[0].toUpperCase() + id.slice(1) };
+const nameOf = (id) => speakerOf(id).name;
 const runOf = (id) => (live[id] ??= {});
 
 // ---- Times ----
@@ -159,7 +164,7 @@ function drawContacts() {
     }),
   );
   if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
-  const unread = Object.values(chats).reduce((sum, chat) => sum + chat.unread, 0);
+  const unread = [...groups, ...people].reduce((sum, p) => sum + (chats[p.id]?.unread ?? 0), 0);
   document.title = unread ? `(${unread}) ${APP}` : APP;
 }
 
@@ -173,7 +178,7 @@ function speaker(id) {
   const picture = el("span", "avatar");
   picture.setAttribute("aria-hidden", "true");
   const name = el("strong", "speaker", nameOf(id));
-  face(picture, personOf(id) ?? { id, name: "?" });
+  face(picture, speakerOf(id));
   name.style.setProperty("--hue", hueOf(id));
   return [picture, name];
 }
@@ -265,6 +270,7 @@ function openChat(id, { focus = true } = {}) {
   const p = contactOf(id);
   portrait($("avatar"), p);
   $("edit-group").hidden = !p.members;
+  $("edit-person").hidden = Boolean(p.members);
   $("call").ariaLabel = $("call").title = p.members ? "Group call" : "Voice call";
   $("name").textContent = p.name;
   chatOf(id).unread = 0;
@@ -635,6 +641,45 @@ const groupEvents = {
 $("new-group").addEventListener("click", () => editGroup(null, people, groupEvents));
 $("edit-group").addEventListener("click", () => editGroup(contactOf(current), people, groupEvents));
 
+async function loadPeople() {
+  const cast = await (await fetch("/api/personalities")).json();
+  people = cast.personalities;
+  gone = cast.deleted;
+  drawCredits();
+  drawDeleted(gone, personEvents);
+  return cast;
+}
+
+const personEvents = {
+  draw: face,
+  async saved(id) {
+    await loadPeople();
+    openChat(id);
+  },
+  async removed(person) {
+    // Their chat is kept, so that bringing them back brings it back too.
+    for (const id of [person.id, ...groups.filter((g) => g.members.includes(person.id)).map((g) => g.id)]) stop(id);
+    chatOf(person.id).unread = 0;
+    save();
+    await loadPeople();
+    openChat(people[0].id, { focus: false });
+  },
+  async back(person) {
+    await loadPeople();
+    $("settings").close();
+    openChat(person.id);
+  },
+  async erased(person) {
+    delete chats[person.id];
+    save();
+    tidySounds();
+    await loadPeople();
+    changed(current);
+  },
+};
+$("new-person").addEventListener("click", () => editPerson(null, personEvents));
+$("edit-person").addEventListener("click", () => editPerson(personOf(current), personEvents));
+
 // Asks for a second click instead of a pop-up, because clearing cannot be undone.
 $("clear").addEventListener("click", () => {
   const button = $("clear");
@@ -685,13 +730,10 @@ function drawRoutes() {
 }
 
 async function start() {
-  const get = async (path) => (await fetch(path)).json();
-  const [cast, status] = await Promise.all([get("/api/personalities"), get("/api/routes")]);
-  people = cast.personalities;
+  const [cast, status] = await Promise.all([loadPeople(), fetch("/api/routes").then((r) => r.json())]);
   routes = status;
   drawRoutes();
   tidySounds();
-  drawCredits();
   if (!people.length) throw new Error("There are no personalities to talk to.");
   const saved = localStorage.getItem("person");
   openChat((contactOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });

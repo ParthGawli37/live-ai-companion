@@ -69,17 +69,18 @@ def find_places(package: Path, home: Path) -> Places:
     In a copy of the project they sit in its top folder. When started straight from GitHub there
     is no such folder, so an optional `.companion` folder in the person's home is used on top of
     what ships with the app. The current folder is never searched, because it may belong to
-    another project.
+    another project. People added or deleted in the app are always kept in that home folder.
     """
     project = package.parents[1]
-    if (project / "pyproject.toml").is_file() and package.parent.name == "src":
-        return Places(project / "config.toml", project / ".env", (project / "personalities",))
     own = home / ".companion"
+    mine = own / "personalities"
+    if (project / "pyproject.toml").is_file() and package.parent.name == "src":
+        return Places(project / "config.toml", project / ".env", (project / "personalities", mine))
     config = own / "config.toml"
     return Places(
         config if config.is_file() else package / "default_config.toml",
         own / ".env",
-        (package / "personalities", own / "personalities"),
+        (package / "personalities", mine),
     )
 
 

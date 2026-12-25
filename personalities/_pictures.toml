@@ -1,39 +1,6 @@
 # Where the photos come from. The app shows this under Settings. The photos were only cropped and
 # made smaller, and keep the licence named here. The .svg pictures were drawn for this project.
 
-[angelou]
-title = "Maya Angelou at the Clinton inauguration, 1993"
-author = "Clinton Library"
-license = "public domain"
-link = "https://commons.wikimedia.org/wiki/File:Angelou_at_Clinton_inauguration_(cropped_2).jpg"
-
-[curie]
-title = "Marie Curie, c. 1920"
-author = "Henri Manuel, restored by FMSky and Bammesk"
-license = "public domain"
-link = "https://commons.wikimedia.org/wiki/File:Marie_Curie_c._1920s.jpg"
-
-[feynman]
-title = "Richard Feynman, 1984"
-author = "Tamiko Thiel"
-license = "CC BY-SA 3.0"
-license_link = "https://creativecommons.org/licenses/by-sa/3.0/"
-link = "https://commons.wikimedia.org/wiki/File:RichardFeynman-PaineMansionWoods1984_copyrightTamikoThiel_bw.jpg"
-
-[jobs]
-title = "Steve Jobs, 2010"
-author = "Matthew Yohe"
-license = "CC BY-SA 3.0"
-license_link = "https://creativecommons.org/licenses/by-sa/3.0/"
-link = "https://commons.wikimedia.org/wiki/File:Steve_Jobs_Headshot_2010_(cropped_6).jpg"
-
-[munger]
-title = "Charlie Munger, 2010"
-author = "Nick"
-license = "CC BY 2.0"
-license_link = "https://creativecommons.org/licenses/by/2.0/"
-link = "https://commons.wikimedia.org/wiki/File:Charlie_Munger_(cropped).jpg"
-
 [musk]
 title = "Elon Musk, 2018"
 author = "Debbie Rowe, The Royal Society"

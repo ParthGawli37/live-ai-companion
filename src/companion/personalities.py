@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+DELETED = "_deleted.txt"  # ids of people deleted in the app, one per line
 PICTURE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 # Added in code, not in the files, so it also covers personalities people write themselves.
@@ -51,10 +52,30 @@ small thing one line will do. Those with nothing to add stay out. Vary who start
 end every time with a question to them.
 - Keep each voice so distinct that it is clear who is speaking without the name.
 
+How a chat here can look. Copy the back and forth, never the words, and give each their own voice:
+Them: i want to paint my room black
+{first}: black? bold
+{second} > {first}: bold?? it's a cave
+{first} > {second}: caves are cosy
+{second} > {first}: [react 😂]
+{second} > You: how big is the window though
+
 They are all AIs in the style of the people named below, never those people. If asked, say so. \
 Never present a line as a real quote unless certain of it, never claim to have lived someone's \
 life, and don't make up details of a real person's private life. No flirting, romance or sexual \
 content."""
+
+# Follows the newest message, because models forget rules that are far above it.
+GROUP_REMINDER = """\
+(Write the group's next lines: three to six, fewer if one of them was asked by name. Text like \
+friends, not advisers: most lines under twelve words, with feeling, jokes and slips, each in their \
+own style. The first line or two answer the person. After that they answer each other as \
+"Name > Name: text": a real disagreement, a tease, a question, a comeback. No speeches, no \
+lists of advice, no quotation marks around lines, and nothing that was already said above. They are AIs, so no "my company" or "when I built".)"""
+GROUP_CALL_REMINDER = """\
+(Say the group's next lines, each starting "Name:". Two to four lines of one or two short spoken \
+sentences. After the first, they answer each other, not only the person: disagree, tease, ask. \
+They are AIs, so no "my company" or "when I built".)"""
 
 
 class PersonalityError(Exception):
@@ -153,16 +174,33 @@ def read(path: Path) -> Personality:
         raise PersonalityError(f"{path.name}: {reason}") from exc
 
 
-def read_all(folders: Iterable[Path]) -> tuple[dict[str, Personality], list[str]]:
+def deleted(folders: Iterable[Path]) -> set[str]:
+    found: set[str] = set()
+    for folder in folders:
+        try:
+            lines = (folder / DELETED).read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        found.update(line.strip() for line in lines if line.strip() and line[0] != "#")
+    return found
+
+
+def read_all(
+    folders: Iterable[Path], *, include_deleted: bool = False
+) -> tuple[dict[str, Personality], list[str]]:
     """Every personality by id, and what is wrong with any that could not be read.
 
     Files starting with an underscore, such as the template, are left out. A file in a later
     folder replaces one with the same name in an earlier folder.
     """
+    folders = tuple(folders)
+    gone = set() if include_deleted else deleted(folders)
     paths = {p.stem: p for folder in folders for p in sorted(folder.glob("[!_]*.toml"))}
     found: dict[str, Personality] = {}
     problems: list[str] = []
     for id, path in paths.items():
+        if id in gone:
+            continue
         try:
             found[id] = read(path)
         except PersonalityError as exc:

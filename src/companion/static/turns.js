@@ -5,6 +5,9 @@ const ARROW = /\s*(?:->|>|→)\s*/;
 const MARKS = /^[\s*_[@]+|[\s*_\]]+$/g;
 const THE_PERSON = /^(?:you|user|them)$/i;
 
+// Models like to put quotation marks around a whole line, as in a script.
+const unquoted = (text) => text.trimEnd().replace(/^(?:"([^"]*)"|“([^“”]*)”)$/, (_, a, b) => a ?? b);
+
 export class Turns {
   #ids = new Map();
   #members;
@@ -35,6 +38,6 @@ export class Turns {
       if (to === id) to = undefined;
       text = line.slice(match[0].length);
     }
-    return this.#by && { by: this.#by, to, text };
+    return this.#by && { by: this.#by, to, text: unquoted(text) };
   }
 }

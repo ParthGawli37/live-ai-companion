@@ -75,11 +75,17 @@ One model writes for the whole group, so each message you send uses one request 
 
 Each personality is a contact with a chat of its own.
 
-Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent, how they text and an example. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
+**Add someone:** press the plus at the top of the chat list. A name and how they talk are enough. If you base them on a real person or a character, say so there, so the app can label them as an AI and tell the model to be honest about it.
 
-**Profile pictures:** put a picture next to the personality file with the same name, such as `einstein.jpg` for `einstein.toml`. `.png`, `.webp` and `.svg` work too, and square ones fit best. Your own picture also replaces one that came with the app. Without a picture, the first letter of the name is shown.
+**Delete someone:** open their chat and press the button with a person at the top. This works for the ones that came with the app too, and they stay gone after an update. Their chat is kept, and **Settings, Deleted people** brings both back. Someone you added can also be deleted forever there. The same button changes someone you added.
 
-The photos that came with the app are openly licensed or in the public domain. They were only cropped and made smaller, and each keeps its own licence. Credits are in [`_pictures.toml`](personalities/_pictures.toml) and in the app under Settings.
+What you add or delete is kept in `.companion\personalities` in your home folder.
+
+**With files instead:** each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent, how they text and an example. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
+
+**Profile pictures:** put a picture next to the personality file with the same name, such as `alex.jpg` for `alex.toml`. `.png`, `.webp` and `.svg` work too, and square ones fit best. Your own picture also replaces one that came with the app. Without a picture, the first letter of the name is shown.
+
+The photos that came with the app are openly licensed. They were only cropped and made smaller, and each keeps its own licence. Credits are in [`_pictures.toml`](personalities/_pictures.toml) and in the app under Settings.
 
 Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes or private details. Fictional characters are labelled as characters. The example lines in the files were written for this project.
 

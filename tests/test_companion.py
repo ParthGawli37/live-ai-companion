@@ -1,6 +1,7 @@
 """Runs the real app and router against stand-in APIs, so no keys or network are needed."""
 
 import asyncio
+import base64
 import json
 import subprocess
 import sys
@@ -261,6 +262,7 @@ def test_settings_location_ignores_the_current_folder(tmp_path, monkeypatch):
     here = find_places(ROOT / "src" / "companion", home)
     assert here.config == ROOT / "config.toml"
     assert here.env == ROOT / ".env"
+    assert here.personalities[-1] == home / ".companion" / "personalities"
 
     installed = tmp_path / "site-packages" / "companion"
     own = home / ".companion"
@@ -280,7 +282,7 @@ def test_shipped_personalities_are_all_readable_and_honest():
     assert problems == []
     assert load(ROOT / "config.toml").personality in people
     inspired = [p for p in people.values() if p.inspired_by]
-    assert len(inspired) >= 5
+    assert len(inspired) >= 4
     for p in inspired:
         prompt = p.prompt("rules")
         if p.character_from:
@@ -367,6 +369,119 @@ def test_own_picture_replaces_a_shipped_one_and_its_credit(tmp_path):
         assert reply.headers["content-type"] == "image/png"
         assert client.get("/api/pictures/plain").status_code == 404
         assert client.get("/api/pictures/..%2Fzed").status_code == 404
+
+
+JPEG = b"\xff\xd8\xff" + b"x" * 20
+
+
+@pytest.fixture
+def cast(tmp_path):
+    """A client for an app with two built-in people, and the person's own folder."""
+    shipped, own = tmp_path / "shipped", tmp_path / "home" / "own"
+    shipped.mkdir()
+    (shipped / "zed.toml").write_text(GOOD.format(n="Zed"))
+    (shipped / "amy.toml").write_text(GOOD.format(n="Amy"))
+    app = create_app(Settings((route("a"),), "shared"), ENV, (shipped, own))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        yield client, own
+
+
+def names(client, which="personalities"):
+    return sorted(p["name"] for p in client.get("/api/personalities").json()[which])
+
+
+def test_someone_can_be_added_changed_and_erased_in_the_app(cast):
+    client, own = cast
+    draft = {
+        "name": 'Zoë "Z" O\\Neil',
+        "based_on": "character",
+        "inspired_by": "Zoë O'Neil",
+        "character_from": "A Show",
+        "speech": 'Fast.\nSays "right" a lot. \x7f C:\\new',
+        "thinking": ["one", "", "two"],
+        "voice": "young female",
+        "picture": base64.b64encode(JPEG).decode(),
+    }
+    id = client.post("/api/personalities", json=draft).json()["id"]
+    assert id == "zoe-z-o-neil"
+    person = read_all([own])[0][id]
+    assert (person.name, person.speech) == (draft["name"], draft["speech"])
+    assert person.thinking == ("one", "two")
+    assert (person.character_from, person.voice) == ("A Show", "young female")
+    listed = {p["id"]: p for p in client.get("/api/personalities").json()["personalities"]}
+    assert listed[id]["own"] and not listed["zed"]["own"]
+    assert client.get(listed[id]["picture"]).content == JPEG
+
+    # What was written by hand and is not on the form stays.
+    with (own / f"{id}.toml").open("a") as file:
+        file.write('temperature = 0.4\nexamples = [{ them = "a", you = """b\nc""" }]\n')
+    changed = {"name": "Zoë", "speech": "Slow.", "picture": ""}
+    assert client.put(f"/api/personalities/{id}", json=changed).status_code == 204
+    person = read_all([own])[0][id]
+    assert (person.name, person.speech, person.inspired_by) == ("Zoë", "Slow.", None)
+    assert (person.temperature, person.examples[0]["you"]) == (0.4, "b\nc")
+    assert pictures([own]) == {}
+
+    assert client.delete(f"/api/personalities/{id}/forever").status_code == 404
+    client.delete(f"/api/personalities/{id}")
+    assert (names(client), names(client, "deleted")) == (["Amy", "Zed"], ["Zoë"])
+    assert client.delete(f"/api/personalities/{id}/forever").status_code == 204
+    assert names(client, "deleted") == []
+    assert [p.name for p in own.iterdir()] == ["_deleted.txt"]
+
+
+def test_built_in_people_stay_deleted_and_can_come_back(cast, tmp_path):
+    client, own = cast
+    assert client.delete("/api/personalities/zed").status_code == 204
+    assert names(client) == ["Amy"]
+    # The folder of the app is only read, and a new version of it changes nothing.
+    assert (tmp_path / "shipped" / "zed.toml").exists()
+    assert "zed" not in read_all((tmp_path / "shipped", own))[0]
+    assert client.delete("/api/personalities/zed/forever").status_code == 404
+    last = client.delete("/api/personalities/amy")
+    assert last.status_code == 409 and "last one" in last.json()["detail"]
+    taken = client.post("/api/personalities", json={"name": "zed", "speech": "s"})
+    assert taken.json() == {"id": "zed-2"}
+    assert client.put("/api/personalities/zed/back").status_code == 409
+    client.delete("/api/personalities/zed-2")
+    assert client.put("/api/personalities/zed/back").status_code == 204
+    assert names(client) == ["Amy", "Zed"]
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"name": "  "},
+        {"name": "A: B"},
+        {"name": "AMY"},
+        {"speech": " "},
+        {"based_on": "person"},
+        {"based_on": "character", "inspired_by": "X"},
+        {"picture": base64.b64encode(b"<svg onload=x>").decode()},
+        {"picture": "%%%"},
+    ],
+)
+def test_a_person_with_a_mistake_is_not_saved(cast, wrong):
+    client, own = cast
+    draft = {"name": "New", "speech": "s", **wrong}
+    assert client.post("/api/personalities", json=draft).status_code in (409, 422)
+    assert not own.exists()
+
+
+def test_built_in_files_paths_and_other_websites_cannot_be_used_to_change_people(cast):
+    client, own = cast
+    draft = {"name": "New", "speech": "s"}
+    assert client.put("/api/personalities/zed", json=draft).status_code == 404
+    away = client.put("/api/personalities/..%2Fshipped%2Fzed", json=draft)
+    assert away.status_code in (404, 405)
+    # A form on another website can only send a body that is not marked as JSON.
+    plain = {"Content-Type": "text/plain"}
+    sent = client.post("/api/personalities", content=json.dumps(draft), headers=plain)
+    assert sent.status_code == 422
+    assert client.post("/api/personalities", json={**draft, "name": "con"}).json()["id"] == "con-2"
+    assert (
+        client.post("/api/personalities", json={**draft, "name": "मीरा"}).json()["id"] == "person"
+    )
 
 
 def test_conversation_always_alternates_and_starts_with_the_person():

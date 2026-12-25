@@ -13,6 +13,9 @@
   <aside>
     <header>
       <h1>Chats</h1>
+      <button id="new-person" type="button" class="icon" aria-label="New person" title="New person">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
       <button id="new-group" type="button" class="icon" aria-label="New group" title="New group">
         <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M19 7v6M16 10h6"/></svg>
       </button>
@@ -41,6 +44,9 @@
         </button>
         <button id="edit-group" type="button" class="icon" aria-label="Edit group" title="Edit group" hidden>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14c1.7.9 2.8 2.6 3 5"/></svg>
+        </button>
+        <button id="edit-person" type="button" class="icon" aria-label="About this person" title="About this person" hidden>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.6-4 3.7-6.3 7.5-6.3s6.900 2.3 7.5 6.3"/></svg>
         </button>
         <button id="clear" type="button" class="icon" aria-label="Clear this chat" title="Clear this chat">
           <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
@@ -81,8 +87,56 @@
     <p id="last-route"></p>
     <label class="switch"><input id="texts-first" type="checkbox"> They can text first</label>
     <p>Chats are saved in this browser only. Online services see the messages you send through them.</p>
+    <details id="deleted" hidden><summary>Deleted people</summary><ul></ul><p id="deleted-hint" role="status"></p></details>
     <details id="credits" hidden><summary>Photo credits</summary><ul></ul></details>
     <form method="dialog"><button>Done</button></form>
+  </dialog>
+  <dialog id="person" aria-labelledby="person-title">
+    <h2 id="person-title"></h2>
+    <p id="person-about"></p>
+    <form id="person-form" class="fields">
+      <div id="person-fields" class="fields">
+        <div id="person-face">
+          <span id="person-picture" class="avatar" aria-hidden="true"></span>
+          <label class="plain">Choose a picture<input name="file" type="file" accept="image/*"></label>
+          <button id="person-no-picture" type="button" class="plain">Remove</button>
+        </div>
+        <label>Name<input name="name" type="text" maxlength="40" required autocomplete="off"></label>
+        <label>Based on
+          <select name="based_on">
+            <option value="nobody">Nobody, I made them up</option>
+            <option value="person">A real person</option>
+            <option value="character">A character from a film, show or book</option>
+          </select>
+        </label>
+        <label id="person-real">Their full name<input name="inspired_by" type="text" maxlength="300" autocomplete="off"></label>
+        <label id="person-source">Which film, show or book<input name="character_from" type="text" maxlength="300" autocomplete="off"></label>
+        <label>How they talk<textarea name="speech" rows="3" maxlength="4000" required placeholder="Fast and dry. Short sentences. Teases people, never says sorry."></textarea></label>
+        <label>How they think<textarea name="thinking" rows="3" maxlength="4000" placeholder="One habit per line. Questions the plan first. Wants proof."></textarea></label>
+        <details>
+          <summary>More details</summary>
+          <div class="fields">
+            <label>In a few words<input name="summary" type="text" maxlength="300" placeholder="Shown under their name" autocomplete="off"></label>
+            <label>Accent and favourite words<input name="accent" type="text" maxlength="300" autocomplete="off"></label>
+            <label>How they text<input name="texting" type="text" maxlength="300" placeholder="Lowercase, lots of emoji" autocomplete="off"></label>
+          </div>
+        </details>
+        <label>Voice in calls
+          <select name="sex">
+            <option value="">No voice</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </label>
+        <label>What the voice sounds like<input name="sound" type="text" maxlength="100" placeholder="young british" autocomplete="off"></label>
+      </div>
+      <p id="person-hint" role="status"></p>
+      <div class="buttons">
+        <button id="person-save" type="submit"></button>
+        <button id="person-cancel" type="button" class="plain">Close</button>
+      </div>
+      <button id="person-delete" type="button" class="plain delete"></button>
+    </form>
   </dialog>
   <dialog id="group" aria-labelledby="group-title">
     <h2 id="group-title"></h2>

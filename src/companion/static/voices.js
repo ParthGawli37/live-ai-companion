@@ -112,15 +112,6 @@ export function voiceCard(person, isLocal) {
   const test = tester("Test voice", false);
   const testCode = tester("Test code", true);
   testCode.disabled = true;
-  const automatic = button("plain", "Back to automatic", async () => {
-    try {
-      await send("DELETE", path);
-      refresh();
-      hint.textContent = "The app picks a voice again.";
-    } catch (error) {
-      hint.textContent = error.message;
-    }
-  });
   form.append(input, rights, testCode, save);
   input.addEventListener("input", () => {
     save.disabled = testCode.disabled = !input.value.trim();
@@ -132,9 +123,8 @@ export function voiceCard(person, isLocal) {
   });
 
   function show(title, given) {
-    if (title) now.textContent = given ? `Your choice, ${title}, is not available now. Until then: ${given}` : `Your choice: ${title}`;
-    else now.textContent = `Automatic: ${given ?? "a designed voice that fits them"}`;
-    automatic.hidden = !title;
+    if (title) now.textContent = `Your choice: ${title}`;
+    else now.textContent = `App-selected: ${given ?? "a designed voice that fits them"}`;
   }
   const refresh = () => send("GET", path).then(({ title, given }) => show(title, given), () => {});
   show(null);
@@ -166,7 +156,7 @@ export function voiceCard(person, isLocal) {
     go("voices");
   });
   const buttons = el("div", "buttons");
-  buttons.append(test, automatic);
+  buttons.append(test);
   card.append(el("h3", "", "Voice in calls and voice messages"), now, buttons, form, hint, rule, key);
   refresh();
   return card;
@@ -243,7 +233,7 @@ export const setUpVoices = (local) => (isLocal = local);
 
 function row(person) {
   const node = el("li");
-  const status = el("span", "state", state(person, sharing(person, everyone)));
+  const status = el("span", "state", person.error ? `Voice needs attention: ${person.error}` : state(person, sharing(person, everyone)));
   const test = button("plain voice-row-test", "Test", async () => {
     if (isLocal()) return toast(LOCAL);
     test.disabled = true;
@@ -285,7 +275,7 @@ async function drawEveryone() {
     const ready = people.filter((p) => p.voice).length;
     $("everyone-state").textContent = !key
       ? "Save your key above, and the app gives each of them a voice of their own."
-      : `${ready} of ${people.length} have a voice.${problem ? ` ${problem}. Open this page again later.` : ""}`;
+      : `${ready} of ${people.length} have a voice.${problem ? ` Some voice assignments need attention: ${problem}` : ""}`;
     $("everyone").replaceChildren(...people.map(row));
     $("everyone-copy").hidden = !ready;
   } catch (error) {

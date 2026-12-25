@@ -112,8 +112,9 @@ def _is_designed(voice: Mapping[str, Any]) -> bool:
 
 def _copy_of(title: str, who: str) -> str:
     return (
-        f"\"{title}\" points to {who}, so it may copy a real person's or an actor's voice. That "
-        "cannot be used, also not with a permission. Choose a voice of someone else"
+        f"\"{title}\" appears to reference {who}. If you have explicit permission or a licence "
+        "for this voice, select that right and explain its source. Otherwise choose a designed "
+        "voice or one you are authorised to use."
     )
 
 
@@ -441,47 +442,46 @@ class Caller:
     ) -> None:
         """Lets a voice that isn't a designed one through only with a right to use it."""
         title = voice.get("title") or "That voice"
-        self._not_for_real_people(voice, person)
         try:
             who = await points_to(voice, self._known(), wish.source, self._client)
         except Unchecked:
             raise CallError(
                 f'"{title}" could not be checked against Wikipedia just now. Try again in a minute'
             ) from None
-        if who:
-            raise NotDesigned(_copy_of(title, who))
+
+        # A non-designed voice is never accepted just because its ID is valid. The user must
+        # explicitly attest to ownership, the speaker's permission, or a licence, and explain
+        # the source. If metadata identifies a real person or character, ownership is not a
+        # plausible claim: require permission or a licence specifically.
+        if who and wish.rights not in {"permission", "licence"}:
+            raise NeedsRights(
+                _copy_of(title, who),
+                True,
+            )
         if not wish.rights:
             raise NeedsRights(
-                f'"{title}" is not marked as a designed voice. Say why you may use it',
+                f'"{title}" is not marked as a designed voice. Confirm why you may use it',
                 is_thin(voice),
             )
-        if len(wish.source.strip()) < 3 and (wish.rights != "own" or is_thin(voice)):
+        if len(wish.source.strip()) < 3:
             raise NeedsRights(
-                f'Fish Audio\'s page does not show whose voice "{title}" is. Write whose it is and '
-                "where your right to use it comes from",
+                f'Explain whose voice "{title}" is and where your ownership, permission or licence comes from',
                 True,
             )
 
     def _allowed(self, voice: Mapping[str, Any], person: Personality) -> None:
         """Whether a voice that isn't a designed one was saved for this person with a reason."""
         title = voice.get("title") or "That voice"
-        self._not_for_real_people(voice, person)
         saved = self.chosen().get(person.id, {})
         if saved.get("id") != voice["_id"] or saved.get("rights") not in RIGHTS:
-            raise NotDesigned(f'"{title}" is not a designed voice. Choose it in the app to use it')
-        if who := known_name(
+            raise NotDesigned(f'"{title}" has no saved ownership, permission or licence confirmation')
+        if len((saved.get("source") or "").strip()) < 3:
+            raise NotDesigned(f'Add the ownership, permission or licence source for "{title}"')
+        who = known_name(
             [title, voice.get("description") or "", *(voice.get("tags") or [])], self._known()
-        ):
+        )
+        if who and saved.get("rights") not in {"permission", "licence"}:
             raise NotDesigned(_copy_of(title, who))
-
-    @staticmethod
-    def _not_for_real_people(voice: Mapping[str, Any], person: Personality) -> None:
-        if person.is_real:
-            raise NotDesigned(
-                f"{person.name} is based on a real person, so only voices Fish Audio marks as "
-                f'designed can be used for them, and "{voice.get("title") or "that voice"}" is '
-                "not. Choose a designed one, or use this voice for a character of your own"
-            )
 
     def _known(self) -> list[str]:
         """Real people, actors, characters and shows whose voices would be copies."""
@@ -504,8 +504,11 @@ class Caller:
             self._checked[id] = {**response.json(), "_id": id}
         voice = self._checked[id]
         title = voice.get("title") or "That voice"
-        if name := names(voice, person, self._profile(person).avoid):
-            raise NotDesigned(_copy_of(title, name))
+        # Fish Audio's designed voices are safe to match automatically. Other sources are
+        # evaluated by _check_rights, where an explicit permission/licence can be recorded.
+        if _is_designed(voice):
+            if name := names(voice, person, self._profile(person).avoid):
+                raise NotDesigned(_copy_of(title, name))
         return voice
 
     # ---- The key ----

@@ -158,9 +158,8 @@ export function voiceCard(person, isLocal) {
     }
   });
 
-  const rule = el("p", "small", person.inspired_by && !person.character_from
-    ? `Only voices Fish Audio marks as designed work for ${person.name}, who is based on a real person.`
-    : "Designed voices work right away. Others work if they are yours, or if you have permission or a licence. Copies of well-known people, actors or characters don't.");
+  const rule = el("p", "small",
+    "Designed voices work right away. Other voices require you to confirm ownership, the speaker's permission or a licence, and explain the source. Voices identified as real people or characters require permission or a licence; an inspired-by profile does not bypass this check.");
   const key = button("link", "Fish Audio key", () => {
     document.body.classList.remove("in-chat");
     go("settings", { focus: false });

@@ -28,7 +28,7 @@ from companion import COMMAND, NAME, ollama
 from companion.calls import SPOKEN_RULES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
-from companion.launcher import add_missing, install
+from companion.launcher import install, update_commands
 from companion.ollama import listening
 from companion.personalities import conversation, read_all
 from companion.router import Router
@@ -163,7 +163,7 @@ def main() -> None:
             print(f"Saved {path}")
         print(f"Done. Open a new terminal and type:  {saved[0].stem}")
         return
-    for path in add_missing():
+    for path in update_commands():
         print(f"New: you can also start this by typing  {path.stem}")
 
     port = int(os.environ.get("COMPANION_PORT", "8420"))

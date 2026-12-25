@@ -17,8 +17,7 @@ from companion import COMMAND
 
 REPO = "https://github.com/ParthGawli37/live-ai-companion"
 BRANCH = "refs/heads/live"
-# `companion` was the first command and keeps working. `kin` came from an earlier name: it still
-# works where it was set up, but is not added anywhere new.
+# `companion` was the first command and keeps working. `kin` came from an earlier name.
 COMMANDS = (COMMAND, "companion")
 RETIRED = ("kin",)
 
@@ -110,19 +109,34 @@ def save(command: str, env: Mapping[str, str], platform: str) -> Path | None:
 
 def install(env: Mapping[str, str] = os.environ, platform: str = sys.platform) -> list[Path]:
     """Writes every command that is free to use, the short one first."""
-    return [path for command in COMMANDS if (path := save(command, env, platform))]
+    saved = [path for command in COMMANDS if (path := save(command, env, platform))]
+    remove_retired(env, platform)
+    return saved
 
 
-def add_missing(env: Mapping[str, str] = os.environ, platform: str = sys.platform) -> list[Path]:
-    """Gives someone who did the setup earlier the commands that were added since.
+def remove_retired(env: Mapping[str, str], platform: str) -> None:
+    """Deletes this app's old commands, once there is another one to start it with."""
+    if any(is_ours(location(command, env, platform)) for command in COMMANDS):
+        for path in (location(command, env, platform) for command in RETIRED):
+            if is_ours(path):
+                path.unlink()
 
-    Existing scripts are left alone, because one of them may be running right now.
+
+def update_commands(
+    env: Mapping[str, str] = os.environ, platform: str = sys.platform
+) -> list[Path]:
+    """Gives an earlier setup the commands added since, and removes the retired ones.
+
+    Other existing scripts are left alone, because one of them may be running right now. Returns
+    what was added.
     """
     try:
         known = [location(command, env, platform) for command in COMMANDS + RETIRED]
         if not any(is_ours(path) for path in known):
             return []
         missing = [c for c in COMMANDS if not location(c, env, platform).exists()]
-        return [path for command in missing if (path := save(command, env, platform))]
+        added = [path for command in missing if (path := save(command, env, platform))]
+        remove_retired(env, platform)
+        return added
     except (OSError, KeyError):
         return []

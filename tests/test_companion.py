@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from companion import NAME, ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
-from companion.launcher import COMMANDS, add_missing, install
+from companion.launcher import COMMANDS, install, update_commands
 from companion.personalities import conversation, read_all
 from companion.router import Router, recent
 from companion.server import create_app
@@ -410,14 +410,30 @@ def test_the_apps_own_environment_is_not_another_program(tmp_path):
 @pytest.mark.parametrize("old", ["companion", "kin"])
 def test_an_earlier_setup_gets_the_new_command_on_the_next_start(tmp_path, old):
     env = {"LOCALAPPDATA": str(tmp_path)}
-    assert add_missing(env, "win32") == []
+    assert update_commands(env, "win32") == []
     talk, companion = install(env, "win32")
     talk.unlink()
     earlier = companion.rename(companion.with_name(f"{old}.cmd"))
     before = earlier.stat().st_mtime_ns
-    assert talk in add_missing(env, "win32")
-    assert add_missing(env, "win32") == []
-    assert earlier.stat().st_mtime_ns == before
+    assert talk in update_commands(env, "win32")
+    assert update_commands(env, "win32") == []
+    assert sorted(path.name for path in talk.parent.iterdir()) == ["companion.cmd", "talk.cmd"]
+    if old == "companion":
+        assert earlier.stat().st_mtime_ns == before
+
+
+def test_removing_kin_never_touches_another_program_or_the_only_command(tmp_path):
+    env = {"HOME": str(tmp_path)}
+    talk, companion = install(env, "linux")
+    kin = talk.with_name("kin")
+    kin.write_text("someone else's program")
+    install(env, "linux")
+    assert kin.exists()
+    kin.write_bytes(talk.read_bytes())
+    for path in (talk, companion):
+        path.write_text("someone else's program")
+    assert update_commands(env, "linux") == []
+    assert kin.exists()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="runs the shell version of the command")

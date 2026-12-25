@@ -20,9 +20,9 @@ Then open a new terminal, whenever you like, and type:
 talk
 ```
 
-That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `talk --no-update` skips the update. `companion` does the same as `talk`. If you did the setup when the app had another name, start it once with the word you used then (`companion` or `kin`) and `talk` is added; the old word keeps working.
+That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `talk --no-update` skips the update. `companion` does the same as `talk`. If you did the setup when the app had another name, start it once with the word you used then (`companion` or `kin`) and `talk` is added. `kin` is removed then.
 
-Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. It adds `talk.cmd` and `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete all three to undo it, and `kin.cmd` if you have it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. It adds `talk.cmd` and `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete all three to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
 
 The command follows the `live` branch.
 

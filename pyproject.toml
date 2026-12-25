@@ -7,11 +7,13 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "httpx>=0.27",
+    "keyring>=25.7",
     "python-dotenv>=1.0",
     "uvicorn>=0.32",
 ]
 
 [project.scripts]
+talk = "companion.server:main"
 companion = "companion.server:main"
 
 [dependency-groups]
@@ -23,6 +25,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/companion"]
+
+# Lets the companion start straight from GitHub, with no project folder.
+[tool.hatch.build.targets.wheel.force-include]
+"config.toml" = "companion/default_config.toml"
+"personalities" = "companion/personalities"
 
 [tool.ruff]
 line-length = 100

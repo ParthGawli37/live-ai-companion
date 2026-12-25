@@ -1,0 +1,267 @@
+# Where the extra photos for the cards come from. The app shows this under Settings and on the back of
+# the card. The photos were only cropped and made smaller; the cards print them in other colours.
+# Only photos of these people as adults.
+
+[musk-1]
+title = "Elon Musk, 2018"
+author = "Daniel Oberhaus"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Elon_Musk_at_a_Press_Conference.jpg"
+
+[musk-2]
+title = "Elon Musk, 2022"
+author = "US Air Force, Trevor Cokley"
+license = "Public domain"
+link = "https://commons.wikimedia.org/wiki/File:Elon_Musk_Colorado_2022_(cropped_2).jpg"
+
+[musk-3]
+title = "Elon Musk, 2022"
+author = "Steve Jurvetson"
+license = "CC BY 2.0"
+license_link = "https://creativecommons.org/licenses/by/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Happy_Elon_Musk_(52005460639).jpg"
+
+[musk-4]
+title = "Elon Musk, 2018"
+author = "NASA, Kim Shiflett"
+license = "Public domain"
+link = "https://commons.wikimedia.org/wiki/File:Falcon_Heavy_first_flight_press_conference_02.jpg"
+
+[musk-5]
+title = "Elon Musk, 2023"
+author = "UK Government"
+license = "CC BY 2.0"
+license_link = "https://creativecommons.org/licenses/by/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Elon_Musk_in_2023_(cropped).jpg"
+
+[musk-6]
+title = "Elon Musk, 2017"
+author = "Steve Jurvetson"
+license = "CC BY 2.0"
+license_link = "https://creativecommons.org/licenses/by/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Elon_Musk_at_TED_2017.jpeg"
+
+[sadie-1]
+title = "Sadie Sink, 2022"
+author = "Pietro Luca Cassarino"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Sadie_Sink_2.png"
+
+[sadie-2]
+title = "Sadie Sink, 2022"
+author = "Pietro Luca Cassarino"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Sadie_Sink_Venice_2022.jpg"
+
+[alexandra-1]
+title = "Alexandra Daddario, 2015"
+author = "Gage Skidmore"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alexandra_Daddario_(16437464073).jpg"
+
+[alexandra-2]
+title = "Alexandra Daddario, 2015"
+author = "Gage Skidmore"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alexandra_Daddario_(17056797841).jpg"
+
+[alexandra-3]
+title = "Alexandra Daddario, 2015"
+author = "Gage Skidmore"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alexandra_Daddario_(16871413889)_(cropped).jpg"
+
+[alexandra-4]
+title = "Alexandra Daddario, 2016"
+author = "DannyB Photos"
+license = "CC BY 2.0"
+license_link = "https://creativecommons.org/licenses/by/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alexandra_Daddario_2016.jpg"
+
+[alexandra-5]
+title = "Alexandra Daddario, 2026"
+author = "Colleen Sturtevant"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alexandra_Daddario_nyc_2.jpg"
+
+[spader-1]
+title = "James Spader, 2013"
+author = "Thibault"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:The_Blacklist_-_James_Spader_(cropped).jpg"
+
+[spader-2]
+title = "James Spader, 2016"
+author = "Greg2600"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:James_Spader_(29629394161).jpg"
+
+[spader-3]
+title = "James Spader, 2013"
+author = "Thibault"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:The_Blacklist_-_Panel_(9319774194).jpg"
+
+[divya-1]
+title = "Divya Deshmukh, 2025"
+author = "Frans Peeters"
+license = "CC BY-SA 2.0"
+license_link = "https://creativecommons.org/licenses/by-sa/2.0/"
+link = "https://commons.wikimedia.org/wiki/File:DeshmukhTata2025.jpg"
+
+[divya-2]
+title = "Divya Deshmukh, 2024"
+author = "Stefan64"
+license = "CC BY-SA 3.0"
+license_link = "https://creativecommons.org/licenses/by-sa/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:DivyaDeshmuk24.jpg"
+
+[divya-3]
+title = "Divya Deshmukh, 2024"
+author = "Stefan64"
+license = "CC BY-SA 3.0"
+license_link = "https://creativecommons.org/licenses/by-sa/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:DivyaDeshmuk24a.jpg"
+
+[divya-4]
+title = "Divya Deshmukh, 2024"
+author = "Stefan64"
+license = "CC BY-SA 3.0"
+license_link = "https://creativecommons.org/licenses/by-sa/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:DivyaDeshmuk24b.jpg"
+
+[divya-5]
+title = "Divya Deshmukh, 2024"
+author = "Vysotsky"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:TataSteelChess2024-12.jpg"
+
+[sara-1]
+title = "Sara Arjun, 2026"
+author = "Bollywood Hungama"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Photos-Sara-Arjun-from-Dhurandhar-The-Revenge.jpg"
+
+[alysa-1]
+title = "Alysa Liu, 2026"
+author = "SpiritedMichelle"
+license = "CC BY 4.0"
+license_link = "https://creativecommons.org/licenses/by/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alysa_Liu_(USA)_2026.jpg"
+
+[alysa-2]
+title = "Alysa Liu, 2026"
+author = "YantsImages"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Alysa_LIU_of_United_States_at_the_2026_Winter_Olympics_by_YantsImages_04.jpg"
+
+[alysa-3]
+title = "Alysa Liu, 2026"
+author = "YantsImages"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Gold_medalist_Alysa_LIU_at_the_2026_Winter_Olympics_in_Milan_Yesayants_-_YantsImages_8373.jpg"
+
+[jannat-1]
+title = "Jannat Zubair Rahmani, 2022"
+author = "Bollywood Hungama"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Jannat_Zubair_Rahmani_front_pose.jpg"
+
+[jannat-2]
+title = "Jannat Zubair Rahmani, 2022"
+author = "Bollywood Hungama"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Jannat_Zubair_Rahmani_at_an_event_in_2022.jpg"
+
+[jannat-3]
+title = "Jannat Zubair Rahmani, 2025"
+author = "Bollywood Hungama"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Jannat_Zubair_Rahmani_snapped_in_Bandra.jpg"
+
+[jannat-4]
+title = "Jannat Zubair Rahmani, 2023"
+author = "Bollywood Hungama"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Jannat_Zubair_Rahmani_at_the_premiere_of_Bawaal.jpg"
+
+[isabel-1]
+title = "Isabel May, 2020"
+author = "AMFM STUDIOS LLC"
+license = "CC BY-SA 3.0"
+license_link = "https://creativecommons.org/licenses/by-sa/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Isabel_May_during_an_interview,_December_2021.png"
+
+[rachel-1]
+title = "Rachel Zegler, 2024"
+author = "David and Griffin"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Rachel_Zegler_2024_1.jpg"
+
+[rachel-2]
+title = "Rachel Zegler, 2023"
+author = "Brutallygolden"
+license = "CC BY-SA 4.0"
+license_link = "https://creativecommons.org/licenses/by-sa/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Rachelzegler.jpg"
+
+[rachel-3]
+title = "Rachel Zegler, 2026"
+author = "The Tony Awards"
+license = "CC BY 4.0"
+license_link = "https://creativecommons.org/licenses/by/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Rachel_Zegler_at_2026_Tony_Awards.png"
+
+[millie-1]
+title = "Millie Bobby Brown, 2023"
+author = "Laviru Koruwakankanamge"
+license = "CC BY 4.0"
+license_link = "https://creativecommons.org/licenses/by/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Millie_Bobby_Brown_-_MBB_-_2_-_SFMLE_-_April_30,_2023_at_Stranger_Fan_Meet_Limited_Edition_People_Convention_(cropped).jpg"
+
+[millie-2]
+title = "Millie Bobby Brown, 2023"
+author = "Laviru Koruwakankanamge"
+license = "CC BY 4.0"
+license_link = "https://creativecommons.org/licenses/by/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Millie_Bobby_Brown_-_MBB_-_4_-_SFMLE_-_April_30,_2023_at_Stranger_Fan_Meet_Limited_Edition_People_Convention_(cropped).jpg"
+
+[millie-3]
+title = "Millie Bobby Brown, 2023"
+author = "Laviru Koruwakankanamge"
+license = "CC BY 4.0"
+license_link = "https://creativecommons.org/licenses/by/4.0/"
+link = "https://commons.wikimedia.org/wiki/File:Millie_Bobby_Brown_-_MBB_-_3_-_SFMLE_-_April_30,_2023_at_Stranger_Fan_Meet_Limited_Edition_People_Convention.jpg"
+
+[emma-1]
+title = "Emma Myers, 2025"
+author = "티비텐 TV10"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Emma_Myers_2025_(1).png"
+
+[emma-2]
+title = "Emma Myers, 2025"
+author = "Irene Suwandi"
+license = "CC BY 3.0"
+license_link = "https://creativecommons.org/licenses/by/3.0/"
+link = "https://commons.wikimedia.org/wiki/File:Emma_Myers_2025_(3).png"

@@ -1,0 +1,348 @@
+# How everyone sounds in calls and voice messages: one entry for each personality file.
+#
+# The app gives each of them a different designed voice from Fish Audio that fits the entry, and
+# keeps it. Settings, Voices shows who got which one. A voice chosen in the app always wins, then
+# `voice_id` in a personality file, then this. To change an entry, put a file with this name and
+# the whole entry in your own folder, .companion/personalities.
+#
+#   about     what the voice should be like, shown in Settings
+#   gender    "male" or "female"
+#   age       "young", "adult" or "mature"
+#   language  what they speak
+#   accent    one or two words
+#   pitch     "low", "medium" or "high"
+#   words     what to look for, the most important first
+#   style     how to say every line, given to Fish Audio as a direction. Keep it short.
+#   speed     0.5 to 2. Fish Audio's free model always speaks at 1, so this needs the paid one.
+#   avoid     people the voice must not be named after: actors who play the character
+#   voice_id  optional: one exact Fish Audio voice. It must be a designed one.
+
+[companion]
+about = "Warm, conversational and reassuring, like a close friend"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["warm", "friendly", "conversational", "reassuring"]
+style = "warm, relaxed and conversational"
+
+[alexandra]
+about = "Easygoing and warm, with a laugh never far away"
+gender = "female"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["relaxed", "warm", "natural", "charming"]
+style = "relaxed and amused, trailing off a little"
+
+[alysa]
+about = "Breezy and bubbly, completely at ease"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "high"
+words = ["bubbly", "californian", "cheerful", "playful"]
+style = "breezy and carefree"
+speed = 1.05
+
+[amy]
+about = "Low, flat and frank, oddly tender"
+gender = "female"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "low"
+words = ["deadpan", "monotone", "serious", "dry"]
+style = "deadpan and matter-of-fact"
+speed = 0.96
+avoid = ["Mayim Bialik"]
+
+[bernadette]
+about = "High and sugary, with steel underneath"
+gender = "female"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "high"
+words = ["sweet", "cute", "squeaky", "bright"]
+style = "sweet and cheerful, a little menacing"
+avoid = ["Melissa Rauch"]
+
+[bruce]
+about = "Soft-spoken and careful, a little hesitant"
+gender = "male"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["soft", "gentle", "thoughtful", "calm"]
+style = "soft-spoken and hesitant, kind"
+speed = 0.96
+avoid = ["Mark Ruffalo", "Edward Norton"]
+
+[dafne]
+about = "Blunt, quick and full of mischief"
+gender = "female"
+age = "young"
+language = "en"
+accent = "british spanish"
+pitch = "medium"
+words = ["playful", "bold", "sassy", "lively"]
+style = "candid and mischievous"
+
+[divya]
+about = "Level and plain, calm under pressure"
+gender = "female"
+age = "young"
+language = "en"
+accent = "indian"
+pitch = "medium"
+words = ["calm", "clear", "composed", "focused"]
+style = "calm, even and understated"
+
+[emma]
+about = "Quiet and a bit awkward, deadpan until she gets excited"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["shy", "soft", "quiet", "awkward"]
+style = "shy and dry, slightly awkward"
+
+[gitanjali]
+about = "Fast, bright and curious, with an idea in every sentence"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["energetic", "enthusiastic", "clear", "smart"]
+style = "bright, quick and enthusiastic"
+speed = 1.06
+
+[holmes]
+about = "Quick, exact and slightly theatrical"
+gender = "male"
+age = "adult"
+language = "en"
+accent = "british"
+pitch = "medium"
+words = ["sharp", "refined", "intelligent", "theatrical"]
+style = "crisp and incisive, keenly interested"
+speed = 1.04
+avoid = ["Benedict Cumberbatch", "Robert Downey", "Jeremy Brett", "Henry Cavill"]
+
+[howard]
+about = "Cocky showman's patter with a wink"
+gender = "male"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "high"
+words = ["nasal", "playful", "comedic", "cheeky"]
+style = "cocky and playful, like a showman"
+speed = 1.05
+avoid = ["Simon Helberg"]
+
+[isabel]
+about = "Dreamy and candid, with long tumbling sentences"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["dreamy", "soft", "thoughtful", "poetic"]
+style = "dreamy and sincere"
+speed = 0.98
+
+[jannat]
+about = "Polite, warm and graceful, ending on something hopeful"
+gender = "female"
+age = "young"
+language = "en"
+accent = "indian"
+pitch = "medium"
+words = ["sweet", "graceful", "warm", "hindi"]
+style = "warm, graceful and hopeful"
+
+[leonard]
+about = "Mild and wry, slightly tired"
+gender = "male"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["mild", "friendly", "casual", "wry"]
+style = "mild and wry, a little weary"
+avoid = ["Johnny Galecki"]
+
+[liora]
+about = "Musical and playful, quick to laugh"
+gender = "female"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["playful", "warm", "melodic", "storyteller"]
+style = "playful, on the edge of laughing"
+
+[millie]
+about = "Earnest and lively, stressing a word in every sentence"
+gender = "female"
+age = "young"
+language = "en"
+accent = "british"
+pitch = "medium"
+words = ["lively", "expressive", "earnest", "friendly"]
+style = "earnest and animated"
+speed = 1.04
+
+[musk]
+about = "Analytical, composed and confident, with pauses to think"
+gender = "male"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["calm", "analytical", "composed", "confident"]
+style = "matter-of-fact, thinking aloud"
+speed = 0.96
+
+[nami]
+about = "Energetic, clever and assertive"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "high"
+words = ["energetic", "confident", "assertive", "anime"]
+style = "lively, bossy and teasing"
+speed = 1.05
+avoid = ["Akemi Okamura", "Luci Christian", "Emily Rudd"]
+
+[penny]
+about = "Casual, warm and straightforward"
+gender = "female"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["casual", "cheerful", "straightforward", "warm"]
+style = "casual, friendly and blunt"
+avoid = ["Kaley Cuoco"]
+
+[rachel]
+about = "Expressive, theatrical and full of energy"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "high"
+words = ["theatrical", "expressive", "dramatic", "bright"]
+style = "theatrical and thrilled"
+speed = 1.05
+
+[raj]
+about = "Gentle, romantic and openly emotional"
+gender = "male"
+age = "young"
+language = "en"
+accent = "indian"
+pitch = "medium"
+words = ["gentle", "expressive", "emotional", "romantic"]
+style = "gentle and romantic, a little dramatic"
+avoid = ["Kunal Nayyar"]
+
+[robin]
+about = "Composed and mature, with dry, dark humour"
+gender = "female"
+age = "mature"
+language = "en"
+accent = "american"
+pitch = "low"
+words = ["calm", "composed", "elegant", "mysterious"]
+style = "serene and unhurried, quietly amused"
+speed = 0.94
+avoid = ["Yuriko Yamaguchi", "Stephanie Young", "Veronica Taylor", "Lera Abova"]
+
+[sadie]
+about = "Gentle, approachable and natural, someone who listens"
+gender = "female"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["gentle", "natural", "casual", "approachable"]
+style = "gentle, attentive and low-key"
+
+[sara]
+about = "Calm and soft, but firm about what she believes"
+gender = "female"
+age = "young"
+language = "en"
+accent = "indian"
+pitch = "low"
+words = ["soft", "confident", "sincere", "firm"]
+style = "quiet and sure, with small pauses"
+speed = 0.97
+
+[sheldon]
+about = "Precise, articulate and controlled, every word complete"
+gender = "male"
+age = "young"
+language = "en"
+accent = "american"
+pitch = "high"
+words = ["precise", "articulate", "formal", "analytical"]
+style = "precise and lecturing, evenly paced"
+avoid = ["Jim Parsons", "Iain Armitage"]
+
+[shuri]
+about = "Playful, clever and quick with a joke"
+gender = "female"
+age = "young"
+language = "en"
+accent = "african"
+pitch = "medium"
+words = ["playful", "intelligent", "confident", "witty"]
+style = "cheeky, bright and proud"
+speed = 1.04
+avoid = ["Letitia Wright"]
+
+[spader]
+about = "Deep, slow and exact, courtly and slightly strange"
+gender = "male"
+age = "mature"
+language = "en"
+accent = "american"
+pitch = "low"
+words = ["deep", "slow", "measured", "sophisticated"]
+style = "slow, measured and faintly amused"
+speed = 0.92
+
+[tony]
+about = "Confident, fast and witty, always performing"
+gender = "male"
+age = "adult"
+language = "en"
+accent = "american"
+pitch = "medium"
+words = ["confident", "witty", "charismatic", "sarcastic"]
+style = "fast, sarcastic and self-assured"
+speed = 1.08
+avoid = ["Robert Downey"]
+
+[vesna]
+about = "Cool, mature and measured, sparing with every word"
+gender = "female"
+age = "mature"
+language = "en"
+accent = "european"
+pitch = "low"
+words = ["cold", "measured", "stern", "distinctive"]
+style = "cool, dry and exact"
+speed = 0.95

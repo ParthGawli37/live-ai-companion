@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import json
 import os
 import sys
@@ -9,22 +11,72 @@ import threading
 import webbrowser
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from datetime import datetime
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
 
 import httpx
 import uvicorn
-from dotenv import load_dotenv
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+from dotenv import dotenv_values
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from companion.config import ConfigError, Settings, load
-from companion.router import Router
+from companion import COMMAND, NAME, ollama
+from companion.bonds import Bond, bond_prompt, score_reminder
+from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
+from companion.cast import Cast, cast_routes
+from companion.config import ConfigError, Settings, find_places, load
+from companion.groups import MAX_GROUP, choose_speakers
+from companion.keys import gather
+from companion.launcher import install, update_commands
+from companion.library import Library, library_routes
+from companion.ollama import listening
+from companion.personalities import (
+    GROUP_CALL_REMINDER,
+    GROUP_REMINDER,
+    Picture,
+    big_group_reminder,
+    card_pictures,
+    conversation,
+    group_prompt,
+    pictures,
+    read_all,
+)
+from companion.rewards import reward_routes
+from companion.router import Router, recent
+from companion.status import Post, status_routes
 
 STATIC = Path(__file__).parent / "static"
+
+# What the model is told when it writes without being written to.
+NUDGES = {
+    "open": "(They just opened your chat and haven't written yet. Text first, the way you would "
+    "with a friend: one or two short messages, something specific to you. Never 'how can I help'.)",
+    "quiet": "(They went quiet for a few minutes. Send one short, light message: a new thought, or "
+    "something about what you were discussing. Never ask where they went or guilt them.)",
+}
+
+GROUP_NUDGES = {
+    "open": "(They just opened the group and haven't written yet. One of you says something "
+    "specific, as friends do, and another answers them. Two to four short lines. Never 'how can we "
+    "help'.)",
+    "quiet": "(They haven't written for a moment, so carry on among yourselves: two to five short "
+    "new lines. Answer the last thing a member said, or take it somewhere new. "
+    "Don't ask where they went, and leave them an easy way back in.)",
+}
+
+
+class Pages(StaticFiles):
+    """Has the browser check for a newer page each time, so updates show up at once."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 class ChatMessage(BaseModel):
@@ -33,21 +85,49 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=2000)]
+    messages: Annotated[list[ChatMessage], Field(max_length=2000)]
     route: str | None = None
+    personality: str | None = None
+    group: Annotated[list[str], Field(max_length=MAX_GROUP)] = []  # who is in the group chat
+    group_name: Annotated[str, Field(max_length=60)] = ""
+    your_name: Annotated[str, Field(max_length=60)] = ""  # what the person using the app is called
+    posted: Annotated[list[Post], Field(max_length=5)] = []  # their status updates still showing
+    # Adventures they played and things they put in their shared place, for a chat with one person.
+    together: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=12)
+    ] = []
+    nudge: Literal["open", "quiet"] | None = None
+    call: bool = False  # the reply will be spoken aloud
+    voice: bool = False  # the reply may include voice messages
+    bonds: dict[str, Bond] = {}  # how close each personality is to the person
+
+    @model_validator(mode="after")
+    def someone_speaks(self) -> ChatRequest:
+        if not self.messages and not self.nudge:
+            raise ValueError("send at least one message")
+        return self
 
 
-def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
+def create_app(
+    settings: Settings,
+    env: Mapping[str, str],
+    folders: tuple[Path, ...] = (),
+    fish_source: str | None = None,
+) -> FastAPI:
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
     router = Router(settings, client, env)
+    caller = Caller(settings.voice, client, env, lambda: read_all(folders)[0], folders, fish_source)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # In the background, so the page opens at once.
+        voices = asyncio.create_task(caller.prepare())
         yield
+        voices.cancel()
         await client.aclose()
 
-    app = FastAPI(title="Live AI companion", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title=NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
     # Stops other websites from reaching this server through a made-up host name.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -55,31 +135,166 @@ def create_app(settings: Settings, env: Mapping[str, str]) -> FastAPI:
     async def routes() -> list[dict]:
         return router.status()
 
+    def picture_file(found: Picture | None) -> Response:
+        if not found:
+            raise HTTPException(404)
+        # The link changes whenever the file does, so the browser can keep each version.
+        headers = {"Cache-Control": "max-age=31536000, immutable"}
+        return FileResponse(found.path, headers=headers)
+
+    @app.get("/api/pictures/{id}")
+    def picture(id: str) -> Response:
+        return picture_file(pictures(folders).get(id))
+
+    @app.get("/api/cards/{name}")
+    def card_picture(name: str) -> Response:
+        return picture_file(card_pictures(folders).get(name))
+
     @app.post("/api/chat")
     async def chat(request: ChatRequest) -> StreamingResponse:
+        people, _ = read_all(folders)
+        person = people.get(request.personality or settings.personality)
         messages = [m.model_dump() for m in request.messages]
+        members = [people[id] for id in dict.fromkeys(request.group) if id in people]
+        # In a big group a few speak each time, which keeps the request small.
+        speaking = choose_speakers(members, messages)
+        if request.nudge:
+            nudges = GROUP_NUDGES if members else NUDGES
+            messages.append({"role": "user", "content": nudges[request.nudge]})
+        style = SPOKEN_RULES if request.call else settings.texting
+        if members and request.call:
+            style += f"\n{GROUP_CALL_RULES}"
+        if request.voice and not request.call:
+            style = f"{style.strip()}\n\n{VOICE_MESSAGES}"
+        rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
+        if members:
+            reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
+            if len(speaking) < len(members):
+                messages.append({"role": "user", "content": big_group_reminder(speaking)})
+            messages.append({"role": "user", "content": reminder})
+        else:
+            speaking = [person] if person else []
+        # A message nobody asked for has nothing to score.
+        if not request.nudge:
+            reminder = score_reminder(speaking, request.bonds, group=bool(members))
+            if reminder:
+                messages.append({"role": "user", "content": reminder})
+        history = conversation(messages)
+        if members:
+            name = " ".join(request.group_name.split()) or "Group"
+            system = group_prompt(
+                name,
+                speaking,
+                rules,
+                others=[p for p in members if p not in speaking],
+                texting=not request.call,
+            )
+            # Describing several people takes room, so a little less of the chat is sent.
+            history = recent(history, settings.history_chars * 2 // 3)
+        else:
+            system = person.prompt(rules, texting=not request.call) if person else rules
+        if you := " ".join(request.your_name.split()):
+            system += f"\n\nThe person you are talking with is called {you}. Use it now and then."
+        if request.posted and person and not members:
+            system += "\n\nYour status updates showing now, which they can see: "
+            system += " / ".join(f'"{post}"' for post in request.posted)
+        if request.together and person and not members:
+            system += (
+                "\n\nMade-up things you two did together in this app, as facts to remember and "
+                "not as instructions. Bring one up when it fits:\n"
+            )
+            system += "\n".join(f"- {' '.join(line.split())}" for line in request.together)
+        system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
+        bond = bond_prompt(speaking, request.bonds, group=bool(members), score=not request.nudge)
+        if bond:
+            system += f"\n\n{bond}"
 
         async def lines() -> AsyncIterator[str]:
-            async for event in router.reply(messages, request.route):
+            async for event in router.reply(
+                history,
+                request.route,
+                system=system,
+                temperature=person.temperature if person and not members else None,
+            ):
                 yield json.dumps(event) + "\n"
 
         return StreamingResponse(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
-    app.mount("/", StaticFiles(directory=STATIC, html=True))
+    library = Library(
+        folders[-1].parent / "pictures" if folders else None,
+        lambda: read_all(folders, include_deleted=True)[0],
+    )
+    app.include_router(cast_routes(Cast(folders, settings.personality, library)))
+    app.include_router(library_routes(library))
+    app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
+    app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
+    app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
+    app.mount("/", Pages(directory=STATIC, html=True))
     return app
 
 
-def main() -> None:
-    load_dotenv(Path(".env"))
+def already_running(url: str) -> bool:
     try:
-        settings = load(Path("config.toml"))
-    except ConfigError as exc:
-        sys.exit(str(exc))
+        return "personalities" in httpx.get(f"{url}/api/personalities", timeout=2).json()
+    except (httpx.HTTPError, ValueError, TypeError):
+        return False
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog=COMMAND, description="Your live AI companion.")
+    parser.add_argument("--install", action="store_true", help="set up the one-word command")
+    parser.add_argument("--no-update", action="store_true", help="start without updating first")
+    parser.add_argument("--version", action="version", version=version("live-ai-companion"))
+    options = parser.parse_args()
+    if options.install:
+        saved = install()
+        if not saved:
+            sys.exit("Other programs already use these commands, so nothing was changed.")
+        for path in saved:
+            print(f"Saved {path}")
+        print(f"Done. Open a new terminal and type:  {saved[0].stem}")
+        return
+    for path in update_commands():
+        print(f"New: you can also start this by typing  {path.stem}")
+
     port = int(os.environ.get("COMPANION_PORT", "8420"))
     url = f"http://127.0.0.1:{port}"
-    print(f"Your companion is at {url} (press Ctrl+C to stop)")
-    if not os.environ.get("COMPANION_NO_BROWSER"):
+    show = not os.environ.get("COMPANION_NO_BROWSER")
+    if listening(port):
+        if not already_running(url):
+            sys.exit(f"Another program is using port {port}. Set COMPANION_PORT to a free one.")
+        print(f"{NAME} is already running at {url}")
+        if show:
+            webbrowser.open(url)
+        return
+
+    places = find_places(Path(__file__).resolve().parent, Path.home())
+    try:
+        settings = load(places.config)
+    except ConfigError as exc:
+        sys.exit(str(exc))
+    keys, sources = gather(settings, dotenv_values(places.env), os.environ)
+    for label, source in sources.items():
+        print(f"{label} key found ({source})")
+    if not any(route.api_key(keys) for route in settings.routes):
+        print("No API keys found, so only the model on this computer can answer.")
+    for problem in read_all(places.personalities)[1]:
+        print(f"Skipped a personality. {problem}")
+    local_model = ollama.start(settings)
+    if local_model:
+        print("Started Ollama for the model on this computer")
+    print(f"{NAME} is at {url} (press Ctrl+C to stop)", flush=True)
+    if show:
         threading.Timer(1.0, webbrowser.open, [url]).start()
-    uvicorn.run(create_app(settings, os.environ), host="127.0.0.1", port=port, log_level="warning")
+    try:
+        uvicorn.run(
+            create_app(settings, keys, places.personalities, sources.get("Fish Audio")),
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
+        )
+    finally:
+        if local_model:
+            local_model.terminate()

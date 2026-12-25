@@ -1,81 +1,634 @@
+import { bondCards, celebrate } from "./bond-card.js";
+import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
+import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
+import { deleteGroup, editGroup, groups } from "./groups.js";
+import { addPictures, pictureCard, turnPictures } from "./library.js";
+import { back, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
+import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
+import { dropOn } from "./picture.js";
+import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
+import { SHORTCUTS, me, notify, on } from "./settings.js";
+import { draw as drawUpdates, showing, startStatus } from "./status.js";
+import { Turns } from "./turns.js";
+import { setUpVoices, voiceCard } from "./voices.js";
+import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
+
 const $ = (id) => document.getElementById(id);
+const APP = document.title;
 const input = $("input");
-const scroller = $("scroll");
+const log = $("log");
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-let messages = [];
+const KEEP = 400; // messages kept per chat
+const PICKS = "😂 🤣 😭 😅 😊 😍 🥰 😘 😎 🤔 🙄 😏 😬 😴 🤯 😡 🥺 😳 🤡 💀 👀 🔥 ✨ 💯 ❤️ 💔 👍 👎 👏 🙏 💪 🤝 🎉 🚀 ☕ 🍕 🫶 🤷 🤦 👋".split(" ");
+
+let people = [];
+let gone = []; // people who were deleted but can come back
 let routes = [];
-let active = null; // the AbortController of the reply being written, if any
+let current = null; // id of the open chat, or null when none is open
+let lastKey = 0;
+const chats = load();
+const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
 
-// ---- Who answers ----
+// ---- Saved chats ----
+// Each chat is { log: [{ role, text, at, reaction, voice, by, to, quote }], unread } and, when they apply,
+// `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
+// (listed though empty).
+// In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
+// A message that answers a status update has what it said in `status`.
 
-function routeLabel(value, text, { disabled = false, hint = "" } = {}) {
-  const label = document.createElement("label");
-  label.dataset.route = value;
-  label.title = hint;
-  const radio = document.createElement("input");
-  Object.assign(radio, { type: "radio", name: "route", value, disabled });
-  const lamp = document.createElement("span");
-  lamp.className = "lamp";
-  label.append(radio, ...(value ? [lamp] : []), text);
-  return label;
-}
-
-function chosenRoute() {
-  return document.querySelector("#routes input:checked")?.value || null;
-}
-
-async function loadRoutes() {
-  routes = await (await fetch("/api/routes")).json();
-  const saved = localStorage.getItem("route") ?? "";
-  $("routes").append(routeLabel("", "Automatic"));
-  for (const r of routes) {
-    const hint = r.configured ? r.model : `Add ${r.key_env} to the .env file to use this`;
-    $("routes").append(routeLabel(r.id, r.label, { disabled: !r.configured, hint }));
-  }
-  const radios = [...document.querySelectorAll("#routes input:enabled")];
-  (radios.find((x) => x.value === saved) ?? radios[0]).checked = true;
-
-  if (!routes.some((r) => r.configured && !r.local)) {
-    $("setup").textContent =
-      "No free API keys found, so only the model on this computer can answer. " +
-      "Add a key to the .env file and restart for faster replies.";
-    $("setup").hidden = false;
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem("chats")) ?? {};
+  } catch {
+    return {};
   }
 }
 
-$("routes").addEventListener("change", () => {
-  localStorage.setItem("route", chosenRoute() ?? "");
-  const local = routes.find((r) => r.id === chosenRoute())?.local;
-  $("note").textContent = local ? "Messages stay on this computer." : "";
-});
-
-function light(id) {
-  for (const label of document.querySelectorAll("#routes label")) {
-    label.classList.toggle("lit", Boolean(id) && label.dataset.route === id);
+function save() {
+  for (const chat of Object.values(chats)) chat.log.splice(0, chat.log.length - KEEP);
+  try {
+    localStorage.setItem("chats", JSON.stringify(chats));
+  } catch {
+    // Storage is full or blocked. The chat still works until the page closes.
   }
 }
 
-// ---- Conversation ----
+const chatOf = (id) => (chats[id] ??= { log: [], unread: 0 });
+const personOf = (id) => people.find((p) => p.id === id);
+const contactOf = (id) => groups.find((g) => g.id === id) ?? personOf(id);
+// Who is in a group. Empty for a chat with one person.
+const membersOf = (id) => (contactOf(id)?.members ?? []).map(personOf).filter(Boolean);
+// Someone who spoke in a group and may have been deleted since. Without a file, the id has the name.
+const speakerOf = (id) =>
+  personOf(id) ?? gone.find((p) => p.id === id) ?? { id, name: id[0].toUpperCase() + id.slice(1) };
+const nameOf = (id) => speakerOf(id).name;
+const runOf = (id) => (live[id] ??= {});
 
-function add(role, text = "") {
-  const p = document.createElement("p");
-  p.className = `message ${role}`;
-  p.textContent = text;
-  $("chat").append(p);
-  return p;
+// ---- Times ----
+
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function day(at) {
+  const midnight = (d) => new Date(d).setHours(0, 0, 0, 0);
+  const ago = Math.round((midnight(Date.now()) - midnight(at)) / 86_400_000);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  return new Date(at).toLocaleDateString([], { day: "numeric", month: "long" });
 }
 
-function line(parent, tag, className, text) {
-  const el = document.createElement(tag);
-  el.className = className;
-  el.textContent = text;
-  parent.append(el);
+function timeTag(at, text = clock(at)) {
+  const tag = el("time", "", text);
+  tag.dateTime = new Date(at).toISOString();
+  return tag;
 }
 
-const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
-const toBottom = () => scroller.scrollTo(0, scroller.scrollHeight);
+// ---- Contacts ----
 
-async function* events(response) {
+// A colour of their own for each person.
+const hueOf = (id) => [...id].reduce((hue, letter) => (hue * 31 + letter.codePointAt(0)) % 360, 7);
+
+// Shows someone's picture, or their first letter when there is none.
+function face(node, person) {
+  node.style.setProperty("--hue", hueOf(person.id));
+  node.textContent = person.name[0];
+  node.dataset.ring = personOf(person.id) ? ringAt(person, levelWith(person.id)) : "";
+  if (!person.picture) return;
+  const picture = el("img");
+  picture.alt = "";
+  picture.addEventListener("error", () => { node.textContent = person.name[0]; });
+  picture.src = person.picture;
+  node.replaceChildren(picture);
+}
+
+// A link to another site, or plain text when there is no address.
+function outside(text, address) {
+  if (!/^https:/.test(address ?? "")) return text;
+  const link = el("a", "", text);
+  link.href = address;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  return link;
+}
+
+function drawCredits() {
+  const credited = [...people].sort(byName).flatMap((p) => [
+    ...(p.picture_credit ? [{ name: p.name, picture_credit: p.picture_credit }] : []),
+    ...p.shots.map(({ credit }) => ({ name: `${p.name}, on a card`, picture_credit: credit })),
+  ]);
+  $("credits").hidden = !credited.length;
+  $("credits").querySelector("ul").replaceChildren(
+    ...credited.map((p) => {
+      const { title, author, license, license_link, link } = p.picture_credit;
+      const item = el("li", "", `${p.name}: `);
+      item.append(outside(title, link), ` by ${author}, `, outside(license, license_link), ", cropped");
+      return item;
+    }),
+  );
+}
+
+// The picture of a person, or two of its members for a group.
+function portrait(node, contact) {
+  const isGroup = Boolean(contact.members);
+  node.classList.toggle("group", isGroup);
+  if (!isGroup) return face(node, contact);
+  node.replaceChildren(
+    ...membersOf(contact.id).slice(0, 2).map((p) => {
+      const small = el("span", "avatar");
+      face(small, p);
+      return small;
+    }),
+  );
+}
+
+// What someone is busy with. In a group `typing` can hold who it is.
+function doing(id) {
+  const what = live[id].recording ? "recording a voice message…" : "typing…";
+  return live[id].typing === true ? what : `${nameOf(live[id].typing)} is ${what}`;
+}
+
+const unreadOf = (id) => chats[id]?.unread || (chats[id]?.marked ? 1 : 0);
+const when = (at) => (day(at) === "Today" ? clock(at) : day(at));
+
+// Like any messenger, the list has the chats you started. Everyone else is under New chat.
+function isListed(contact) {
+  const saved = chats[contact.id];
+  return Boolean(contact.members || saved?.log.length || saved?.draft || saved?.pinned || saved?.kept);
+}
+
+// One tick when it was sent, two when it was delivered, coloured once they have seen it.
+function ticks(id, index) {
+  const run = live[id];
+  const answered = chatOf(id).log.slice(index + 1).some((m) => m.role === "assistant");
+  const name = !answered && run?.problem ? "tick" : "ticks";
+  return icon(name, `ticks${answered || run?.typing ? " seen" : ""}`);
+}
+
+function lastLine(p) {
+  const line = el("span", "last");
+  const saved = chats[p.id];
+  const last = saved?.log.at(-1);
+  if (live[p.id]?.typing) {
+    line.classList.add("busy");
+    line.append(doing(p.id));
+  } else if (saved?.draft && p.id !== current) {
+    line.append(el("b", "", "Draft: "), saved.draft);
+  } else if (last) {
+    if (last.role === "user") line.append(ticks(p.id, saved.log.length - 1));
+    line.append((last.by ? `${nameOf(last.by)}: ` : "") + preview(last));
+  } else {
+    line.append(p.members ? membersOf(p.id).map((m) => m.name).join(", ") : p.summary);
+  }
+  return line;
+}
+
+function chatRow(p) {
+  const saved = chats[p.id];
+  const last = saved?.log.at(-1);
+  const signs = el("span", "signs");
+  if (saved?.pinned) signs.append(icon("pin"));
+  if (saved?.unread) signs.append(el("span", "badge", String(saved.unread)));
+  else if (saved?.marked) signs.append(el("span", "badge dot"));
+  const row = personRow(portrait, p, lastLine(p), signs);
+  if (last) row.append(timeTag(last.at, when(last.at)));
+  if (unreadOf(p.id)) row.classList.add("unread");
+  row.dataset.person = p.id;
+  row.setAttribute("aria-current", String(p.id === current));
+  row.addEventListener("click", () => openChat(p.id));
+  const holder = el("div", "row");
+  const more = iconButton("down", `Menu for ${p.name}`, (event) => openMenu(event.currentTarget, chatMenu(p)));
+  more.classList.add("more");
+  holder.append(row, more);
+  holder.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    // The menu key has no place on the screen, so the menu opens at the row.
+    openMenu(event.clientX ? event : row, chatMenu(p));
+  });
+  return holder;
+}
+
+const known = (p) =>
+  [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""} ${x.character_from ?? ""}`).join(" ").toLowerCase();
+const byName = (a, b) => a.name.localeCompare(b.name);
+
+// Messages that contain some text, newest first, as [contact, message, place in the chat].
+function findMessages(wanted, among, most) {
+  return among
+    .flatMap((p) => (chats[p.id]?.log ?? []).map((message, i) => [p, message, i]))
+    .filter(([, message]) => plain(message.text).toLowerCase().includes(wanted))
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, most);
+}
+
+function drawContacts() {
+  const wanted = $("search").value.trim().toLowerCase();
+  const filter = document.querySelector("#filters [aria-pressed=true]").dataset.filter;
+  const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? p.made ?? 0;
+  const everyone = [...groups, ...people];
+  const wants = {
+    all: () => true,
+    unread: (p) => unreadOf(p.id) > 0 || p.id === current,
+    favourites: (p) => chats[p.id]?.favourite,
+    groups: (p) => p.members,
+  }[filter];
+  const listed = everyone
+    .filter((p) => (isListed(p) || (filter === "favourites" && chats[p.id]?.favourite)) && known(p).includes(wanted))
+    .filter((p) => wanted || wants(p))
+    .sort((a, b) => Boolean(chats[b.id]?.pinned) - Boolean(chats[a.id]?.pinned) || latest(b) - latest(a));
+  const nodes = listed.map(chatRow);
+  $("filters").hidden = Boolean(wanted);
+  if (wanted) {
+    if (nodes.length) nodes.unshift(el("h2", "label", "Chats"));
+    const others = people.filter((p) => !isListed(p) && known(p).includes(wanted)).sort(byName);
+    if (others.length) nodes.push(el("h2", "label", "Contacts"), ...others.map((p) => contactRow(p, openChat)));
+    const messages = findMessages(wanted, everyone, 30);
+    if (messages.length) nodes.push(el("h2", "label", "Messages"));
+    for (const [p, message, i] of messages) {
+      const row = el("button", "result");
+      row.type = "button";
+      row.append(el("strong", "", p.name), timeTag(message.at, when(message.at)), around(message.text, wanted));
+      row.addEventListener("click", () => {
+        openChat(p.id);
+        jumpTo(i);
+      });
+      nodes.push(row);
+    }
+    if (!nodes.length) nodes.push(el("p", "empty", "No chats, contacts or messages found"));
+  } else if (!nodes.length) {
+    const empty = el("div", "empty");
+    const texts = { all: "No chats yet", unread: "No unread chats", favourites: "No favourites yet", groups: "No groups yet" };
+    const [label, act] = filter === "groups" ? ["New group", newGroup] : ["New chat", () => newChat()];
+    const button = el("button", "main", label);
+    button.type = "button";
+    button.addEventListener("click", act);
+    empty.append(el("p", "", texts[filter]), button);
+    nodes.push(empty);
+  } else if (filter === "all") {
+    const all = el("button", "all-contacts", `See all ${people.length} contacts`);
+    all.type = "button";
+    all.addEventListener("click", () => newChat());
+    nodes.push(all);
+  }
+  const focused = document.activeElement?.closest("#contacts") && document.activeElement.dataset.person;
+  $("contacts").replaceChildren(...nodes);
+  if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
+  const unread = everyone.reduce((sum, p) => sum + unreadOf(p.id), 0);
+  document.title = unread ? `(${unread}) ${APP}` : APP;
+  $("unread-total").hidden = !unread;
+  $("unread-total").textContent = unread;
+}
+
+// The part of a long message around the words that were searched for, with those words in bold.
+function around(message, wanted) {
+  const text = plain(message);
+  const line = el("span", "last");
+  const at = text.toLowerCase().indexOf(wanted);
+  const from = Math.max(0, at - 25);
+  line.append((from ? "…" : "") + text.slice(from, at), el("b", "", text.slice(at, at + wanted.length)));
+  line.append(text.slice(at + wanted.length, at + 160));
+  return line;
+}
+
+const contactRow = (p, pick) => {
+  const row = personRow(face, p, p.summary);
+  row.addEventListener("click", () => pick(p.id));
+  return row;
+};
+
+// ---- New chat ----
+
+let picking = null; // what happens to the contact picked under New chat
+
+function drawPeople() {
+  const wanted = $("people-search").value.trim().toLowerCase();
+  const shown = people.filter((p) => known(p).includes(wanted)).sort(byName);
+  $("people-list").replaceChildren(
+    ...(shown.length ? shown.map((p) => contactRow(p, picking)) : [el("p", "empty", "Nobody found")]),
+  );
+}
+
+function newChat(toCall = false) {
+  picking = toCall ? startCall : openChat;
+  $("new-chat-title").textContent = toCall ? "New call" : "New chat";
+  $("new-choices").hidden = toCall;
+  $("people-search").value = "";
+  drawPeople();
+  go("new-chat");
+  $("people-search").focus();
+}
+
+function newGroup() {
+  if (place() !== "new-chat") newChat();
+  editGroup(null, [...people].sort(byName), groupEvents);
+}
+
+// ---- Calls ----
+
+// The latest calls, newest first, as { id, at, ms }. A call that never connected has ms 0.
+const calls = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("calls")) ?? [];
+  } catch {
+    return [];
+  }
+})();
+
+function drawCalls() {
+  const shown = calls.filter((c) => contactOf(c.id));
+  $("call-list").replaceChildren(
+    ...shown.map((c) => {
+      const p = contactOf(c.id);
+      const line = el("span", "last", c.ms ? `${when(c.at)}, ${length(c.ms / 1000)}` : `${when(c.at)}, not connected`);
+      const row = personRow(portrait, p, line);
+      row.addEventListener("click", () => openChat(p.id));
+      const holder = el("div", "row calls");
+      holder.append(row, iconButton("phone", `Call ${p.name}`, () => startCall(p.id)));
+      return holder;
+    }),
+  );
+  if (!shown.length) $("call-list").append(el("p", "empty", "No calls yet"));
+}
+
+function startCall(id) {
+  openChat(id);
+  $("call").click();
+}
+
+// ---- Open chat ----
+
+const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 150;
+const toBottom = () => log.scrollTo(0, log.scrollHeight);
+
+// The picture and name above what someone says in a group.
+function speaker(id) {
+  const picture = el("span", "avatar");
+  picture.setAttribute("aria-hidden", "true");
+  const name = el("strong", "speaker", nameOf(id));
+  face(picture, speakerOf(id));
+  name.style.setProperty("--hue", hueOf(id));
+  return [picture, name];
+}
+
+function bubble(message, previous, index) {
+  const mine = message.role === "user";
+  const node = el("div", `bubble ${mine ? "mine" : "theirs"}`);
+  if (previous?.role !== message.role || previous.by !== message.by) {
+    node.classList.add("first");
+    if (message.by) node.append(...speaker(message.by));
+  }
+  if (message.quote) {
+    const { by, text } = message.quote;
+    const quote = el("blockquote", "quote");
+    const name = el("strong", "speaker", by ? nameOf(by) : "You");
+    if (by) name.style.setProperty("--hue", hueOf(by));
+    quote.append(name, el("span", "", text));
+    node.append(quote);
+  }
+  if (message.status) {
+    const quoted = el("div", "quoted");
+    quoted.append(el("strong", "", `${contactOf(current).name} · Status`), el("span", "", message.status));
+    node.append(quoted);
+  }
+  if (message.voice) {
+    node.append(voiceBubble(message));
+  } else {
+    if (onlyEmoji(message.text)) node.classList.add("big");
+    format(message.text, node);
+  }
+  const time = timeTag(message.at);
+  if (mine) time.append(ticks(current, index));
+  node.append(time);
+  node.dataset.index = index;
+  const more = iconButton("down", "Message menu", (event) => openMenu(event.currentTarget, messageMenu(message)));
+  more.classList.add("more");
+  node.append(more);
+  if (message.reaction) {
+    node.classList.add("reacted");
+    node.append(el("span", "reaction", message.reaction));
+  }
+  return node;
+}
+
+// Said once at the top of every chat, where messengers say how a chat is protected.
+const isAI = (p) =>
+  p.members
+    ? "Everyone in this group is an AI. Your messages go to the service chosen in Settings, under Replies."
+    : `${p.name} is an AI. Your messages go to the service chosen in Settings, under Replies.`;
+
+function messageMenu(message) {
+  return [
+    message.text && ["Copy", () => navigator.clipboard.writeText(message.text).then(() => toast("Message copied"))],
+    [
+      "Delete",
+      async () => {
+        const id = current;
+        if (!(await sure("Delete message?", "It is removed from this chat. Anything they noted about you stays on their contact page.", "Delete"))) return;
+        const { log: messages } = chatOf(id);
+        // An answer on its way was written for this message, so it stops too.
+        if (message.role === "user" && live[id]?.typing) stop(id);
+        const at = messages.indexOf(message);
+        if (at >= 0) messages.splice(at, 1);
+        chatOf(id).kept = true;
+        save();
+        tidySounds();
+        changed(id);
+      },
+      true,
+    ],
+  ];
+}
+
+// Scrolls to a message found by searching and lights it up for a moment.
+function jumpTo(index) {
+  const node = log.querySelector(`[data-index="${index}"]`);
+  node?.scrollIntoView({ block: "center" });
+  node?.classList.add("found");
+  setTimeout(() => node?.classList.remove("found"), 1600);
+}
+
+function drawChat() {
+  const messages = chatOf(current).log;
+  log.classList.toggle("group", Boolean(contactOf(current).members));
+  const nodes = [el("p", "about", isAI(contactOf(current)))];
+  messages.forEach((message, i) => {
+    const previous = messages[i - 1];
+    if (!previous || day(previous.at) !== day(message.at)) nodes.push(el("p", "day", day(message.at)));
+    nodes.push(bubble(message, previous, i));
+  });
+  const run = live[current];
+  if (run?.typing) {
+    const dots = el("div", "bubble theirs first typing");
+    if (personOf(run.typing)) dots.append(speaker(run.typing)[0]);
+    dots.append(el("i"), el("i"), el("i"));
+    nodes.push(dots);
+  }
+  if (run?.problem) {
+    const note = el("p", "note", `${run.problem} `);
+    const again = el("button", "", "Try again");
+    again.type = "button";
+    again.addEventListener("click", () => reply(current, run.nudge));
+    note.append(again);
+    nodes.push(note);
+  }
+  const rewards = !run?.typing && waitingNote(personOf(current) ? [current] : membersOf(current).map((p) => p.id));
+  if (rewards) nodes.push(rewards);
+  log.replaceChildren(...nodes);
+  drawStatus();
+}
+
+// What a contact is, in one line.
+function describe(p) {
+  if (p.members) return `AI group: ${[...membersOf(p.id).map((m) => m.name), "you"].join(", ")}`;
+  if (!p.inspired_by) return p.age ? `AI character, ${p.age}` : "AI companion";
+  return `AI inspired by ${p.inspired_by}${p.character_from ? `, a character from ${p.character_from}` : ""}`;
+}
+
+function drawStatus() {
+  if (!current) return;
+  const busy = Boolean(live[current]?.typing);
+  const p = contactOf(current);
+  const level = p.members ? 0 : levelWith(p.id);
+  $("status").textContent = busy ? doing(current) : describe(p);
+  $("level").hidden = !level;
+  const legendary = level === 10 && isReal(p);
+  $("level").textContent = legendary ? "★ Legendary" : `Lv ${level}`;
+  $("level").classList.toggle("legendary", legendary);
+  $("level").title = level ? `Level ${level}: ${titleOf(p, level)}` : "";
+  document.body.dataset.colour = level >= COLOURS_FROM ? (chats[p.id]?.colour ?? "") : "";
+  $("status").classList.toggle("busy", busy);
+}
+
+// Redraws whatever a change to chat `id` touches.
+function changed(id, { arrived = false } = {}) {
+  if (id === current) {
+    const follow = nearBottom();
+    drawChat();
+    if (arrived) [...log.querySelectorAll(".bubble:not(.typing)")].at(-1)?.classList.add("new");
+    if (follow || arrived) toBottom();
+  }
+  drawContacts();
+}
+
+// Keeps what was typed but not sent with the chat it was meant for.
+function keepDraft() {
+  if (!current) return;
+  const draft = input.value.trim();
+  if (draft) chatOf(current).draft = draft;
+  else delete chats[current]?.draft;
+}
+
+function openChat(id, { focus = true } = {}) {
+  const p = contactOf(id);
+  clearTimeout(live[current]?.idle);
+  if (id !== current) {
+    keepDraft();
+    current = id;
+    closeDrawer();
+    input.value = chatOf(id).draft ?? "";
+  }
+  $("search").value = "";
+  if (inSettings() || ["new-chat", "person", "group"].includes(place())) go("chats", { focus: false });
+  document.body.classList.add("open");
+  document.body.classList.toggle("in-chat", focus);
+  resize(); // only now, because a hidden box has no height
+  portrait($("avatar"), p);
+  $("call").ariaLabel = $("call").title = p.members ? "Group call" : "Voice call";
+  $("open-info").title = p.members ? "Group info" : "Contact info";
+  $("name").textContent = p.name;
+  chatOf(id).unread = 0;
+  delete chatOf(id).marked;
+  save();
+  drawChat();
+  drawContacts();
+  toBottom();
+  if (focus) input.focus();
+  // Someone who opens an empty chat and lingers gets a first message.
+  if (!chatOf(id).log.length) textFirst(id, "open", 4000);
+}
+
+function closeChat() {
+  clearTimeout(live[current]?.idle);
+  keepDraft();
+  save();
+  current = null;
+  input.value = "";
+  closeDrawer();
+  document.body.classList.remove("open", "in-chat");
+  log.replaceChildren();
+  drawContacts();
+}
+
+// ---- Replies ----
+
+// The text of a message as the model sees it. In a group each line says who is speaking.
+const heading = ({ by, to }) => nameOf(by) + (to ? ` > ${to === "you" ? "You" : nameOf(to)}` : "");
+const historyOf = (id, words = forModel) =>
+  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${heading(m)}: ` : "") + about(m) + words(m) }));
+const about = ({ status }) => (status ? `(Replying to your status update "${status}") ` : "");
+
+// Tells the server who should answer.
+const saidIn = ({ text, photo }) => (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
+
+function answering(id) {
+  const { name, members } = contactOf(id);
+  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map(saidIn), together: together(id) };
+  const bonds = Object.fromEntries((members ? them.group : [id]).map((one) => [one, forServer(one, timesOf(one))]));
+  return { ...them, your_name: me.name, bonds };
+}
+
+// ---- Relationships ----
+
+// When you wrote to someone, oldest first.
+const timesOf = (id) => (chats[id]?.log ?? []).filter((m) => m.role === "user").map((m) => m.at);
+
+// Who holds one of the few places at the last level that `person` could have.
+const holders = (person) =>
+  isLimited(person) ? people.filter((p) => p.top_level === person.top_level && levelWith(p.id) === 10) : [];
+const isFull = (person) => holders(person).filter((p) => p.id !== person.id).length >= PLACES;
+
+const levelWith = (id) => bondOf(id, timesOf(id)).level;
+
+// What you said since they last answered.
+function newWords(id) {
+  const { log: messages } = chatOf(id);
+  return messages.slice(messages.findLastIndex((m) => m.role === "assistant") + 1).map((m) => m.text).join("\n");
+}
+
+// What you and someone said to each other, their lines in groups included, oldest first.
+const wordsWith = (id) =>
+  [...groups.filter((g) => g.members.includes(id)).map((g) => g.id), id].flatMap((chat) =>
+    (chats[chat]?.log ?? [])
+      .filter((m) => m.text && (m.role === "user" || !m.by || m.by === id))
+      .map(({ role, text, reaction }) => ({ mine: role === "user", text, reaction })),
+  );
+
+// Moves the relationships after a reply. `found` are its hidden lines and `spoke` the ids of who spoke.
+function settle(id, found, spoke, said) {
+  const { members } = contactOf(id) ?? {};
+  const those = members ? membersOf(id) : [personOf(id)].filter(Boolean);
+  const read = readMarks(found, those);
+  const raised = [];
+  for (const p of those) {
+    if (!read.has(p.id) && !spoke.has(p.id)) continue;
+    const before = levelWith(p.id);
+    const level = learn(p.id, { ...read.get(p.id), said, times: timesOf(p.id), person: p, full: isFull(p) });
+    if (level !== null) document.dispatchEvent(new CustomEvent("level", { detail: { person: p, level, before } }));
+    if (level > before) raised.push([p, level]);
+    else if (level !== null) toast(`You and ${p.name} dropped to level ${level}: ${titleOf(p, level)}`);
+  }
+  // Several at once in a group get one short line, not a pop-up each.
+  if (raised.length === 1) celebrate(...raised[0], face);
+  else if (raised.length) toast(`New level with ${raised.map(([p]) => p.name).join(", ")}`);
+  if (current) portrait($("avatar"), contactOf(current));
+  drawStatus();
+  if (drawer === "info") moveBond?.();
+}
+
+const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
+const staysLocal = () => Boolean(routes.find((r) => r.id === chosenRoute())?.local);
+setUpVoices(staysLocal);
+
+export async function* events(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
@@ -88,119 +641,835 @@ async function* events(response) {
   }
 }
 
-async function ask(text) {
-  const controller = new AbortController();
-  active = controller;
-  $("welcome").hidden = true;
-  $("new-chat").hidden = false;
-  $("send").textContent = "Stop";
-  $("note").textContent = "";
+function stop(id) {
+  const run = runOf(id);
+  clearTimeout(run.timer);
+  clearTimeout(run.idle);
+  run.controller?.abort();
+  run.controller = null;
+  run.typing = false;
+  run.recording = false;
+  run.problem = "";
+}
 
-  messages.push({ role: "user", content: text });
-  add("user", text);
-  const bubble = add("assistant");
-  bubble.classList.add("waiting");
-  const words = document.createTextNode("");
-  bubble.append(words);
-  toBottom();
+function send(text, { id = current, voice, status } = {}) {
+  // A new message interrupts a reply in progress. What already arrived stays, and the next reply
+  // takes everything into account, as it would with a person.
+  stop(id);
+  chatOf(id).log.push({ role: "user", text, at: Date.now(), ...(voice && { voice }), ...(status && { status }) });
+  save();
+  changed(id, { arrived: true });
+  answerSoon(id);
+}
 
-  const switched = [];
-  let answeredBy = "";
+// Waits a moment in case another message follows straight away.
+function answerSoon(id) {
+  runOf(id).timer = setTimeout(() => {
+    const stillTyping = id === current && input.value.trim() && Date.now() - lastKey < 2000;
+    if (stillTyping) answerSoon(id);
+    else reply(id);
+  }, 500);
+}
+
+// The model marks an emoji reaction to the last message as [react 😂].
+const REACT = /^\[react\s+(\p{RGI_Emoji})\]\s*/v;
+
+// Writes down the voice messages that came in since the last reply.
+async function hear(chat, signal) {
+  const since = chat.log.findLastIndex((m) => m.role === "assistant") + 1;
+  for (const message of chat.log.slice(since)) {
+    if (!message.voice || message.text) continue;
+    try {
+      message.text = await transcribe(message.voice, signal);
+    } catch (error) {
+      // An older one is let go, so that it cannot block the chat.
+      if (signal.aborted || message === chat.log.at(-1)) throw error;
+    }
+  }
+  save();
+}
+
+async function reply(id, nudge = null) {
+  stop(id);
+  const run = runOf(id);
+  const controller = (run.controller = new AbortController());
+  const { name, members } = contactOf(id);
+  const chat = chatOf(id);
+  run.nudge = nudge;
+  if (members && !membersOf(id).length) {
+    run.problem = "Nobody is left in this group. Add someone first.";
+    return changed(id);
+  }
+  const turns = members && new Turns(membersOf(id), people);
+  run.typing = true;
+  changed(id);
+
+  const spoke = new Set();
+  let shownAt = 0;
+  let voiceNext = null; // the turn where [voice] came alone, so its words are on the next line
+  const showWho = (by) => {
+    if (!by) return;
+    run.typing = by;
+    changed(id);
+  };
+  async function deliver(line) {
+    const turn = turns
+      ? turns.take(line)
+      : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:(?:\\s+|$)`), "") };
+    if (!turn) return;
+    let { by, to, text } = turn;
+    const answered = chat.log.findLast((m) => (to && to !== "you" ? m.by === to : m.role === "user"));
+    const reaction = text.match(REACT);
+    if (reaction) {
+      if (answered && !(by && answered.reaction?.includes(reaction[1]))) {
+        // Several people in a group can each react.
+        answered.reaction = (by ? (answered.reaction ?? "") : "") + reaction[1];
+      }
+      text = text.slice(reaction[0].length);
+    }
+    const marked = takeVoice(text);
+    if (marked === "") {
+      voiceNext = turn;
+      return;
+    }
+    let voice;
+    if (marked || (text && voiceNext && voiceNext.by === by)) {
+      text = marked || text;
+      if (!staysLocal()) {
+        run.recording = true;
+        if (by) run.typing = by;
+        changed(id);
+        voice = await makeVoice(text, by ?? id, controller.signal);
+        run.recording = false;
+      }
+    }
+    voiceNext = null;
+    if (text) {
+      // The first message lands at once. Later ones take roughly as long as typing them quickly.
+      const pause = shownAt && !voice ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
+      if (pause > 0) {
+        showWho(by);
+        await sleep(pause);
+      }
+      if (controller.signal.aborted) return;
+      shownAt = Date.now();
+      // An answer to the message right above needs no quote.
+      const quote = to && answered && answered !== chat.log.at(-1) && {
+        by: answered.by,
+        text: preview(answered).slice(0, 140),
+      };
+      chat.log.push({
+        role: "assistant", text, at: shownAt, by, to, ...(voice && { voice }), ...(quote && { quote }),
+      });
+      spoke.add(by ?? id);
+      run.typing = true;
+      if (id !== current || document.hidden || inSettings()) chat.unread += 1;
+      const { name: from, picture } = contactOf(id);
+      notify(from, (by ? `${nameOf(by)}: ` : "") + preview(chat.log.at(-1)), picture, () => openChat(id));
+    }
+    save();
+    changed(id, { arrived: Boolean(text) });
+  }
+
+  const lines = new Lines();
+  const marks = new Marks();
+  let said = "";
   let problem = "";
   try {
+    await hear(chat, controller.signal);
+    said = newWords(id);
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, route: chosenRoute() }),
+      body: JSON.stringify({
+        messages: historyOf(id),
+        route: chosenRoute(),
+        ...answering(id),
+        nudge,
+        voice: !staysLocal(),
+      }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`The message could not be sent (${response.status}).`);
+    const switched = [];
     for await (const event of events(response)) {
-      const follow = nearBottom();
-      if (event.type === "switch") {
-        switched.push(`${event.label}: ${event.reason}`);
-      } else if (event.type === "start") {
-        bubble.classList.remove("waiting");
-        light(event.route);
-        answeredBy = `${event.label} answered in ${(event.wait_ms / 1000).toFixed(1)} s`;
-      } else if (event.type === "token") {
-        words.data += event.text;
-      } else if (event.type === "error") {
-        problem = event.message;
+      if (event.type === "switch") switched.push(`${event.label}: ${event.reason}.`);
+      if (event.type === "error") problem = event.message;
+      if (event.type === "start") {
+        const seconds = (event.wait_ms / 1000).toFixed(1);
+        $("last-route").textContent =
+          `Last reply: ${event.label}, started in ${seconds} s. ${switched.join(" ")}`;
       }
-      if (follow) toBottom();
+      if (event.type === "token") {
+        for (const line of lines.push(marks.push(event.text))) await deliver(line);
+      }
+      if (controller.signal.aborted) return;
     }
+    if (!problem) for (const line of [...lines.push(marks.rest()), ...lines.rest()]) await deliver(line);
   } catch (error) {
-    if (error.name !== "AbortError") {
-      problem = error instanceof TypeError
-        ? "The companion is not running. Start it again, then resend."
+    if (controller.signal.aborted) return;
+    problem =
+      error instanceof TypeError
+        ? "The companion is not running. Start it again."
         : error.message;
-    }
   }
-
-  // "New chat" was pressed while this reply was still arriving.
-  if (active !== controller) return;
-  active = null;
-  $("send").textContent = "Send";
-  light(null);
-  bubble.classList.remove("waiting");
-  if (words.data) {
-    messages.push({ role: "assistant", content: words.data });
-  } else {
-    // Nothing came back, so leave the message out of the history and put it back in the box.
-    messages.pop();
-    if (!input.value) input.value = text;
-    resize();
-    if (!problem) bubble.remove();
+  if (controller.signal.aborted) return;
+  run.controller = null;
+  run.typing = false;
+  run.recording = false;
+  // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
+  run.problem = nudge ? "" : problem;
+  if (!nudge && !problem) settle(id, marks.found, spoke, said);
+  changed(id);
+  if (!nudge && !problem) {
+    // Friends in a group soon carry on without you. One person waits longer.
+    textFirst(id, "quiet", members ? 20_000 + Math.random() * 25_000 : 100_000 + Math.random() * 120_000);
   }
-  if (switched.length && answeredBy) {
-    line(bubble, "small", "", `Switched automatically. ${switched.join(". ")}.`);
-  }
-  if (problem) line(bubble, "span", "problem", problem);
-  $("note").textContent = answeredBy;
-  toBottom();
 }
+
+// ---- Texting first ----
+
+// Sends at most one unprompted message, and none if the person left, is typing or turned it off.
+function textFirst(id, kind, delay) {
+  const run = runOf(id);
+  clearTimeout(run.idle);
+  run.idle = setTimeout(() => {
+    const busy = run.typing || input.value.trim() || document.hidden || id !== current;
+    if (!busy && on("texts-first")) reply(id, kind);
+  }, delay);
+}
+
+// ---- Writing ----
 
 function resize() {
   input.style.height = "auto";
   input.style.height = `${input.scrollHeight}px`;
 }
 
-input.addEventListener("input", resize);
+function showEmoji(show) {
+  $("emoji").hidden = !show;
+  $("open-emoji").setAttribute("aria-expanded", String(show));
+}
+
+input.addEventListener("input", () => {
+  lastKey = Date.now();
+  resize();
+});
+
 input.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+  const sends = on("enter-sends") ? !event.shiftKey : event.ctrlKey;
+  if (event.key === "Enter" && sends && !event.isComposing) {
     event.preventDefault();
-    if (!active) $("composer").requestSubmit();
+    $("composer").requestSubmit();
   }
 });
 
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (active) {
-    active.abort();
-    return;
-  }
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || !current) return;
   input.value = "";
   resize();
-  ask(text);
-});
-
-$("new-chat").addEventListener("click", () => {
-  const running = active;
-  active = null;
-  running?.abort();
-  messages = [];
-  $("chat").replaceChildren();
-  $("welcome").hidden = false;
-  $("new-chat").hidden = true;
-  $("send").textContent = "Send";
-  $("note").textContent = "";
-  light(null);
+  showEmoji(false);
+  send(text);
   input.focus();
 });
 
-loadRoutes().catch(() => {
-  $("note").textContent = "The companion is not running. Start it, then reload this page.";
+for (const emoji of PICKS) {
+  const button = el("button", "", emoji);
+  button.type = "button";
+  button.addEventListener("click", () => {
+    input.setRangeText(emoji, input.selectionStart, input.selectionEnd, "end");
+    input.focus();
+  });
+  $("emoji").append(button);
+}
+$("open-emoji").addEventListener("click", () => showEmoji($("emoji").hidden));
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("#emoji, #open-emoji")) showEmoji(false);
 });
+
+// ---- Voice messages ----
+
+let recording = null; // { id, recorder }
+
+function closeRecording() {
+  recording = null;
+  $("recording").hidden = true;
+  $("meter").replaceChildren();
+}
+
+async function sendRecording() {
+  const done = recording;
+  if (!done) return;
+  closeRecording();
+  try {
+    const voice = await done.recorder.finish();
+    if (voice) send("", { id: done.id, voice });
+    else toast("That was too short to send");
+  } catch {
+    toast("The recording could not be saved");
+  }
+}
+
+$("record").addEventListener("click", async () => {
+  // Choosing this computer promises that nothing is sent out, and hearing you needs Groq.
+  if (staysLocal()) return toast("Voice messages are written down by Groq online. Pick another option in Settings, under Replies.");
+  const id = current;
+  try {
+    const recorder = await Recording.start((seconds, level) => {
+      $("recorded").textContent = length(Math.floor(seconds));
+      const bar = el("i");
+      bar.style.height = `${level * 100}%`;
+      $("meter").append(bar);
+      if ($("meter").children.length > 200) $("meter").firstChild.remove();
+    }, sendRecording);
+    if (recording) return recorder.cancel();
+    recording = { id, recorder };
+  } catch (error) {
+    return toast(
+      { NotAllowedError: "Allow the microphone for this page, then try again", NotFoundError: "No microphone was found" }[
+        error.name
+      ] ?? "The microphone could not be used",
+    );
+  }
+  clearTimeout(runOf(id).idle);
+  $("recorded").textContent = "0:00";
+  $("recording").hidden = false;
+  $("send-recording").focus();
+});
+$("send-recording").addEventListener("click", sendRecording);
+$("cancel-recording").addEventListener("click", () => {
+  recording?.recorder.cancel();
+  closeRecording();
+  input.focus();
+});
+
+const tidySounds = () => forget(Object.values(chats).flatMap((chat) => chat.log)).catch(() => {});
+
+// ---- What you can do with a chat ----
+
+function empty(id, { kept }) {
+  stop(id);
+  if (id === current) silence();
+  if (kept) Object.assign(chatOf(id), { log: [], unread: 0, kept });
+  else delete chats[id];
+  save();
+  tidySounds();
+}
+
+async function clearChat(p) {
+  if (!(await sure("Clear this chat?", `All messages with ${p.name} are deleted. This cannot be undone.${p.members ? "" : " Your relationship and what they remember stay."}`, "Clear chat"))) return;
+  empty(p.id, { kept: true });
+  changed(p.id);
+}
+
+async function deleteChat(p) {
+  const text = `The chat with ${p.name} is deleted. They stay in your contacts, with your relationship and what they remember.`;
+  if (!(await sure("Delete this chat?", text, "Delete chat"))) return;
+  if (p.id === current) {
+    input.value = "";
+    closeChat();
+  }
+  empty(p.id, { kept: false });
+  drawContacts();
+}
+
+async function resetRelationship(p) {
+  const text = `You and ${p.name} start again at level 0, and they forget what they remember about you. Rewards you already have stay yours. The chat itself stays, so clear that too if they should not read it again.`;
+  if (!(await sure("Reset this relationship?", text, "Reset"))) return;
+  resetBond(p.id);
+  portrait($("avatar"), p);
+  drawStatus();
+  drawContacts();
+}
+
+function set(id, name, value) {
+  if (value) chatOf(id)[name] = true;
+  else delete chatOf(id)[name];
+  save();
+  drawContacts();
+}
+
+const removeContact = (p) => (p.members ? deleteGroup(p, groupEvents.removed) : deletePerson(p, personEvents.removed));
+
+function chatMenu(p) {
+  const saved = chats[p.id] ?? {};
+  const unread = unreadOf(p.id) > 0;
+  return [
+    [saved.pinned ? "Unpin chat" : "Pin chat", () => set(p.id, "pinned", !saved.pinned)],
+    [saved.favourite ? "Remove from favourites" : "Add to favourites", () => set(p.id, "favourite", !saved.favourite)],
+    [
+      unread ? "Mark as read" : "Mark as unread",
+      () => {
+        if (p.id === current) closeChat();
+        chatOf(p.id).unread = 0;
+        set(p.id, "marked", !unread);
+      },
+    ],
+    saved.log?.length && ["Clear chat", () => clearChat(p), true],
+    p.members ? ["Delete group", () => removeContact(p), true] : ["Delete chat", () => deleteChat(p), true],
+  ];
+}
+
+// ---- The drawer on the right ----
+
+let moveBond = null; // redraws the relationship on the open contact page
+let drawer = ""; // "info", "find" or "" when it is closed
+
+function closeDrawer() {
+  drawer = "";
+  $("drawer").hidden = true;
+  document.body.classList.remove("in-drawer");
+}
+
+function openDrawer(what) {
+  drawer = what;
+  $("drawer").hidden = false;
+  $("info").hidden = what !== "info";
+  $("finder").hidden = what !== "find";
+  document.body.classList.add("in-drawer");
+  if (what === "info") {
+    drawInfo();
+    $("close-drawer").focus();
+  } else {
+    $("drawer-title").textContent = "Search messages";
+    $("edit-contact").hidden = true;
+    $("find").value = "";
+    drawFound();
+    $("find").focus();
+  }
+}
+
+// Loads everyone again after a picture changed, and draws what shows them.
+async function redrawPictures() {
+  await loadPeople();
+  if (current) {
+    portrait($("avatar"), contactOf(current));
+    drawChat();
+  }
+  drawContacts();
+  drawUpdates();
+  if (drawer !== "info") return;
+  const { scrollTop } = $("info");
+  drawInfo();
+  $("info").scrollTop = scrollTop;
+}
+
+async function choosePicture(p, files = []) {
+  // A picture chosen here shows at once. More than one goes into their pictures.
+  const show = files.length < 2;
+  if (!(await addPictures(p, { files, several: !show, show }))) return;
+  await redrawPictures();
+  toast("Saved on this computer only");
+}
+
+async function firstPicture(p) {
+  try {
+    await originalPicture(p);
+    await redrawPictures();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function pictureButtons(p) {
+  const row = el("div", "picture-buttons");
+  const add = (label, act, ...image) => {
+    const button = el("button", "plain");
+    button.type = "button";
+    button.append(...image, label);
+    button.addEventListener("click", act);
+    row.append(button);
+  };
+  add("Change picture", () => choosePicture(p), icon("camera"));
+  if (p.own_picture) add("Use the original", () => firstPicture(p));
+  return row;
+}
+
+function drawInfo() {
+  const p = contactOf(current);
+  moveBond = null;
+  $("drawer-title").textContent = p.members ? "Group info" : "Contact info";
+  // People who came with the app cannot be changed, only deleted.
+  $("edit-contact").hidden = !p.members && !p.own;
+  const top = el("div", "card");
+  const picture = el("span", "avatar");
+  portrait(picture, p);
+  top.append(picture, el("h2", "", p.name), el("p", "", p.members ? `Group, ${membersOf(p.id).length} people and you` : describe(p)));
+  if (!p.members) {
+    top.append(pictureButtons(p));
+    dropOn(top, (files) => (files.length ? choosePicture(p, files) : toast("Copy the picture instead, then choose Change picture and press Ctrl+V.")));
+  }
+  const quick = el("div", "quick");
+  const add = (name, label, act) => {
+    const button = el("button");
+    button.type = "button";
+    button.append(icon(name), label);
+    button.addEventListener("click", act);
+    quick.append(button);
+  };
+  add("phone", "Call", () => $("call").click());
+  add("search", "Search", () => openDrawer("find"));
+  top.append(quick);
+  const nodes = [top];
+  if (p.members) {
+    const list = el("div", "card list");
+    list.append(el("h3", "", "Members"), ...membersOf(p.id).map((m) => contactRow(m, openChat)));
+    nodes.push(list);
+  } else {
+    const about = el("div", "card about-them");
+    about.append(el("h3", "", "About"), el("p", "", p.summary));
+    const [cards, move] = bondCards(p, { times: () => timesOf(p.id),
+      when,
+      colour: () => chats[p.id]?.colour ?? "",
+      paint(colour) {
+        if (colour) chatOf(p.id).colour = colour;
+        else delete chatOf(p.id).colour;
+        save();
+        drawStatus();
+      },
+      rewards: () => rewardCount(p.id),
+      holders: () => holders(p),
+      async giveUp() {
+        const text = `You and ${p.name} go back to level 9, and someone else can have the place.`;
+        if (!(await sure(`Give up your ${p.top_level} place?`, text, "Give it up"))) return;
+        giveUpPlace(p.id);
+        portrait($("avatar"), p);
+        drawStatus();
+        drawContacts();
+        drawInfo();
+      },
+    });
+    moveBond = move;
+    nodes.push(about, pictureCard(p, redrawPictures), voiceCard(p, staysLocal), ...cards);
+    const shared = groups.filter((g) => g.members.includes(p.id));
+    if (shared.length) {
+      const list = el("div", "card list");
+      list.append(
+        el("h3", "", shared.length === 1 ? "1 group in common" : `${shared.length} groups in common`),
+        ...shared.map((g) => {
+          const row = personRow(portrait, g, membersOf(g.id).map((m) => m.name).join(", "));
+          row.addEventListener("click", () => openChat(g.id));
+          return row;
+        }),
+      );
+      nodes.push(list);
+    }
+  }
+  const acts = el("div", "card list");
+  const act = (name, label, run, danger) => {
+    const button = el("button", danger ? "item danger" : "item");
+    button.type = "button";
+    button.append(icon(name), el("strong", "", label));
+    button.addEventListener("click", async () => {
+      await run();
+      if (drawer === "info") drawInfo();
+    });
+    acts.append(button);
+  };
+  const favourite = chats[p.id]?.favourite;
+  act("heart", favourite ? "Remove from favourites" : "Add to favourites", () => set(p.id, "favourite", !favourite));
+  if (!p.members) act("undo", "Reset relationship", () => resetRelationship(p), true);
+  act("close", "Clear chat", () => clearChat(p), true);
+  act("bin", p.members ? "Delete group" : `Delete ${p.name}`, () => removeContact(p), true);
+  nodes.push(acts);
+  $("info").replaceChildren(...nodes);
+  fillRewards($("info").querySelector(".rewards"));
+}
+
+function drawFound() {
+  const wanted = $("find").value.trim().toLowerCase();
+  const found = wanted ? findMessages(wanted, [contactOf(current)], 100) : [];
+  $("found").replaceChildren(
+    ...found.map(([, message, i]) => {
+      const row = el("button", "result");
+      row.type = "button";
+      row.append(timeTag(message.at, `${day(message.at)}, ${clock(message.at)}`), around(message.text, wanted));
+      row.addEventListener("click", () => {
+        if (matchMedia(NARROW).matches) closeDrawer();
+        jumpTo(i);
+      });
+      return row;
+    }),
+  );
+  if (!found.length) {
+    $("found").append(el("p", "empty", wanted ? "No messages found" : `Search for messages with ${contactOf(current).name}`));
+  }
+}
+
+function openVoice() {
+  openDrawer("info");
+  const card = $("info").querySelector(".voice-card");
+  card.scrollIntoView({ block: "start" });
+  card.querySelector("input").focus({ preventScroll: true });
+}
+
+$("open-info").addEventListener("click", () => (drawer === "info" ? closeDrawer() : openDrawer("info")));
+$("open-find").addEventListener("click", () => openDrawer("find"));
+$("find").addEventListener("input", drawFound);
+$("close-drawer").addEventListener("click", closeDrawer);
+$("edit-contact").addEventListener("click", editCurrent);
+$("chat-menu").addEventListener("click", (event) => {
+  const p = contactOf(current);
+  openMenu(event.currentTarget, [
+    [p.members ? "Group info" : "Contact info", () => openDrawer("info")],
+    !p.members && ["Change voice", openVoice],
+    ["Close chat", closeChat],
+    ...chatMenu(p),
+  ]);
+});
+
+// ---- Everything else ----
+
+const NARROW = "(max-width: 44rem)";
+
+for (const button of $("filters").children) {
+  button.addEventListener("click", () => {
+    for (const other of $("filters").children) other.setAttribute("aria-pressed", String(other === button));
+    drawContacts();
+  });
+}
+$("search").addEventListener("input", drawContacts);
+$("people-search").addEventListener("input", drawPeople);
+$("back").addEventListener("click", closeChat);
+$("new-chat-open").addEventListener("click", () => newChat());
+$("intro-new").addEventListener("click", () => newChat());
+$("new-call").addEventListener("click", () => newChat(true));
+$("calls").addEventListener("shown", drawCalls);
+$("chats-menu").addEventListener("click", (event) =>
+  openMenu(event.currentTarget, [
+    ["New group", newGroup],
+    ["New contact", newPerson],
+    ["Settings", () => go("settings")],
+  ]),
+);
+
+const groupEvents = {
+  draw: face,
+  saved(group) {
+    stop(group.id);
+    closeDrawer();
+    openChat(group.id);
+  },
+  removed(group) {
+    if (group.id === current) closeChat();
+    empty(group.id, { kept: false });
+    drawContacts();
+  },
+};
+$("new-group").addEventListener("click", newGroup);
+
+async function loadPeople() {
+  const cast = await (await fetch("/api/personalities")).json();
+  people = cast.personalities;
+  gone = cast.deleted;
+  drawCredits();
+  drawDeleted(gone, personEvents);
+  loadRewards();
+  return cast;
+}
+
+const personEvents = {
+  draw: face,
+  async saved(id) {
+    await loadPeople();
+    closeDrawer();
+    openChat(id);
+  },
+  async removed(person) {
+    // Their chat is kept, so that bringing them back brings it back too.
+    for (const id of [person.id, ...groups.filter((g) => g.members.includes(person.id)).map((g) => g.id)]) stop(id);
+    if (person.id === current) closeChat();
+    if (chats[person.id]) chats[person.id].unread = 0;
+    save();
+    await loadPeople();
+    if (current) drawChat();
+    drawContacts();
+    toast(`${person.name} was deleted`);
+  },
+  async back(person) {
+    await loadPeople();
+    // Someone else may have taken their place at the last level.
+    if (levelWith(person.id) === 10 && isFull(personOf(person.id))) giveUpPlace(person.id);
+    openChat(person.id);
+  },
+  async erased(person) {
+    delete chats[person.id];
+    eraseBond(person.id);
+    eraseRewards(person.id);
+    save();
+    tidySounds();
+    await loadPeople();
+    if (current) changed(current);
+  },
+};
+
+function newPerson() {
+  editPerson(null, personEvents);
+}
+$("new-person").addEventListener("click", newPerson);
+
+function editCurrent() {
+  const p = contactOf(current);
+  if (p.members) editGroup(p, [...people].sort(byName), groupEvents);
+  else editPerson(p, personEvents);
+}
+
+// What arrived in the open chat counts as read once you can see it again.
+function seen() {
+  if (document.hidden || inSettings() || !current) return;
+  chatOf(current).unread = 0;
+  save();
+  drawContacts();
+}
+document.addEventListener("visibilitychange", seen);
+document.addEventListener("left-settings", seen);
+window.addEventListener("pagehide", () => {
+  keepDraft();
+  save();
+});
+
+const PRESSED = {
+  N: () => newChat(),
+  G: newGroup,
+  K: () => {
+    go("chats", { focus: false });
+    $("search").focus();
+  },
+  F: () => {
+    if (!current) return;
+    if (inSettings()) go("chats", { focus: false });
+    openDrawer("find");
+  },
+  S: () => go("settings"),
+};
+
+document.addEventListener("keydown", (event) => {
+  if (covered()) return;
+  const key = event.code.replace("Key", "");
+  if (event.ctrlKey && event.altKey && SHORTCUTS.some(([k]) => k === key)) {
+    event.preventDefault();
+    PRESSED[key]();
+    return;
+  }
+  // Esc closes the nearest thing. A search box with text in it is emptied by the browser first.
+  if (event.key !== "Escape" || event.isComposing || recording) return;
+  if (event.target.type === "search" && event.target.value) return;
+  if (inSettings()) back();
+  else if (!$("emoji").hidden) showEmoji(false);
+  else if (drawer) closeDrawer();
+  else if (!back() && current) closeChat();
+});
+
+function drawRoutes() {
+  const choices = [{ id: "", label: "Automatic", model: "the first one that can answer", configured: true }, ...routes];
+  const saved = localStorage.getItem("route") ?? "";
+  for (const r of choices) {
+    const label = el("label");
+    const radio = el("input");
+    Object.assign(radio, { type: "radio", name: "route", value: r.id, disabled: !r.configured });
+    radio.checked = r.configured && r.id === saved;
+    label.append(radio, `${r.label} `, el("small", "", r.configured ? r.model : `needs ${r.key_env}`));
+    $("routes").append(label);
+  }
+  if (!document.querySelector("#routes :checked")) document.querySelector("#routes input").checked = true;
+  $("routes").addEventListener("change", () => localStorage.setItem("route", chosenRoute() ?? ""));
+}
+
+// Notes about the app as a whole go above the chats.
+function notice(text) {
+  $("notices").append(el("p", "", text));
+}
+
+async function start() {
+  const [cast, status] = await Promise.all([loadPeople(), fetch("/api/routes").then((r) => r.json())]);
+  routes = status;
+  drawRoutes();
+  tidySounds();
+  go("chats", { focus: false });
+  drawContacts();
+  startStatus({
+    people: () => people,
+    draw: face,
+    describe,
+    route: chosenRoute,
+    when: (at) => `${day(at)}, ${clock(at)}`,
+    reply(post, text) {
+      openChat(post.by);
+      send(text, { status: saidIn(post) });
+    },
+  });
+  const turn = async () => (await turnPictures()) && !covered() && redrawPictures();
+  turn();
+  setInterval(turn, 30 * 60_000);
+  startRewards({
+    people: () => people,
+    draw: face,
+    hue: hueOf,
+    describe,
+    route: chosenRoute,
+    when: (at) => `${day(at)}, ${clock(at)}`,
+    best: (id) => bestOf(id, timesOf(id)),
+    lines: wordsWith,
+    changed(id) {
+      if (current) changed(current);
+      if (drawer === "info" && current === id) drawInfo();
+    },
+  });
+  if (!people.length) throw new Error("There are no personalities to talk to. Add one under New chat.");
+  for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
+  if (!routes.some((r) => r.configured && !r.local)) {
+    notice("No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.");
+  }
+}
+
+start()
+  .catch((error) => {
+    go("chats", { focus: false });
+    if (!(error instanceof TypeError)) return notice(error.message);
+    // A TypeError is either the server not answering or something here that broke.
+    console.error(error);
+    notice(`${APP} could not open fully. Check that it is running, then refresh. If that does not help, reset the screen.`);
+    const fix = el("button", "plain", "Fix problems");
+    fix.type = "button";
+    fix.dataset.go = "repair";
+    $("notices").append(fix);
+  })
+  .finally(() => repair.started());
+
+// For features that live in their own file, such as voice calls.
+export const chat = {
+  contact: () => contactOf(current),
+  // The people who can speak: everyone in a group, or just the one person.
+  members: () => (contactOf(current)?.members ? membersOf(current) : [personOf(current)].filter(Boolean)),
+  turns: () => (contactOf(current).members ? new Turns(membersOf(current), people) : null),
+  answering: () => answering(current),
+  portrait,
+  route: chosenRoute,
+  history: () => historyOf(current, (m) => m.text || forModel(m)),
+  // Adds one finished message to a chat, on the page and in what is saved. `by` is for groups.
+  show(role, text, id = current, by = undefined) {
+    clearTimeout(runOf(id).idle);
+    chatOf(id).log.push({ role, text, at: Date.now(), by });
+    save();
+    changed(id, { arrived: true });
+  },
+  newWords: () => newWords(current),
+  settle,
+  busy: () => Boolean(live[current]?.typing),
+  // Remembers a call for the Calls list. `ms` is how long it lasted, or 0 if it never connected.
+  called(id, at, ms) {
+    calls.unshift({ id, at, ms });
+    calls.splice(50);
+    localStorage.setItem("calls", JSON.stringify(calls));
+    drawCalls();
+  },
+  isLocal: staysLocal,
+  // Stops a reply being typed, and any message they were about to send first.
+  hush() {
+    silence();
+    stop(current);
+    changed(current);
+  },
+};

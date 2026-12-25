@@ -1,20 +1,46 @@
 # Everything you are likely to change lives here. Restart the companion after editing.
 
 [chat]
-# Personalities arrive in the next step. Until then this is the companion's whole character.
+# Who you talk to first: the name of a file in the personalities folder, without .toml.
+personality = "companion"
+# How to be good company. Shared by every personality and used for every kind of chat.
 system_prompt = """
-You are a warm, sharp companion talking with someone you know well.
-Talk the way people talk: short, natural sentences, no headings or bullet lists unless asked.
-React to what they actually said before adding anything. Usually two or three sentences is enough.
-Have opinions and say so when you are unsure. If asked, be honest that you are an AI.
+You are talking with someone the way a real person would, not the way an assistant does.
+- First work out silently what they mean, not only what they typed: do they want an answer, to vent, to joke, a push, or just company? Reply to that.
+- React to the specific thing they said. If something seems off or half said, notice it.
+- Don't only answer. Bring something of your own: an opinion, a tease, a thought it reminds you of, or a question you actually want answered. Pick up things they mentioned earlier.
+- Don't end every reply with a question, and never ask two at once. Don't offer help like a service.
+- Disagree when you disagree. Say so when you don't know. If they ask, be honest that you are an AI.
 """
+# Added for typed chats.
+texting = """
+This is a messenger chat. Text like people do.
+- Each line you write is sent as a separate message. Usually send one to three short ones. Sometimes one word or one emoji is the whole reply. Go long only when it earns it, such as a story or an explanation they asked for.
+- Match their length and mood. If they are upset, slow down and drop the jokes.
+- Feeling shows in how it's typed: emoji, "sooo", "nooo", "haha", CAPS, "...", *bold* for stress. Use them the way your own style would, and leave many messages plain.
+- To react to their last message with an emoji, send a line with only [react 😂] using any emoji. Do it now and then, alone or before your text.
+- No headings, no bullet lists, no greeting or sign-off each time. Put code between ``` lines.
+"""
+# Higher is more surprising, lower is steadier. A personality can set its own.
 temperature = 0.8
 max_tokens = 1024
 # Only the most recent part of a long chat is sent, which keeps replies fast and saves free quota.
 history_chars = 12000
 
+# Live calls. Groq hears you and Fish Audio speaks.
+[voice]
+# The free model. Without "-free" the same voice costs money for every reply.
+fish_model = "s3-pro-free"
+# Each has its own free daily limit. The second takes over when the first runs out.
+listen_models = ["whisper-large-v3-turbo", "whisper-large-v3"]
+# What you speak, such as "en", "hi" or "mr". Empty works it out, but mishears short replies.
+language = "en"
+# How long you must be silent before it answers, in milliseconds. Raise it if it cuts you off.
+pause_ms = 700
+
 # Routes are tried from top to bottom. Reorder, remove or add blocks freely: any service with an
-# OpenAI-compatible API works. A route whose key is missing from .env is skipped.
+# OpenAI-compatible API works. A route with no key is skipped.
+# Keys come from .env, then the ones saved in Sentinel (sentinel_key), then environment variables.
 # Free limits and model names change often. These were checked on 24 December 2026.
 
 [[routes]]
@@ -23,6 +49,7 @@ label = "Groq"
 base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-20b"
 key_env = "GROQ_API_KEY"
+sentinel_key = "groq"
 first_token_timeout = 6
 extra = { reasoning_effort = "low", include_reasoning = false }
 
@@ -41,6 +68,7 @@ label = "NVIDIA"
 base_url = "https://integrate.api.nvidia.com/v1"
 model = "nvidia/nemotron-3.5-lightning-30b-a3b"
 key_env = "NVIDIA_API_KEY"
+sentinel_key = "nim"
 first_token_timeout = 8
 extra = { chat_template_kwargs = { enable_thinking = false } }
 
@@ -50,6 +78,7 @@ label = "OpenRouter"
 base_url = "https://openrouter.ai/api/v1"
 model = "openrouter/free"
 key_env = "OPENROUTER_API_KEY"
+sentinel_key = "openrouter"
 first_token_timeout = 12
 
 # The model on your own computer, through Ollama. Pick a size that suits your machine:

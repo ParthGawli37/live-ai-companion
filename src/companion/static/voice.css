@@ -1,0 +1,99 @@
+/* The round button is a microphone until there is something to send, as in other messengers. */
+#record { display: none; }
+#composer:has(#input:placeholder-shown) #record { display: grid; }
+#composer:has(#input:placeholder-shown) #send { display: none; }
+
+#send, #record, #send-recording {
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lamp);
+  color: var(--on-lamp);
+}
+
+#recording { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.6rem; }
+#composer:has(#recording:not([hidden])) > :not(#recording) { display: none !important; }
+#send-recording { display: grid; }
+#recorded { font-variant-numeric: tabular-nums; }
+#recorded::before {
+  content: "";
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: #c9304f;
+}
+#meter { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 2rem; overflow: hidden; }
+#meter i { flex: none; width: 3px; min-height: 3px; border-radius: 2px; background: var(--soft); }
+
+.bubble:has(.voice) { width: min(75%, 20rem); white-space: normal; }
+.voice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+.voice .play {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lamp);
+  color: var(--on-lamp);
+}
+.voice .play svg:first-child { fill: currentColor; }
+.voice .play svg:last-child { stroke-width: 4; }
+.voice:not(.playing) .play svg:last-child, .voice.playing .play svg:first-child { display: none; }
+.voice .play svg { width: 1.2rem; height: 1.2rem; }
+.bars { display: flex; align-items: center; justify-content: space-between; height: 2rem; cursor: pointer; }
+.bars i { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
+.bars i.heard { opacity: 1; }
+.voice .length { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.voice .show-words {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.voice .words { grid-column: 1 / -1; margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.voice .computer-voice { grid-column: 1 / -1; font-size: 0.78rem; opacity: 0.75; }
+
+/* The voice part of a contact page. */
+.voice-card { display: grid; gap: 0.7rem; }
+.voice-card h3, .voice-card p { margin: 0; }
+.voice-card .small { color: var(--soft); font-size: 0.86rem; }
+.voice-card .small:empty { display: none; }
+.voice-card form { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.voice-card input { flex: 1 0 100%; min-width: 0; padding: 0.5rem 0.8rem; border: 0; border-radius: 0.6rem; background: var(--field); }
+.voice-card .buttons { justify-content: flex-start; }
+.voice-card .plain:disabled { opacity: 0.45; cursor: default; }
+.voice-card .link { justify-self: start; padding: 0; border: 0; background: none; color: var(--lamp); font-weight: 600; }
+
+/* Whether the Fish Audio key was saved, in Settings. */
+.page > #fish-hint[data-result="good"] { color: var(--lamp); font-weight: 600; }
+.page > #fish-hint[data-result="bad"] { color: var(--alarm); font-weight: 600; }
+
+/* Everyone's voices, in Settings. */
+#everyone { display: grid; margin: 0; padding: 0; list-style: none; }
+#everyone li { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.8rem; padding: 0.8rem 0; border-top: 1px solid var(--line); font-size: 0.93rem; }
+#everyone li > :not(strong, .plain) { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+#everyone li > .plain { grid-column: 2; grid-row: 1; justify-self: end; }
+#everyone li > :empty { display: none; }
+#everyone .small, #everyone .state { color: var(--soft); font-size: 0.86rem; }
+#everyone code { font-size: 0.82rem; user-select: all; }
+
+.voice-card .rights { display: grid; flex: 1 0 100%; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.voice-card .rights[hidden] { display: none; }
+.voice-card .rights label { display: flex; gap: 0.5rem; align-items: center; }
+.voice-card .rights [type="radio"] { flex: none; accent-color: var(--lamp); }

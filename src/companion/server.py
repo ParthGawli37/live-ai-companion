@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from companion import NAME, ollama
+from companion import COMMAND, NAME, ollama
 from companion.calls import SPOKEN_RULES, Caller, call_routes
 from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
@@ -150,7 +150,7 @@ def already_running(url: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog=NAME.lower(), description="Your live AI companion.")
+    parser = argparse.ArgumentParser(prog=COMMAND, description="Your live AI companion.")
     parser.add_argument("--install", action="store_true", help="set up the one-word command")
     parser.add_argument("--no-update", action="store_true", help="start without updating first")
     parser.add_argument("--version", action="version", version=version("live-ai-companion"))

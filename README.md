@@ -1,4 +1,4 @@
-# Kin
+# TalkVerse
 
 A live AI companion that replies fast, switches between free APIs and a model on your own computer, and can take on configurable personalities.
 
@@ -17,12 +17,12 @@ uvx --refresh-package live-ai-companion --from git+https://github.com/ParthGawli
 Then open a new terminal, whenever you like, and type:
 
 ```
-kin
+talk
 ```
 
-That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `kin --no-update` skips the update. `companion` does the same as `kin`; if you did the setup before the app was called Kin, type `companion` once and `kin` is added.
+That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `talk --no-update` skips the update. `companion` does the same as `talk`. If you did the setup when the app had another name, start it once with the word you used then (`companion` or `kin`) and `talk` is added; the old word keeps working.
 
-Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. It adds `kin.cmd` and `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete all three to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. It adds `talk.cmd` and `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete all three to undo it, and `kin.cmd` if you have it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
 
 The command follows the `live` branch.
 
@@ -33,7 +33,7 @@ To change settings, put your own `config.toml` or `.env` in a folder called `.co
 ```powershell
 git clone -b live https://github.com/ParthGawli37/live-ai-companion
 cd live-ai-companion
-uv run kin
+uv run talk
 ```
 
 The chat opens at <http://127.0.0.1:8420>. Only your own computer can reach it.

@@ -379,7 +379,7 @@ def test_chosen_personality_reaches_the_model(tmp_path):
 def test_install_writes_the_command_for_windows(tmp_path):
     paths = install({"LOCALAPPDATA": str(tmp_path)}, "win32")
     folder = tmp_path / "Microsoft" / "WindowsApps"
-    assert paths == [folder / "kin.cmd", folder / "companion.cmd"]
+    assert paths == [folder / "talk.cmd", folder / "companion.cmd"]
     for path in paths:
         raw = path.read_bytes()
         assert raw.count(b"\n") == raw.count(b"\r\n") > 5
@@ -394,7 +394,7 @@ def test_the_name_is_the_same_everywhere():
 
 def test_a_command_that_belongs_to_another_program_is_left_alone(tmp_path):
     env = {"HOME": str(tmp_path / "home"), "PATH": str(tmp_path / "other")}
-    theirs = tmp_path / "other" / "kin"
+    theirs = tmp_path / "other" / "talk"
     theirs.parent.mkdir()
     theirs.write_text("#!/bin/sh\n")
     theirs.chmod(0o755)
@@ -404,18 +404,20 @@ def test_a_command_that_belongs_to_another_program_is_left_alone(tmp_path):
 
 def test_the_apps_own_environment_is_not_another_program(tmp_path):
     env = {"HOME": str(tmp_path), "PATH": sysconfig.get_path("scripts")}
-    assert [path.name for path in install(env, "linux")] == ["kin", "companion"]
+    assert [path.name for path in install(env, "linux")] == ["talk", "companion"]
 
 
-def test_an_earlier_setup_gets_the_new_command_on_the_next_start(tmp_path):
+@pytest.mark.parametrize("old", ["companion", "kin"])
+def test_an_earlier_setup_gets_the_new_command_on_the_next_start(tmp_path, old):
     env = {"LOCALAPPDATA": str(tmp_path)}
     assert add_missing(env, "win32") == []
-    kin, companion = install(env, "win32")
-    kin.unlink()
-    before = companion.stat().st_mtime_ns
-    assert add_missing(env, "win32") == [kin]
+    talk, companion = install(env, "win32")
+    talk.unlink()
+    earlier = companion.rename(companion.with_name(f"{old}.cmd"))
+    before = earlier.stat().st_mtime_ns
+    assert talk in add_missing(env, "win32")
     assert add_missing(env, "win32") == []
-    assert companion.stat().st_mtime_ns == before
+    assert earlier.stat().st_mtime_ns == before
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="runs the shell version of the command")

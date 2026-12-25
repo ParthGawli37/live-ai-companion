@@ -11,7 +11,7 @@ import json
 import re
 import tomllib
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -104,11 +104,18 @@ def as_toml(fields: Mapping[str, object]) -> str:
 
 
 class Cast:
-    def __init__(self, folders: tuple[Path, ...], default: str, library: Library) -> None:
+    def __init__(
+        self,
+        folders: tuple[Path, ...],
+        default: str,
+        library: Library,
+        erase_voice: Callable[[str], None] | None = None,
+    ) -> None:
         self._library = library
         self._folders = folders
         self._own = folders[-1] if folders else None
         self._default = default
+        self._erase_voice = erase_voice or (lambda _: None)
 
     def everyone(self) -> dict:
         everybody, problems = read_all(self._folders, include_deleted=True)
@@ -201,13 +208,27 @@ class Cast:
         self._set_deleted([other for other in deleted(self._folders) if other != id])
 
     def erase(self, id: str) -> None:
-        """Removes the files of someone the person added and has already deleted."""
-        if id not in deleted(self._folders) or not self._is_own(id):
-            raise HTTPException(404, "Only someone you added and deleted can be erased.")
+        """Permanently removes a deleted contact, including built-in contacts.
+
+        Built-in files ship with the app, so their tombstone must remain across updates.
+        User-created files and all user-owned contact assets are physically removed.
+        """
+        if id not in deleted(self._folders):
+            raise HTTPException(404, "Delete this contact first.")
+        people, _ = read_all(self._folders, include_deleted=True)
+        if id not in people:
+            raise HTTPException(404, "This contact no longer exists.")
         self._remove_pictures(id)
         self._library.forget(id)
-        (self._own / f"{id}.toml").unlink()
-        self._set_deleted([other for other in deleted(self._folders) if other != id])
+        self._erase_voice(id)
+        if self._is_own(id) and self._own:
+            (self._own / f"{id}.toml").unlink(missing_ok=True)
+        # Keep the tombstone for built-in contacts; otherwise an app update restores them.
+        if not self._is_own(id):
+            return
+        # Keep a tombstone for user-created IDs too, preventing stale files or restores from
+        # accidentally making a permanently deleted contact visible again.
+        self._set_deleted(deleted(self._folders))
 
     # ---- Files ----
 

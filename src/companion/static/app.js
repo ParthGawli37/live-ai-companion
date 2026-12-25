@@ -1296,13 +1296,19 @@ const personEvents = {
   },
   async erased(person) {
     delete chats[person.id];
-    // A permanently deleted contact must not remain as a ghost member in saved groups.
-    for (const group of groups) {
+    // Remove every local reference, not just the contact card.
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const group = groups[i];
       group.members = group.members.filter((id) => id !== person.id);
       if (group.members.length < 2) {
         delete chats[group.id];
+        groups.splice(i, 1);
       }
     }
+    for (let i = calls.length - 1; i >= 0; i--) {
+      if (calls[i].id === person.id) calls.splice(i, 1);
+    }
+    localStorage.setItem("calls", JSON.stringify(calls));
     eraseBond(person.id);
     eraseRewards(person.id);
     save();
@@ -1310,6 +1316,7 @@ const personEvents = {
     await loadPeople();
     if (current) changed(current);
     drawContacts();
+    drawCalls();
   },
 };
 

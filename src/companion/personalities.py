@@ -189,8 +189,8 @@ def big_group_reminder(speaking: Sequence[Personality]) -> str:
     """Says who is around now, since a model otherwise lets the same few talk every time."""
     names = ", ".join(p.name for p in speaking)
     return (
-        f"(Around right now: {names}. Only they write now. Two to four of them do, starting with "
-        "whoever was asked or cares most. Don't go through them one by one.)"
+        f"(Around right now: {names}. Pick the two or three of them this suits best and let those "
+        "talk with each other, more than one line each. The rest stay quiet.)"
     )
 
 

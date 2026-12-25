@@ -79,7 +79,7 @@ you two now share is worth such a line too. Never store passwords or card, accou
 
 # Follows the newest message, because models forget rules that are far above it.
 REMINDER = """\
-(Reply as this chat calls for, usually in a few short lines. Last comes the hidden line, which \
+({how} Last comes the hidden line, which \
 doesn't count as a message: {form} It says how {who} honestly feels about their newest message. N \
 is below 0 if it was rude, dismissive, lazy or against what {who} stands for, 0 if it was nothing \
 special, and above 0 if it pleased {who}. Did they just mention something lasting about \
@@ -139,9 +139,16 @@ def score_reminder(people: Sequence[Personality], bonds: Mapping[str, Bond], *, 
         return ""
     if not group:
         return REMINDER.format(
-            form=f"[bond {FORM}", who=known[0].name, memory="[remember one short fact]."
+            how="Reply as this chat calls for, usually in a few short lines.",
+            form=f"[bond {FORM}",
+            who=known[0].name,
+            memory="[remember one short fact].",
         )
+    first, second = known[0].name, known[-1].name
     return REMINDER.format(
+        # A group otherwise turns into one answer each to the person.
+        how="Write the group's lines first. Only one or two answer the person, and the rest answer "
+        f'each other, like "{second} > {first}: ..." and then "{first} > {second}: ...".',
         form=f"[bond {known[0].name}: {FORM}, once for each member who spoke.",
         who="that member",
         memory="[remember one short fact].",

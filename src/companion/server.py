@@ -163,9 +163,9 @@ def create_app(
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
         if members:
             reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
-            messages.append({"role": "user", "content": reminder})
             if len(speaking) < len(members):
                 messages.append({"role": "user", "content": big_group_reminder(speaking)})
+            messages.append({"role": "user", "content": reminder})
         else:
             speaking = [person] if person else []
         # A message nobody asked for has nothing to score.

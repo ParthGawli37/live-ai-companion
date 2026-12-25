@@ -123,7 +123,19 @@ class Personality:
             lines.append(f"Inspired by {self.inspired_by}.")
         lines.append("Thinks: " + " ".join(self.thinking))
         lines.append(f"Talks: {self.speech}")
-        if self.accent:
+        if self.character_from:
+            lines.append(
+                "Accent and pronunciation: " + (
+                    self.accent if self.accent else
+                    "Use the established accent of this exact portrayal when clearly identifiable; "
+                    "otherwise use neutral, clear pronunciation without inventing a regional accent."
+                )
+            )
+            lines.append(
+                "Performance: preserve the character's distinctive pace, rhythm, diction, pauses, "
+                "intonation, confidence and verbal habits."
+            )
+        elif self.accent:
             lines.append(f"Accent and pronunciation: {self.accent}")
         if texting and self.texting:
             lines.append(f"Texts: {self.texting}")
@@ -135,13 +147,13 @@ class Personality:
             parts.append(
                 CHARACTER_RULES.format(person=self.inspired_by, source=self.character_from)
             )
-            if not self.accent:
-                parts.append(
-                    "Use the established accent and pronunciation of this exact character portrayal "
-                    "when it is clearly known. Do not guess a regional accent when the source does not "
-                    "establish one; use clear, neutral pronunciation while preserving the character's "
-                    "distinctive speaking manner."
-                )
+            parts.append(
+                "Accent and pronunciation are part of the character performance. Use the established "
+                "accent of this exact portrayal when it is clearly identifiable, even if the profile's "
+                "accent field is empty. Do not infer an accent merely from an actor's nationality or "
+                "the story's location. If the portrayal does not establish one, use clear, neutral "
+                "pronunciation rather than inventing a regional accent."
+            )
         elif self.inspired_by:
             parts.append(REAL_PERSON_RULES.format(person=self.inspired_by))
         parts.append(shared_rules.strip())
@@ -151,17 +163,25 @@ class Personality:
         )
         voice = f"How you talk: {self.speech}"
         if self.accent:
+            voice += f"\nAccent and pronunciation: {self.accent}"
+        if self.character_from:
             voice += (
-                f"\nAccent and pronunciation: {self.accent}"
-                "\nKeep this accent consistent in every spoken reply. Reflect it in natural pronunciation, "
-                "vowel and consonant sounds, stress, intonation and rhythm. In written replies, reflect "
-                "the same regional language naturally through vocabulary, idioms and sentence rhythm. "
-                "Never spell words phonetically, distort grammar, or turn the accent into a caricature."
+                "\nApply the specified or established accent consistently in spoken replies: vowel and "
+                "consonant quality, word stress, intonation, linking and rhythm. In text, an accent is "
+                "not represented by misspelling words. Convey its regional identity naturally through "
+                "appropriate vocabulary, idioms, contractions and sentence rhythm only where authentic. "
+                "Keep standard spelling and grammar; never caricature or exaggerate the accent."
+            )
+        elif self.accent:
+            voice += (
+                "\nKeep this accent consistent in spoken replies. In text, reflect regional language "
+                "naturally through vocabulary, idioms and sentence rhythm. Never spell words phonetically, "
+                "distort grammar, or turn the accent into a caricature."
             )
         voice += (
-            "\nKeep the character's established speaking manner consistent: diction, pace, sentence "
-            "length, confidence, pauses, humour and level of formality. Do not flatten their distinctive "
-            "voice into generic assistant language."
+            "\nKeep the character's established speaking manner consistent in both text and speech: "
+            "diction, pace, sentence length, pauses, confidence, humour, intonation and level of formality. "
+            "Preserve their distinctive verbal habits instead of flattening them into generic assistant language."
         )
         if texting and self.texting:
             voice += f"\nHow you text: {self.texting}"

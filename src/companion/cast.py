@@ -223,12 +223,8 @@ class Cast:
         self._erase_voice(id)
         if self._is_own(id) and self._own:
             (self._own / f"{id}.toml").unlink(missing_ok=True)
-        # Keep the tombstone for built-in contacts; otherwise an app update restores them.
-        if not self._is_own(id):
-            return
-        # Keep a tombstone for user-created IDs too, preventing stale files or restores from
-        # accidentally making a permanently deleted contact visible again.
-        self._set_deleted(deleted(self._folders))
+        # The existing tombstone is deliberately retained for every permanently deleted ID.
+        # Built-in files ship with updates, so removing their tombstone would restore them.
 
     # ---- Files ----
 

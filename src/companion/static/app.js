@@ -1,6 +1,8 @@
-import { Lines, el, format, onlyEmoji } from "./format.js";
-import { editGroup, groups } from "./groups.js";
-import { drawDeleted, editPerson } from "./people.js";
+import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
+import { deleteGroup, editGroup, groups } from "./groups.js";
+import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
+import { deletePerson, drawDeleted, editPerson } from "./people.js";
+import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { Turns } from "./turns.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
@@ -16,13 +18,15 @@ const PICKS = "😂 🤣 😭 😅 😊 😍 🥰 😘 😎 🤔 🙄 😏 😬 
 let people = [];
 let gone = []; // people who were deleted but can come back
 let routes = [];
-let current = null; // id of the open chat
+let current = null; // id of the open chat, or null when none is open
 let lastKey = 0;
 const chats = load();
 const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
 
 // ---- Saved chats ----
-// Each chat is { log: [{ role, text, at, reaction, voice, by }], unread }. `by` is who spoke in a group.
+// Each chat is { log: [{ role, text, at, reaction, voice, by }], unread } and, when they apply, `draft`
+// (text not sent yet), `pinned`, `favourite`, `marked` (as unread) and `kept` (listed though empty).
+// `by` is who spoke in a group.
 
 function load() {
   try {
@@ -97,7 +101,7 @@ function outside(text, address) {
 }
 
 function drawCredits() {
-  const credited = people.filter((p) => p.picture_credit);
+  const credited = people.filter((p) => p.picture_credit).sort(byName);
   $("credits").hidden = !credited.length;
   $("credits").querySelector("ul").replaceChildren(
     ...credited.map((p) => {
@@ -129,41 +133,211 @@ function doing(id) {
   return live[id].typing === true ? what : `${nameOf(live[id].typing)} is ${what}`;
 }
 
+const unreadOf = (id) => chats[id]?.unread || (chats[id]?.marked ? 1 : 0);
+const when = (at) => (day(at) === "Today" ? clock(at) : day(at));
+
+// Like any messenger, the list has the chats you started. Everyone else is under New chat.
+function isListed(contact) {
+  const saved = chats[contact.id];
+  return Boolean(contact.members || saved?.log.length || saved?.draft || saved?.pinned || saved?.kept);
+}
+
+// One tick when it was sent, two when it was delivered, coloured once they have seen it.
+function ticks(id, index) {
+  const run = live[id];
+  const answered = chatOf(id).log.slice(index + 1).some((m) => m.role === "assistant");
+  const name = !answered && run?.problem ? "tick" : "ticks";
+  return icon(name, `ticks${answered || run?.typing ? " seen" : ""}`);
+}
+
+function lastLine(p) {
+  const line = el("span", "last");
+  const saved = chats[p.id];
+  const last = saved?.log.at(-1);
+  if (live[p.id]?.typing) {
+    line.classList.add("busy");
+    line.append(doing(p.id));
+  } else if (saved?.draft && p.id !== current) {
+    line.append(el("b", "", "Draft: "), saved.draft);
+  } else if (last) {
+    if (last.role === "user") line.append(ticks(p.id, saved.log.length - 1));
+    line.append((last.by ? `${nameOf(last.by)}: ` : "") + preview(last));
+  } else {
+    line.append(p.members ? membersOf(p.id).map((m) => m.name).join(", ") : p.summary);
+  }
+  return line;
+}
+
+function chatRow(p) {
+  const saved = chats[p.id];
+  const last = saved?.log.at(-1);
+  const signs = el("span", "signs");
+  if (saved?.pinned) signs.append(icon("pin"));
+  if (saved?.unread) signs.append(el("span", "badge", String(saved.unread)));
+  else if (saved?.marked) signs.append(el("span", "badge dot"));
+  const row = personRow(portrait, p, lastLine(p), signs);
+  if (last) row.append(timeTag(last.at, when(last.at)));
+  if (unreadOf(p.id)) row.classList.add("unread");
+  row.dataset.person = p.id;
+  row.setAttribute("aria-current", String(p.id === current));
+  row.addEventListener("click", () => openChat(p.id));
+  const holder = el("div", "row");
+  const more = iconButton("down", `Menu for ${p.name}`, (event) => openMenu(event.currentTarget, chatMenu(p)));
+  more.classList.add("more");
+  holder.append(row, more);
+  holder.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    // The menu key has no place on the screen, so the menu opens at the row.
+    openMenu(event.clientX ? event : row, chatMenu(p));
+  });
+  return holder;
+}
+
+const known = (p) =>
+  [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""} ${x.character_from ?? ""}`).join(" ").toLowerCase();
+const byName = (a, b) => a.name.localeCompare(b.name);
+
+// Messages that contain some text, newest first, as [contact, message, place in the chat].
+function findMessages(wanted, among, most) {
+  return among
+    .flatMap((p) => (chats[p.id]?.log ?? []).map((message, i) => [p, message, i]))
+    .filter(([, message]) => plain(message.text).toLowerCase().includes(wanted))
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, most);
+}
+
 function drawContacts() {
   const wanted = $("search").value.trim().toLowerCase();
+  const filter = document.querySelector("#filters [aria-pressed=true]").dataset.filter;
   const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? p.made ?? 0;
-  const known = (p) => [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""} ${x.character_from ?? ""}`).join(" ");
-  const shown = [...groups, ...people]
-    .filter((p) => known(p).toLowerCase().includes(wanted))
-    .sort((a, b) => latest(b) - latest(a));
-  const focused = document.activeElement?.dataset?.person;
-  $("contacts").replaceChildren(
-    ...shown.map((p) => {
-      const last = chats[p.id]?.log.at(-1);
-      const unread = chats[p.id]?.unread ?? 0;
-      const row = el("button", "contact");
+  const everyone = [...groups, ...people];
+  const wants = {
+    all: () => true,
+    unread: (p) => unreadOf(p.id) > 0 || p.id === current,
+    favourites: (p) => chats[p.id]?.favourite,
+    groups: (p) => p.members,
+  }[filter];
+  const listed = everyone
+    .filter((p) => (isListed(p) || (filter === "favourites" && chats[p.id]?.favourite)) && known(p).includes(wanted))
+    .filter((p) => wanted || wants(p))
+    .sort((a, b) => Boolean(chats[b.id]?.pinned) - Boolean(chats[a.id]?.pinned) || latest(b) - latest(a));
+  const nodes = listed.map(chatRow);
+  $("filters").hidden = Boolean(wanted);
+  if (wanted) {
+    if (nodes.length) nodes.unshift(el("h2", "label", "Chats"));
+    const others = people.filter((p) => !isListed(p) && known(p).includes(wanted)).sort(byName);
+    if (others.length) nodes.push(el("h2", "label", "Contacts"), ...others.map((p) => contactRow(p, openChat)));
+    const messages = findMessages(wanted, everyone, 30);
+    if (messages.length) nodes.push(el("h2", "label", "Messages"));
+    for (const [p, message, i] of messages) {
+      const row = el("button", "result");
       row.type = "button";
-      row.dataset.person = p.id;
-      row.setAttribute("aria-current", String(p.id === current));
-      const avatar = el("span", "avatar");
-      avatar.setAttribute("aria-hidden", "true");
-      portrait(avatar, p);
-      let line = p.members ? membersOf(p.id).map((m) => m.name).join(", ") : p.summary;
-      if (live[p.id]?.typing) line = doing(p.id);
-      else if (last) {
-        const from = last.role === "user" ? "You: " : last.by ? `${nameOf(last.by)}: ` : "";
-        line = from + preview(last);
-      }
-      row.append(avatar, el("strong", "", p.name), el("span", "last", line));
-      if (last) row.append(timeTag(last.at, day(last.at) === "Today" ? clock(last.at) : day(last.at)));
-      if (unread) row.append(el("span", "badge", String(unread)));
+      row.append(el("strong", "", p.name), timeTag(message.at, when(message.at)), around(message.text, wanted));
+      row.addEventListener("click", () => {
+        openChat(p.id);
+        jumpTo(i);
+      });
+      nodes.push(row);
+    }
+    if (!nodes.length) nodes.push(el("p", "empty", "No chats, contacts or messages found"));
+  } else if (!nodes.length) {
+    const empty = el("div", "empty");
+    const texts = { all: "No chats yet", unread: "No unread chats", favourites: "No favourites yet", groups: "No groups yet" };
+    const [label, act] = filter === "groups" ? ["New group", newGroup] : ["New chat", () => newChat()];
+    const button = el("button", "main", label);
+    button.type = "button";
+    button.addEventListener("click", act);
+    empty.append(el("p", "", texts[filter]), button);
+    nodes.push(empty);
+  } else if (filter === "all") {
+    const all = el("button", "all-contacts", `See all ${people.length} contacts`);
+    all.type = "button";
+    all.addEventListener("click", () => newChat());
+    nodes.push(all);
+  }
+  const focused = document.activeElement?.closest("#contacts") && document.activeElement.dataset.person;
+  $("contacts").replaceChildren(...nodes);
+  if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
+  const unread = everyone.reduce((sum, p) => sum + unreadOf(p.id), 0);
+  document.title = unread ? `(${unread}) ${APP}` : APP;
+  $("unread-total").hidden = !unread;
+  $("unread-total").textContent = unread;
+}
+
+// The part of a long message around the words that were searched for, with those words in bold.
+function around(message, wanted) {
+  const text = plain(message);
+  const line = el("span", "last");
+  const at = text.toLowerCase().indexOf(wanted);
+  const from = Math.max(0, at - 25);
+  line.append((from ? "…" : "") + text.slice(from, at), el("b", "", text.slice(at, at + wanted.length)));
+  line.append(text.slice(at + wanted.length, at + 160));
+  return line;
+}
+
+const contactRow = (p, pick) => {
+  const row = personRow(face, p, p.summary);
+  row.addEventListener("click", () => pick(p.id));
+  return row;
+};
+
+// ---- New chat ----
+
+let picking = null; // what happens to the contact picked under New chat
+
+function drawPeople() {
+  const wanted = $("people-search").value.trim().toLowerCase();
+  const shown = people.filter((p) => known(p).includes(wanted)).sort(byName);
+  $("people-list").replaceChildren(
+    ...(shown.length ? shown.map((p) => contactRow(p, picking)) : [el("p", "empty", "Nobody found")]),
+  );
+}
+
+function newChat(toCall = false) {
+  picking = toCall ? startCall : openChat;
+  $("new-chat-title").textContent = toCall ? "New call" : "New chat";
+  $("new-choices").hidden = toCall;
+  $("people-search").value = "";
+  drawPeople();
+  go("new-chat");
+  $("people-search").focus();
+}
+
+function newGroup() {
+  if (place() !== "new-chat") newChat();
+  editGroup(null, [...people].sort(byName), groupEvents);
+}
+
+// ---- Calls ----
+
+// The latest calls, newest first, as { id, at, ms }. A call that never connected has ms 0.
+const calls = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("calls")) ?? [];
+  } catch {
+    return [];
+  }
+})();
+
+function drawCalls() {
+  const shown = calls.filter((c) => contactOf(c.id));
+  $("call-list").replaceChildren(
+    ...shown.map((c) => {
+      const p = contactOf(c.id);
+      const line = el("span", "last", c.ms ? `${when(c.at)}, ${length(c.ms / 1000)}` : `${when(c.at)}, not connected`);
+      const row = personRow(portrait, p, line);
       row.addEventListener("click", () => openChat(p.id));
-      return row;
+      const holder = el("div", "row calls");
+      holder.append(row, iconButton("phone", `Call ${p.name}`, () => startCall(p.id)));
+      return holder;
     }),
   );
-  if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
-  const unread = [...groups, ...people].reduce((sum, p) => sum + (chats[p.id]?.unread ?? 0), 0);
-  document.title = unread ? `(${unread}) ${APP}` : APP;
+  if (!shown.length) $("call-list").append(el("p", "empty", "No calls yet"));
+}
+
+function startCall(id) {
+  openChat(id);
+  $("call").click();
 }
 
 // ---- Open chat ----
@@ -181,7 +355,7 @@ function speaker(id) {
   return [picture, name];
 }
 
-function bubble(message, previous) {
+function bubble(message, previous, index) {
   const mine = message.role === "user";
   const node = el("div", `bubble ${mine ? "mine" : "theirs"}`);
   if (previous?.role !== message.role || previous.by !== message.by) {
@@ -194,7 +368,13 @@ function bubble(message, previous) {
     if (onlyEmoji(message.text)) node.classList.add("big");
     format(message.text, node);
   }
-  node.append(timeTag(message.at));
+  const time = timeTag(message.at);
+  if (mine) time.append(ticks(current, index));
+  node.append(time);
+  node.dataset.index = index;
+  const more = iconButton("down", "Message menu", (event) => openMenu(event.currentTarget, messageMenu(message)));
+  more.classList.add("more");
+  node.append(more);
   if (message.reaction) {
     node.classList.add("reacted");
     node.append(el("span", "reaction", message.reaction));
@@ -202,14 +382,51 @@ function bubble(message, previous) {
   return node;
 }
 
+// Said once at the top of every chat, where messengers say how a chat is protected.
+const isAI = (p) =>
+  p.members
+    ? "Everyone in this group is an AI. Your messages go to the service chosen in Settings, under Replies."
+    : `${p.name} is an AI. Your messages go to the service chosen in Settings, under Replies.`;
+
+function messageMenu(message) {
+  return [
+    message.text && ["Copy", () => navigator.clipboard.writeText(message.text).then(() => toast("Message copied"))],
+    [
+      "Delete",
+      async () => {
+        const id = current;
+        if (!(await sure("Delete message?", "It is removed from this chat and they will not remember it.", "Delete"))) return;
+        const { log: messages } = chatOf(id);
+        // An answer on its way was written for this message, so it stops too.
+        if (message.role === "user" && live[id]?.typing) stop(id);
+        const at = messages.indexOf(message);
+        if (at >= 0) messages.splice(at, 1);
+        chatOf(id).kept = true;
+        save();
+        tidySounds();
+        changed(id);
+      },
+      true,
+    ],
+  ];
+}
+
+// Scrolls to a message found by searching and lights it up for a moment.
+function jumpTo(index) {
+  const node = log.querySelector(`[data-index="${index}"]`);
+  node?.scrollIntoView({ block: "center" });
+  node?.classList.add("found");
+  setTimeout(() => node?.classList.remove("found"), 1600);
+}
+
 function drawChat() {
   const messages = chatOf(current).log;
   log.classList.toggle("group", Boolean(contactOf(current).members));
-  const nodes = [];
+  const nodes = [el("p", "about", isAI(contactOf(current)))];
   messages.forEach((message, i) => {
     const previous = messages[i - 1];
     if (!previous || day(previous.at) !== day(message.at)) nodes.push(el("p", "day", day(message.at)));
-    nodes.push(bubble(message, previous));
+    nodes.push(bubble(message, previous, i));
   });
   const run = live[current];
   if (run?.typing) {
@@ -230,15 +447,18 @@ function drawChat() {
   drawStatus();
 }
 
+// What a contact is, in one line.
+function describe(p) {
+  if (p.members) return `AI group: ${[...membersOf(p.id).map((m) => m.name), "you"].join(", ")}`;
+  if (!p.inspired_by) return "AI companion";
+  return `AI inspired by ${p.inspired_by}${p.character_from ? `, a character from ${p.character_from}` : ""}`;
+}
+
 function drawStatus() {
-  const p = contactOf(current);
-  let about = "AI companion";
-  if (p.members) about = `AI group: ${[...membersOf(current).map((m) => m.name), "you"].join(", ")}`;
-  if (p.inspired_by) {
-    about = `AI inspired by ${p.inspired_by}`;
-    if (p.character_from) about += `, a character from ${p.character_from}`;
-  }
-  $("status").textContent = live[current]?.typing ? doing(current) : about;
+  if (!current) return;
+  const busy = Boolean(live[current]?.typing);
+  $("status").textContent = busy ? doing(current) : describe(contactOf(current));
+  $("status").classList.toggle("busy", busy);
 }
 
 // Redraws whatever a change to chat `id` touches.
@@ -252,18 +472,34 @@ function changed(id, { arrived = false } = {}) {
   drawContacts();
 }
 
+// Keeps what was typed but not sent with the chat it was meant for.
+function keepDraft() {
+  if (!current) return;
+  const draft = input.value.trim();
+  if (draft) chatOf(current).draft = draft;
+  else delete chats[current]?.draft;
+}
+
 function openChat(id, { focus = true } = {}) {
-  clearTimeout(live[current]?.idle);
-  current = id;
-  localStorage.setItem("person", id);
-  document.body.classList.toggle("in-chat", focus);
   const p = contactOf(id);
+  clearTimeout(live[current]?.idle);
+  if (id !== current) {
+    keepDraft();
+    current = id;
+    closeDrawer();
+    input.value = chatOf(id).draft ?? "";
+  }
+  $("search").value = "";
+  if (["new-chat", "person", "group", "deleted"].includes(place())) go("chats", { focus: false });
+  document.body.classList.add("open");
+  document.body.classList.toggle("in-chat", focus);
+  resize(); // only now, because a hidden box has no height
   portrait($("avatar"), p);
-  $("edit-group").hidden = !p.members;
-  $("edit-person").hidden = Boolean(p.members);
   $("call").ariaLabel = $("call").title = p.members ? "Group call" : "Voice call";
+  $("open-info").title = p.members ? "Group info" : "Contact info";
   $("name").textContent = p.name;
   chatOf(id).unread = 0;
+  delete chatOf(id).marked;
   save();
   drawChat();
   drawContacts();
@@ -271,6 +507,18 @@ function openChat(id, { focus = true } = {}) {
   if (focus) input.focus();
   // Someone who opens an empty chat and lingers gets a first message.
   if (!chatOf(id).log.length) textFirst(id, "open", 4000);
+}
+
+function closeChat() {
+  clearTimeout(live[current]?.idle);
+  keepDraft();
+  save();
+  current = null;
+  input.value = "";
+  closeDrawer();
+  document.body.classList.remove("open", "in-chat");
+  log.replaceChildren();
+  drawContacts();
 }
 
 // ---- Replies ----
@@ -282,7 +530,8 @@ const historyOf = (id, words = forModel) =>
 // Tells the server who should answer.
 function answering(id) {
   const { name, members } = contactOf(id);
-  return members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id };
+  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id };
+  return { ...them, your_name: me.name };
 }
 
 const chosenRoute = () => document.querySelector("#routes input:checked")?.value || null;
@@ -415,6 +664,8 @@ async function reply(id, nudge = null) {
       chat.log.push({ role: "assistant", text, at: shownAt, by, ...(voice && { voice }) });
       run.typing = true;
       if (id !== current || document.hidden) chat.unread += 1;
+      const { name: from, picture } = contactOf(id);
+      notify(from, (by ? `${nameOf(by)}: ` : "") + preview(chat.log.at(-1)), picture, () => openChat(id));
     }
     save();
     changed(id, { arrived: Boolean(text) });
@@ -477,7 +728,7 @@ function textFirst(id, kind, delay) {
   clearTimeout(run.idle);
   run.idle = setTimeout(() => {
     const busy = run.typing || input.value.trim() || document.hidden || id !== current;
-    if (!busy && $("texts-first").checked) reply(id, kind);
+    if (!busy && on("texts-first")) reply(id, kind);
   }, delay);
 }
 
@@ -499,7 +750,8 @@ input.addEventListener("input", () => {
 });
 
 input.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+  const sends = on("enter-sends") ? !event.shiftKey : event.ctrlKey;
+  if (event.key === "Enter" && sends && !event.isComposing) {
     event.preventDefault();
     $("composer").requestSubmit();
   }
@@ -529,19 +781,10 @@ $("open-emoji").addEventListener("click", () => showEmoji($("emoji").hidden));
 document.addEventListener("click", (event) => {
   if (!event.target.closest("#emoji, #open-emoji")) showEmoji(false);
 });
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") showEmoji(false);
-});
 
 // ---- Voice messages ----
 
 let recording = null; // { id, recorder }
-
-// Shows a short message in place of the line under the name.
-function hint(text) {
-  $("status").textContent = text;
-  setTimeout(() => current && drawStatus(), 4000);
-}
 
 function closeRecording() {
   recording = null;
@@ -556,15 +799,15 @@ async function sendRecording() {
   try {
     const voice = await done.recorder.finish();
     if (voice) send("", { id: done.id, voice });
-    else hint("That was too short to send");
+    else toast("That was too short to send");
   } catch {
-    hint("The recording could not be saved");
+    toast("The recording could not be saved");
   }
 }
 
 $("record").addEventListener("click", async () => {
   // Choosing this computer promises that nothing is sent out, and hearing you needs Groq.
-  if (staysLocal()) return hint("Voice messages are written down by Groq online. Pick another option in Settings.");
+  if (staysLocal()) return toast("Voice messages are written down by Groq online. Pick another option in Settings, under Replies.");
   const id = current;
   try {
     const recorder = await Recording.start((seconds, level) => {
@@ -577,7 +820,7 @@ $("record").addEventListener("click", async () => {
     if (recording) return recorder.cancel();
     recording = { id, recorder };
   } catch (error) {
-    return hint(
+    return toast(
       { NotAllowedError: "Allow the microphone for this page, then try again", NotFoundError: "No microphone was found" }[
         error.name
       ] ?? "The microphone could not be used",
@@ -597,28 +840,212 @@ $("cancel-recording").addEventListener("click", () => {
 
 const tidySounds = () => forget(Object.values(chats).flatMap((chat) => chat.log)).catch(() => {});
 
+// ---- What you can do with a chat ----
+
+function empty(id, { kept }) {
+  stop(id);
+  if (id === current) silence();
+  if (kept) Object.assign(chatOf(id), { log: [], unread: 0, kept });
+  else delete chats[id];
+  save();
+  tidySounds();
+}
+
+async function clearChat(p) {
+  if (!(await sure("Clear this chat?", `All messages with ${p.name} are deleted. This cannot be undone.`, "Clear chat"))) return;
+  empty(p.id, { kept: true });
+  changed(p.id);
+}
+
+async function deleteChat(p) {
+  const text = `The chat with ${p.name} is deleted. They stay in your contacts.`;
+  if (!(await sure("Delete this chat?", text, "Delete chat"))) return;
+  if (p.id === current) {
+    input.value = "";
+    closeChat();
+  }
+  empty(p.id, { kept: false });
+  drawContacts();
+}
+
+function set(id, name, value) {
+  if (value) chatOf(id)[name] = true;
+  else delete chatOf(id)[name];
+  save();
+  drawContacts();
+}
+
+const removeContact = (p) => (p.members ? deleteGroup(p, groupEvents.removed) : deletePerson(p, personEvents.removed));
+
+function chatMenu(p) {
+  const saved = chats[p.id] ?? {};
+  const unread = unreadOf(p.id) > 0;
+  return [
+    [saved.pinned ? "Unpin chat" : "Pin chat", () => set(p.id, "pinned", !saved.pinned)],
+    [saved.favourite ? "Remove from favourites" : "Add to favourites", () => set(p.id, "favourite", !saved.favourite)],
+    [
+      unread ? "Mark as read" : "Mark as unread",
+      () => {
+        if (p.id === current) closeChat();
+        chatOf(p.id).unread = 0;
+        set(p.id, "marked", !unread);
+      },
+    ],
+    saved.log?.length && ["Clear chat", () => clearChat(p), true],
+    p.members ? ["Delete group", () => removeContact(p), true] : ["Delete chat", () => deleteChat(p), true],
+  ];
+}
+
+// ---- The drawer on the right ----
+
+let drawer = ""; // "info", "find" or "" when it is closed
+
+function closeDrawer() {
+  drawer = "";
+  $("drawer").hidden = true;
+  document.body.classList.remove("in-drawer");
+}
+
+function openDrawer(what) {
+  drawer = what;
+  $("drawer").hidden = false;
+  $("info").hidden = what !== "info";
+  $("finder").hidden = what !== "find";
+  document.body.classList.add("in-drawer");
+  if (what === "info") {
+    drawInfo();
+    $("close-drawer").focus();
+  } else {
+    $("drawer-title").textContent = "Search messages";
+    $("edit-contact").hidden = true;
+    $("find").value = "";
+    drawFound();
+    $("find").focus();
+  }
+}
+
+function drawInfo() {
+  const p = contactOf(current);
+  $("drawer-title").textContent = p.members ? "Group info" : "Contact info";
+  // People who came with the app cannot be changed, only deleted.
+  $("edit-contact").hidden = !p.members && !p.own;
+  const top = el("div", "card");
+  const picture = el("span", "avatar");
+  portrait(picture, p);
+  top.append(picture, el("h2", "", p.name), el("p", "", p.members ? `Group, ${membersOf(p.id).length} people and you` : describe(p)));
+  const quick = el("div", "quick");
+  const add = (name, label, act) => {
+    const button = el("button");
+    button.type = "button";
+    button.append(icon(name), label);
+    button.addEventListener("click", act);
+    quick.append(button);
+  };
+  add("phone", "Call", () => $("call").click());
+  add("search", "Search", () => openDrawer("find"));
+  top.append(quick);
+  const nodes = [top];
+  if (p.members) {
+    const list = el("div", "card list");
+    list.append(el("h3", "", "Members"), ...membersOf(p.id).map((m) => contactRow(m, openChat)));
+    nodes.push(list);
+  } else {
+    const about = el("div", "card about-them");
+    about.append(el("h3", "", "About"), el("p", "", p.summary));
+    nodes.push(about);
+  }
+  const acts = el("div", "card list");
+  const act = (name, label, run, danger) => {
+    const button = el("button", danger ? "item danger" : "item");
+    button.type = "button";
+    button.append(icon(name), el("strong", "", label));
+    button.addEventListener("click", async () => {
+      await run();
+      if (drawer === "info") drawInfo();
+    });
+    acts.append(button);
+  };
+  const favourite = chats[p.id]?.favourite;
+  act("heart", favourite ? "Remove from favourites" : "Add to favourites", () => set(p.id, "favourite", !favourite));
+  act("close", "Clear chat", () => clearChat(p), true);
+  act("bin", p.members ? "Delete group" : `Delete ${p.name}`, () => removeContact(p), true);
+  nodes.push(acts);
+  $("info").replaceChildren(...nodes);
+}
+
+function drawFound() {
+  const wanted = $("find").value.trim().toLowerCase();
+  const found = wanted ? findMessages(wanted, [contactOf(current)], 100) : [];
+  $("found").replaceChildren(
+    ...found.map(([, message, i]) => {
+      const row = el("button", "result");
+      row.type = "button";
+      row.append(timeTag(message.at, `${day(message.at)}, ${clock(message.at)}`), around(message.text, wanted));
+      row.addEventListener("click", () => {
+        if (matchMedia(NARROW).matches) closeDrawer();
+        jumpTo(i);
+      });
+      return row;
+    }),
+  );
+  if (!found.length) {
+    $("found").append(el("p", "empty", wanted ? "No messages found" : `Search for messages with ${contactOf(current).name}`));
+  }
+}
+
+$("open-info").addEventListener("click", () => (drawer === "info" ? closeDrawer() : openDrawer("info")));
+$("open-find").addEventListener("click", () => openDrawer("find"));
+$("find").addEventListener("input", drawFound);
+$("close-drawer").addEventListener("click", closeDrawer);
+$("edit-contact").addEventListener("click", editCurrent);
+$("chat-menu").addEventListener("click", (event) => {
+  const p = contactOf(current);
+  openMenu(event.currentTarget, [
+    [p.members ? "Group info" : "Contact info", () => openDrawer("info")],
+    ["Close chat", closeChat],
+    ...chatMenu(p),
+  ]);
+});
+
 // ---- Everything else ----
 
+const NARROW = "(max-width: 44rem)";
+
+for (const button of $("filters").children) {
+  button.addEventListener("click", () => {
+    for (const other of $("filters").children) other.setAttribute("aria-pressed", String(other === button));
+    drawContacts();
+  });
+}
 $("search").addEventListener("input", drawContacts);
-$("back").addEventListener("click", () => document.body.classList.remove("in-chat"));
-$("open-settings").addEventListener("click", () => $("settings").showModal());
+$("people-search").addEventListener("input", drawPeople);
+$("back").addEventListener("click", closeChat);
+$("new-chat-open").addEventListener("click", () => newChat());
+$("intro-new").addEventListener("click", () => newChat());
+$("new-call").addEventListener("click", () => newChat(true));
+$("calls").addEventListener("shown", drawCalls);
+$("chats-menu").addEventListener("click", (event) =>
+  openMenu(event.currentTarget, [
+    ["New group", newGroup],
+    ["New contact", newPerson],
+    ["Settings", () => go("settings")],
+  ]),
+);
 
 const groupEvents = {
   draw: face,
   saved(group) {
     stop(group.id);
+    closeDrawer();
     openChat(group.id);
   },
   removed(group) {
-    stop(group.id);
-    delete chats[group.id];
-    save();
-    tidySounds();
-    openChat(people[0].id, { focus: false });
+    if (group.id === current) closeChat();
+    empty(group.id, { kept: false });
+    drawContacts();
   },
 };
-$("new-group").addEventListener("click", () => editGroup(null, people, groupEvents));
-$("edit-group").addEventListener("click", () => editGroup(contactOf(current), people, groupEvents));
+$("new-group").addEventListener("click", newGroup);
 
 async function loadPeople() {
   const cast = await (await fetch("/api/personalities")).json();
@@ -633,19 +1060,22 @@ const personEvents = {
   draw: face,
   async saved(id) {
     await loadPeople();
+    closeDrawer();
     openChat(id);
   },
   async removed(person) {
     // Their chat is kept, so that bringing them back brings it back too.
     for (const id of [person.id, ...groups.filter((g) => g.members.includes(person.id)).map((g) => g.id)]) stop(id);
-    chatOf(person.id).unread = 0;
+    if (person.id === current) closeChat();
+    if (chats[person.id]) chats[person.id].unread = 0;
     save();
     await loadPeople();
-    openChat(people[0].id, { focus: false });
+    if (current) drawChat();
+    drawContacts();
+    toast(`${person.name} was deleted`);
   },
   async back(person) {
     await loadPeople();
-    $("settings").close();
     openChat(person.id);
   },
   async erased(person) {
@@ -653,32 +1083,20 @@ const personEvents = {
     save();
     tidySounds();
     await loadPeople();
-    changed(current);
+    if (current) changed(current);
   },
 };
-$("new-person").addEventListener("click", () => editPerson(null, personEvents));
-$("edit-person").addEventListener("click", () => editPerson(personOf(current), personEvents));
 
-// Asks for a second click instead of a pop-up, because clearing cannot be undone.
-$("clear").addEventListener("click", () => {
-  const button = $("clear");
-  if (!button.classList.contains("sure")) {
-    button.classList.add("sure");
-    $("status").textContent = "Click the bin again to clear this chat";
-    setTimeout(() => {
-      button.classList.remove("sure");
-      drawStatus();
-    }, 3000);
-    return;
-  }
-  button.classList.remove("sure");
-  stop(current);
-  delete chats[current];
-  save();
-  silence();
-  tidySounds();
-  changed(current);
-});
+function newPerson() {
+  editPerson(null, personEvents);
+}
+$("new-person").addEventListener("click", newPerson);
+
+function editCurrent() {
+  const p = contactOf(current);
+  if (p.members) editGroup(p, [...people].sort(byName), groupEvents);
+  else editPerson(p, personEvents);
+}
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && current) {
@@ -687,10 +1105,36 @@ document.addEventListener("visibilitychange", () => {
     drawContacts();
   }
 });
+window.addEventListener("pagehide", () => {
+  keepDraft();
+  save();
+});
 
-$("texts-first").checked = localStorage.getItem("texts-first") !== "no";
-$("texts-first").addEventListener("change", (event) => {
-  localStorage.setItem("texts-first", event.target.checked ? "yes" : "no");
+const PRESSED = {
+  N: () => newChat(),
+  G: newGroup,
+  K: () => {
+    go("chats", { focus: false });
+    $("search").focus();
+  },
+  F: () => current && openDrawer("find"),
+  S: () => go("settings"),
+};
+
+document.addEventListener("keydown", (event) => {
+  if (covered()) return;
+  const key = event.code.replace("Key", "");
+  if (event.ctrlKey && event.altKey && SHORTCUTS.some(([k]) => k === key)) {
+    event.preventDefault();
+    PRESSED[key]();
+    return;
+  }
+  // Esc closes the nearest thing. A search box with text in it is emptied by the browser first.
+  if (event.key !== "Escape" || event.isComposing || recording) return;
+  if (event.target.type === "search" && event.target.value) return;
+  if (!$("emoji").hidden) showEmoji(false);
+  else if (drawer) closeDrawer();
+  else if (!back() && current) closeChat();
 });
 
 function drawRoutes() {
@@ -708,26 +1152,28 @@ function drawRoutes() {
   $("routes").addEventListener("change", () => localStorage.setItem("route", chosenRoute() ?? ""));
 }
 
+// Notes about the app as a whole go above the chats.
+function notice(text) {
+  $("notices").append(el("p", "", text));
+}
+
 async function start() {
   const [cast, status] = await Promise.all([loadPeople(), fetch("/api/routes").then((r) => r.json())]);
   routes = status;
   drawRoutes();
   tidySounds();
-  if (!people.length) throw new Error("There are no personalities to talk to.");
-  const saved = localStorage.getItem("person");
-  openChat((contactOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });
-  const notes = cast.problems.map((p) => `Skipped a personality. ${p}`);
+  go("chats", { focus: false });
+  drawContacts();
+  if (!people.length) throw new Error("There are no personalities to talk to. Add one under New chat.");
+  for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
   if (!routes.some((r) => r.configured && !r.local)) {
-    notes.push("No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.");
+    notice("No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.");
   }
-  for (const text of notes) log.prepend(el("p", "note", text));
 }
 
 start().catch((error) => {
-  const offline = error instanceof TypeError;
-  log.replaceChildren(
-    el("p", "note", offline ? "The companion is not running. Start it, then reload this page." : error.message),
-  );
+  go("chats", { focus: false });
+  notice(error instanceof TypeError ? `${APP} is not running. Start it, then reload this page.` : error.message);
 });
 
 // For features that live in their own file, such as voice calls.
@@ -748,6 +1194,13 @@ export const chat = {
     changed(id, { arrived: true });
   },
   busy: () => Boolean(live[current]?.typing),
+  // Remembers a call for the Calls list. `ms` is how long it lasted, or 0 if it never connected.
+  called(id, at, ms) {
+    calls.unshift({ id, at, ms });
+    calls.splice(50);
+    localStorage.setItem("calls", JSON.stringify(calls));
+    drawCalls();
+  },
   isLocal: staysLocal,
   // Stops a reply being typed, and any message they were about to send first.
   hush() {

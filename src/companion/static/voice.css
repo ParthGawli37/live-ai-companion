@@ -11,7 +11,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--lamp);
-  color: #1d2352;
+  color: var(--on-lamp);
 }
 
 #recording { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.6rem; }
@@ -30,7 +30,7 @@
 #meter { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 2rem; overflow: hidden; }
 #meter i { flex: none; width: 3px; min-height: 3px; border-radius: 2px; background: var(--soft); }
 
-.bubble:has(.voice) { width: min(75%, 19rem); white-space: normal; }
+.bubble:has(.voice) { width: min(75%, 20rem); white-space: normal; }
 .voice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -46,7 +46,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--lamp);
-  color: #1d2352;
+  color: var(--on-lamp);
 }
 .voice .play svg:first-child { fill: currentColor; }
 .voice .play svg:last-child { stroke-width: 4; }

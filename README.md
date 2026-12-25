@@ -4,7 +4,9 @@ A live AI companion that replies fast, switches between free APIs and a model on
 
 **Now:** a messenger-style chat with personalities that text like people, and automatic switching between APIs. It also takes live voice calls. **Next:** long-term memory.
 
-Chats are saved in your browser, on your computer. The bin at the top of a chat clears it. The person you are chatting with may text first, at most once until you answer; turn that off in Settings.
+Chats are saved in your browser, on your computer. The person you are chatting with may text first, at most once until you answer; turn that off under **Settings, Chats**.
+
+It is laid out like a desktop messenger. The bar on the left leads to Chats, Calls, Settings and your profile. The chat list has the chats you started; everyone else is under **New chat** or turns up when you search. Right-click a chat to pin it, add it to favourites, mark it as unread, clear it or delete it. Click the name at the top of a chat to see who it is. Theme, text size and wallpaper are under **Settings, Chats**.
 
 ## Start it with one word (Windows)
 
@@ -65,7 +67,7 @@ Recordings are saved in your browser and deleted when you clear the chat. Each o
 
 ## Groups
 
-Press the button with a person and a plus at the top of the chat list, pick two to six personalities and give the group a name. They answer you and each other, and usually only those with something to say speak. Say a name to ask one of them. The button with two people, at the top of a group, changes or deletes it.
+Press **New chat**, then **New group**, pick two to six personalities and give the group a name. They answer you and each other, and usually only those with something to say speak. Say a name to ask one of them. Click the group's name at the top to change or delete it.
 
 The phone button in a group starts a group call. Everyone is on it, each with a voice of their own when Fish Audio has enough that fit, and the one speaking lights up.
 
@@ -75,9 +77,9 @@ One model writes for the whole group, so each message you send uses one request 
 
 Each personality is a contact with a chat of its own.
 
-**Add someone:** press the plus at the top of the chat list. A name and how they talk are enough. If you base them on a real person or a character, say so there, so the app can label them as an AI and tell the model to be honest about it.
+**Add someone:** press **New chat**, then **New contact**. A name and how they talk are enough. If you base them on a real person or a character, say so there, so the app can label them as an AI and tell the model to be honest about it.
 
-**Delete someone:** open their chat and press the button with a person at the top. This works for the ones that came with the app too, and they stay gone after an update. Their chat is kept, and **Settings, Deleted people** brings both back. Someone you added can also be deleted forever there. The same button changes someone you added.
+**Delete someone:** open their chat and click their name at the top. This works for the ones that came with the app too, and they stay gone after an update. Their chat is kept, and **Settings, Privacy, Deleted contacts** brings both back. Someone you added can also be deleted forever there. The pencil there changes someone you added.
 
 What you add or delete is kept in `.companion\personalities` in your home folder.
 
@@ -85,7 +87,7 @@ What you add or delete is kept in `.companion\personalities` in your home folder
 
 **Profile pictures:** put a picture next to the personality file with the same name, such as `alex.jpg` for `alex.toml`. `.png`, `.webp` and `.svg` work too, and square ones fit best. Your own picture also replaces one that came with the app. Without a picture, the first letter of the name is shown.
 
-The photos that came with the app are openly licensed. They were only cropped and made smaller, and each keeps its own licence. Credits are in [`_pictures.toml`](personalities/_pictures.toml) and in the app under Settings.
+The photos that came with the app are openly licensed. They were only cropped and made smaller, and each keeps its own licence. Credits are in [`_pictures.toml`](personalities/_pictures.toml) and in the app under **Settings, Help**.
 
 Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes or private details. Fictional characters are labelled as characters. The example lines in the files were written for this project.
 
@@ -103,7 +105,7 @@ Routes in `config.toml` are tried from top to bottom. If one is out of quota, do
 | OpenRouter | 50 requests a day | <https://openrouter.ai/keys> |
 | This computer | none | none |
 
-Limits change often and depend on your account. Free services may keep what you send: Google says it uses free-tier Gemini chats to improve its products. For anything private, choose **This computer** in Settings. That choice never falls back to an online service.
+Limits change often and depend on your account. Free services may keep what you send: Google says it uses free-tier Gemini chats to improve its products. For anything private, choose **This computer** under **Settings, Replies**. That choice never falls back to an online service.
 
 ### The model on your computer
 

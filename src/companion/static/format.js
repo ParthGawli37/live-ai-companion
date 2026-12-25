@@ -7,6 +7,17 @@ export function el(tag, className = "", text = "") {
   return node;
 }
 
+// One of the drawings at the top of index.html.
+export function icon(name, className = "") {
+  const SVG = "http://www.w3.org/2000/svg";
+  const node = document.createElementNS(SVG, "svg");
+  if (className) node.setAttribute("class", className);
+  node.setAttribute("aria-hidden", "true");
+  node.append(document.createElementNS(SVG, "use"));
+  node.firstChild.setAttribute("href", `#i-${name}`);
+  return node;
+}
+
 // *bold*, _italic_, ~struck~ and `code`, as messengers do. The marks must hug the words, so
 // "2 * 3 * 4" and snake_case_names are left alone.
 const MARKS = /(?<![\w*_~`])(\*\*|[*_~`])(?=\S)(.+?)(?<=\S)\1(?![\w*_~`])/su;

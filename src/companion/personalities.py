@@ -7,6 +7,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+PICTURE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
+
 # Added in code, not in the files, so it also covers personalities people write themselves.
 REAL_PERSON_RULES = """\
 Your way of thinking and talking is inspired by {person}, but you are an AI, not {person}.
@@ -155,6 +157,30 @@ def read_all(folders: Iterable[Path]) -> tuple[dict[str, Personality], list[str]
         except PersonalityError as exc:
             problems.append(str(exc))
     return found, problems
+
+
+@dataclass(frozen=True)
+class Picture:
+    path: Path
+    credit: Mapping[str, str] | None = None  # title, author, license and links
+
+
+def pictures(folders: Iterable[Path]) -> dict[str, Picture]:
+    """The profile pictures by personality id: musk.jpg is the picture for musk.toml.
+
+    A picture in a later folder replaces an earlier one. Credits come from `_pictures.toml` in
+    the picture's own folder, so a replaced picture never keeps the old credit.
+    """
+    found: dict[str, Picture] = {}
+    for folder in folders:
+        try:
+            credits = tomllib.loads((folder / "_pictures.toml").read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+            credits = {}
+        for path in sorted(folder.glob("[!_]*")):
+            if path.suffix.lower() in PICTURE_TYPES:
+                found[path.stem] = Picture(path, credits.get(path.stem))
+    return found
 
 
 def conversation(messages: Iterable[Mapping[str, str]]) -> list[dict[str, str]]:

@@ -67,11 +67,41 @@ function timeTag(at, text = clock(at)) {
 
 // ---- Contacts ----
 
+// Shows someone's picture, or their first letter when there is none.
 function face(node, person) {
   let hue = 7;
   for (const letter of person.id) hue = (hue * 31 + letter.codePointAt(0)) % 360;
   node.style.setProperty("--hue", hue);
   node.textContent = person.name[0];
+  if (!person.picture) return;
+  const picture = el("img");
+  picture.alt = "";
+  picture.addEventListener("error", () => { node.textContent = person.name[0]; });
+  picture.src = person.picture;
+  node.replaceChildren(picture);
+}
+
+// A link to another site, or plain text when there is no address.
+function outside(text, address) {
+  if (!/^https:/.test(address ?? "")) return text;
+  const link = el("a", "", text);
+  link.href = address;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  return link;
+}
+
+function drawCredits() {
+  const credited = people.filter((p) => p.picture_credit);
+  $("credits").hidden = !credited.length;
+  $("credits").querySelector("ul").replaceChildren(
+    ...credited.map((p) => {
+      const { title, author, license, license_link, link } = p.picture_credit;
+      const item = el("li", "", `${p.name}: `);
+      item.append(outside(title, link), ` by ${author}, `, outside(license, license_link), ", cropped");
+      return item;
+    }),
+  );
 }
 
 // The picture of a person, or two of its members for a group.
@@ -640,6 +670,7 @@ async function start() {
   routes = status;
   drawRoutes();
   tidySounds();
+  drawCredits();
   if (!people.length) throw new Error("There are no personalities to talk to.");
   const saved = localStorage.getItem("person");
   openChat((contactOf(saved) ?? people[0]).id, { focus: matchMedia("(min-width: 44.01rem)").matches });

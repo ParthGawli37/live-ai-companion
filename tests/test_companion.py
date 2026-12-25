@@ -16,7 +16,7 @@ from companion import NAME, ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.keys import from_sentinel, gather
 from companion.launcher import COMMANDS, install, update_commands
-from companion.personalities import conversation, group_prompt, read_all
+from companion.personalities import conversation, group_prompt, pictures, read_all
 from companion.router import Router, recent
 from companion.server import create_app
 
@@ -329,6 +329,44 @@ def test_broken_personality_is_reported_and_own_files_replace_shipped(tmp_path):
     assert {id: p.name for id, p in people.items()} == {"x": "New"}
     assert len(problems) == 3
     assert any("typo.toml" in p and "acent" in p for p in problems)
+
+
+def test_every_shipped_photo_belongs_to_someone_and_has_a_credit():
+    folder = ROOT / "personalities"
+    found = pictures([folder])
+    assert found and set(found) <= set(read_all([folder])[0])
+    for picture in found.values():
+        if picture.path.suffix != ".svg":
+            assert {"title", "author", "license", "link"} <= set(picture.credit)
+
+
+def test_own_picture_replaces_a_shipped_one_and_its_credit(tmp_path):
+    shipped, own = tmp_path / "a", tmp_path / "b"
+    shipped.mkdir()
+    own.mkdir()
+    (shipped / "zed.toml").write_text(GOOD.format(n="Zed"))
+    (shipped / "zed.jpg").write_bytes(b"shipped")
+    (shipped / "_pictures.toml").write_text("[zed]\ntitle='T'")
+    (shipped / "plain.toml").write_text(GOOD.format(n="Plain"))
+    app = create_app(Settings((route("a"),), "shared"), ENV, (shipped, own))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+
+        def people():
+            return {p["id"]: p for p in client.get("/api/personalities").json()["personalities"]}
+
+        before = people()
+        assert before["plain"]["picture"] is None
+        assert before["zed"]["picture_credit"] == {"title": "T"}
+        assert client.get(before["zed"]["picture"]).content == b"shipped"
+        (own / "zed.PNG").write_bytes(b"own")
+        after = people()
+        assert after["zed"]["picture_credit"] is None
+        assert after["zed"]["picture"] != before["zed"]["picture"]
+        reply = client.get(after["zed"]["picture"])
+        assert reply.content == b"own"
+        assert reply.headers["content-type"] == "image/png"
+        assert client.get("/api/pictures/plain").status_code == 404
+        assert client.get("/api/pictures/..%2Fzed").status_code == 404
 
 
 def test_conversation_always_alternates_and_starts_with_the_person():

@@ -14,12 +14,13 @@ from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 import httpx
 import uvicorn
 from dotenv import dotenv_values
-from fastapi import FastAPI
-from fastapi.responses import Response, StreamingResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -30,7 +31,7 @@ from companion.config import ConfigError, Settings, find_places, load
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.ollama import listening
-from companion.personalities import conversation, group_prompt, read_all
+from companion.personalities import Picture, conversation, group_prompt, pictures, read_all
 from companion.router import Router, recent
 
 STATIC = Path(__file__).parent / "static"
@@ -106,6 +107,7 @@ def create_app(
     @app.get("/api/personalities")
     def personalities() -> dict:
         people, problems = read_all(folders)
+        faces = pictures(folders)
         return {
             "default": settings.personality,
             "personalities": [
@@ -115,11 +117,22 @@ def create_app(
                     "summary": p.summary,
                     "inspired_by": p.inspired_by,
                     "character_from": p.character_from,
+                    "picture": picture_link(p.id, faces.get(p.id)),
+                    "picture_credit": faces[p.id].credit if p.id in faces else None,
                 }
                 for p in sorted(people.values(), key=lambda p: p.id != settings.personality)
             ],
             "problems": problems,
         }
+
+    @app.get("/api/pictures/{id}")
+    def picture(id: str) -> Response:
+        found = pictures(folders).get(id)
+        if not found:
+            raise HTTPException(404)
+        # The link changes whenever the file does, so the browser can keep each version.
+        headers = {"Cache-Control": "max-age=31536000, immutable"}
+        return FileResponse(found.path, headers=headers)
 
     @app.post("/api/chat")
     async def chat(request: ChatRequest) -> StreamingResponse:
@@ -164,6 +177,12 @@ def create_app(
     )
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
+
+
+def picture_link(id: str, picture: Picture | None) -> str | None:
+    if not picture:
+        return None
+    return f"/api/pictures/{quote(id)}?v={picture.path.stat().st_mtime_ns}"
 
 
 def already_running(url: str) -> bool:

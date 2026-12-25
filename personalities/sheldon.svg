@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#2f7f86"/>
+  <g fill="none" stroke="#8fd0cf" stroke-width="3" opacity=".6">
+    <ellipse cx="100" cy="84" rx="94" ry="34"/>
+    <ellipse cx="100" cy="84" rx="94" ry="34" transform="rotate(60 100 84)"/>
+    <ellipse cx="100" cy="84" rx="94" ry="34" transform="rotate(-60 100 84)"/>
+  </g>
+  <path d="M28 200c2-34 26-48 72-48s70 14 72 48z" fill="#e8d9a8"/>
+  <path d="M50 200c0-28 14-46 32-49 6 12 30 12 36 0 18 3 32 21 32 49z" fill="#5a4b9a"/>
+  <path d="M84 126h32v26c-6 12-26 12-32 0z" fill="#dba98a"/>
+  <path d="M66 74c0-36 68-36 68 0v26c0 28-18 44-34 44s-34-16-34-44z" fill="#f1c6a8"/>
+  <ellipse cx="64" cy="94" rx="6" ry="10" fill="#e6b594"/>
+  <ellipse cx="136" cy="94" rx="6" ry="10" fill="#e6b594"/>
+  <path d="M63 86c-6-40 14-56 40-55 27 1 40 18 34 55-4-10-5-18-9-24-18 6-38 6-54 1-6 6-8 13-11 23z" fill="#3e2a20"/>
+  <path d="M76 82l17-3M107 79l17 3" stroke="#3e2a20" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="85" cy="94" r="4.5" fill="#23303f"/>
+  <circle cx="115" cy="94" r="4.5" fill="#23303f"/>
+  <path d="M100 96l-4 14h7" fill="none" stroke="#c98f70" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M88 124c9 3 17 2 24-3" fill="none" stroke="#a5553f" stroke-width="4" stroke-linecap="round"/>
+</svg>

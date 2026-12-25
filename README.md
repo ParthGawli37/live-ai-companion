@@ -77,6 +77,10 @@ Each personality is a contact with a chat of its own.
 
 Each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent, how they text and an example. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
 
+**Profile pictures:** put a picture next to the personality file with the same name, such as `einstein.jpg` for `einstein.toml`. `.png`, `.webp` and `.svg` work too, and square ones fit best. Your own picture also replaces one that came with the app. Without a picture, the first letter of the name is shown.
+
+The photos that came with the app are openly licensed or in the public domain. They were only cropped and made smaller, and each keeps its own licence. Credits are in [`_pictures.toml`](personalities/_pictures.toml) and in the app under Settings.
+
 Personalities based on real people (`inspired_by`) are AI impressions, not the person. The app always tells the model to say so if asked and not to invent quotes or private details. Fictional characters are labelled as characters. The example lines in the files were written for this project.
 
 The rules for good company and for texting that everyone shares are `system_prompt` and `texting` in `config.toml`.

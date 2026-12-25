@@ -1296,12 +1296,20 @@ const personEvents = {
   },
   async erased(person) {
     delete chats[person.id];
+    // A permanently deleted contact must not remain as a ghost member in saved groups.
+    for (const group of groups) {
+      group.members = group.members.filter((id) => id !== person.id);
+      if (group.members.length < 2) {
+        delete chats[group.id];
+      }
+    }
     eraseBond(person.id);
     eraseRewards(person.id);
     save();
     tidySounds();
     await loadPeople();
     if (current) changed(current);
+    drawContacts();
   },
 };
 

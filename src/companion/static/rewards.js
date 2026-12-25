@@ -5,7 +5,7 @@ import { titleOf } from "./bonds.js";
 import { drawCard, hiddenSide, lean } from "./cards.js";
 import { TOP, countOpen, momentAt, openedAt, pickMoments, rarity, fits, waiting } from "./earn.js";
 import { el, icon, plain } from "./format.js";
-import { iconButton, personRow, sure, toast } from "./panels.js";
+import { go, iconButton, personRow, sure, toast } from "./panels.js";
 import { scene } from "./scenes.js";
 
 const $ = (id) => document.getElementById(id);
@@ -265,12 +265,15 @@ export function waitingNote(ids) {
   if (!who.length) return null;
   $("rewards-new").hidden = false;
   const note = el("p", "reward-note");
-  for (const p of who) {
+  // A big group could fill the screen with these, so the rest are behind one button.
+  const most = who.length > 3 ? 2 : 3;
+  for (const p of who.slice(0, most)) {
     const { length } = pending(p.id);
     const open = button(length === 1 ? `Open your reward from ${p.name}` : `Open ${length} rewards from ${p.name}`, () => openWaiting(p.id), "");
     open.prepend(icon("gift"));
     note.append(open);
   }
+  if (who.length > most) note.append(button(`${who.length - most} more people have one`, () => go("rewards-panel"), ""));
   return note;
 }
 

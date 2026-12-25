@@ -307,6 +307,8 @@ kbd { margin-left: 0.3rem; padding: 0.2rem 0.55rem; border: 1px solid var(--line
 #group-form, #group-picking { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #group-naming { flex: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 1rem 0.7rem; }
+/* Twenty people should not push the list away. */
+#group-picked { flex: none; max-height: 7.6rem; overflow-y: auto; }
 .chips:empty { display: none; }
 .chips button { display: flex; align-items: center; gap: 0.45rem; padding: 0.15rem 0.6rem 0.15rem 0.15rem; border: 0; border-radius: 1.2rem; background: var(--picked); font-size: 0.9rem; }
 .chips .avatar { width: 1.7rem; height: 1.7rem; font-size: 0.8rem; }

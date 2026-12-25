@@ -603,14 +603,18 @@ function settle(id, found, spoke, said) {
   const { members } = contactOf(id) ?? {};
   const those = members ? membersOf(id) : [personOf(id)].filter(Boolean);
   const read = readMarks(found, those);
+  const raised = [];
   for (const p of those) {
     if (!read.has(p.id) && !spoke.has(p.id)) continue;
     const before = levelWith(p.id);
     const level = learn(p.id, { ...read.get(p.id), said, times: timesOf(p.id), person: p, full: isFull(p) });
     if (level !== null) document.dispatchEvent(new CustomEvent("level", { detail: { person: p, level, before } }));
-    if (level > before) celebrate(p, level, face);
+    if (level > before) raised.push([p, level]);
     else if (level !== null) toast(`You and ${p.name} dropped to level ${level}: ${titleOf(p, level)}`);
   }
+  // Several at once in a group get one short line, not a pop-up each.
+  if (raised.length === 1) celebrate(...raised[0], face);
+  else if (raised.length) toast(`New level with ${raised.map(([p]) => p.name).join(", ")}`);
   if (current) portrait($("avatar"), contactOf(current));
   drawStatus();
   if (drawer === "info") moveBond?.();

@@ -362,6 +362,7 @@ function show(state, by) {
   for (const tile of $("call-group").children) {
     const speaking = state === "speaking" && tile.dataset.person === by;
     tile.classList.toggle("speaking", speaking);
+    if (speaking) tile.scrollIntoView({ block: "nearest" });
     if (speaking) $("call-state").textContent = `${tile.querySelector(".name").textContent} is speaking. Talk to interrupt`;
   }
 }
@@ -394,7 +395,8 @@ $("call").addEventListener("click", async () => {
   $("call-group").replaceChildren(...(contact.members ? members.map(tile) : []));
   if (!contact.members) chat.portrait($("call-face"), contact);
   $("call-name").textContent = contact.name;
-  $("call-about").textContent = $("status").textContent;
+  $("call-group").classList.toggle("many", members.length > 6);
+  $("call-about").textContent = contact.members ? `AI group: ${members.length} people and you` : $("status").textContent;
   for (const id of ["call-time", "call-you", "call-them"]) $(id).textContent = "";
   note("");
   setMuted(false);

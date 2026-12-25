@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from companion import keys as key_store
 from companion.cast import write
 from companion.config import Voice
+from companion.groups import MAX_GROUP
 from companion.personalities import Personality
 
 GROQ = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -111,6 +112,12 @@ def choose_voice(
     return best
 
 
+def _searches(person: Personality) -> list[str]:
+    """What to look for. The full description may match little, so each word is tried as well."""
+    voice = (person.voice or "").strip()
+    return list(dict.fromkeys((voice, *voice.split()))) if voice else []
+
+
 def test_line(person: Personality) -> str:
     """Something short in the person's own style, from the sample chat in their file."""
     sample = person.examples[0]["you"] if person.examples else "This is how I sound in our calls."
@@ -146,8 +153,16 @@ class Caller:
     async def pick_up(self, people: Sequence[Personality]) -> dict[str, Any]:
         """What the page needs to start a call. Finds the voice now, so the first words are fast."""
         voices: dict[str, str | None] = {}
-        problem = ""
+        problem = failed = ""
+        try:
+            await self._look_up([p for p in people if not self._pinned(p)])
+        except CallError as exc:
+            # Asking again for each person would only make a big group wait for the same answer.
+            problem = failed = str(exc)
         for person in people:
+            if failed and not self._pinned(person):
+                voices[person.id] = None
+                continue
             # In turn, so that each person in a group gets a voice of their own.
             try:
                 voices[person.id] = (await self._voice(person, voices.values()))["_id"]
@@ -191,7 +206,7 @@ class Caller:
     ) -> dict[str, Any]:
         if not self._fish:
             raise CallError("No Fish Audio key (FISH_API_KEY). Save one in Settings, under Voices")
-        exact = self.chosen().get(person.id, {}).get("id") or person.voice_id
+        exact = self._pinned(person)
         if exact:
             try:
                 return await self._exact(exact, person)
@@ -199,18 +214,28 @@ class Caller:
                 pass  # carry on with the automatic one
         if not (person.voice or "").strip():
             raise CallError(f"Fish Audio: {person.name} has no voice set")
-        # The full description may match little, so each word is looked up as well.
-        searches = dict.fromkeys((person.voice, *person.voice.split()))
-        new = [words for words in searches if words not in self._found]
-        for words, voices in zip(
-            new, await asyncio.gather(*(self._search(words) for words in new)), strict=True
-        ):
-            self._found[words] = voices
-        found = [voice for words in searches for voice in self._found[words]]
+        await self._look_up([person])
+        found = [voice for words in _searches(person) for voice in self._found[words]]
         voice = choose_voice(found, person, taken)
         if voice is None:
             raise CallError(f"Fish Audio: no matching voice for {person.name}")
         return voice
+
+    def _pinned(self, person: Personality) -> str | None:
+        return self.chosen().get(person.id, {}).get("id") or person.voice_id
+
+    async def _look_up(self, people: Sequence[Personality]) -> None:
+        """Finds the voices that could suit these people, a few searches at a time."""
+        if not self._fish:
+            return
+        words = dict.fromkeys(w for p in people for w in _searches(p))
+        turns = asyncio.Semaphore(8)
+
+        async def search(words: str) -> None:
+            async with turns:
+                self._found[words] = await self._search(words)
+
+        await asyncio.gather(*(search(w) for w in words if w not in self._found))
 
     # ---- Voices chosen by hand ----
 
@@ -396,7 +421,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         return JSONResponse({"reason": str(exc)}, status_code=502)
 
     @api.get("/call")
-    async def pick_up(personality: Annotated[list[str], Query(max_length=6)]) -> dict:
+    async def pick_up(personality: Annotated[list[str], Query(max_length=MAX_GROUP)]) -> dict:
         known = people()
         callers = [known[id] for id in dict.fromkeys(personality) if id in known]
         if not callers:

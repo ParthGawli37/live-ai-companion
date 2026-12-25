@@ -163,12 +163,35 @@ class Personality:
 
 
 def group_prompt(
-    group: str, people: Sequence[Personality], shared_rules: str, *, texting: bool = False
+    group: str,
+    people: Sequence[Personality],
+    shared_rules: str,
+    *,
+    others: Sequence[Personality] = (),
+    texting: bool = False,
 ) -> str:
-    names = [p.name for p in people]
+    """`people` can speak in the next lines. The `others` are in the group too, but quiet now."""
+    names = [p.name for p in (*people, *others)]
     listed = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
-    rules = GROUP_RULES.format(group=group, names=listed, first=names[0], second=names[-1])
-    return "\n\n".join([shared_rules.strip(), rules, *(p.part(texting=texting) for p in people)])
+    rules = GROUP_RULES.format(
+        group=group, names=listed, first=people[0].name, second=people[-1].name
+    )
+    parts = [shared_rules.strip(), rules, *(p.part(texting=texting) for p in people)]
+    if others:
+        parts.append(
+            "Also in the group, only reading along right now. They can be talked about but don't "
+            "speak this time:\n" + "\n".join(f"- {p.name}: {p.summary}" for p in others)
+        )
+    return "\n\n".join(parts)
+
+
+def big_group_reminder(speaking: Sequence[Personality]) -> str:
+    """Says who is around now, since a model otherwise lets the same few talk every time."""
+    names = ", ".join(p.name for p in speaking)
+    return (
+        f"(Around right now: {names}. Only they write now. Two to four of them do, starting with "
+        "whoever was asked or cares most. Don't go through them one by one.)"
+    )
 
 
 def read(path: Path) -> Personality:

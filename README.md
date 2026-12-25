@@ -87,9 +87,11 @@ Levels and memories are saved in your browser, like your chats. They are sent al
 
 ## Groups
 
-Press **New chat**, then **New group**, pick two to six personalities and give the group a name. There are no ready-made groups. They talk to each other as well as to you: they answer, quote and react to one another, and those with nothing to say stay quiet. If you go quiet with the group open, they carry on once without you after about half a minute. Say a name to ask one of them. Click the group's name at the top to change or delete it.
+Press **New chat**, then **New group**, pick two to twenty personalities and give the group a name. There are no ready-made groups. They talk to each other as well as to you: they answer, quote and react to one another, and those with nothing to say stay quiet. If you go quiet with the group open, they carry on once without you after about half a minute. Say a name to ask one of them. Click the group's name at the top to change or delete it.
 
 The phone button in a group starts a group call. Everyone is on it, each with a voice of their own when Fish Audio has enough that fit, and the one speaking lights up.
+
+In a group of more than six, up to six are around for each message: whoever you ask by name, those already talking, those whose subject it is, and those who have been quiet longest. The others join in over time.
 
 One model writes for the whole group, so each message you send uses one request however many are in it, and carrying on uses one more. Turn that off with **They can text first** in Settings. In a call, each time you speak uses one listening request, as in a call with one person. If nobody speaks for a few seconds they go on by themselves, at most twice in a row.
 

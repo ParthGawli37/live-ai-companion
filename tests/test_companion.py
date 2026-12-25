@@ -9,6 +9,7 @@ import sys
 import sysconfig
 import tomllib
 from pathlib import Path
+from random import Random
 
 import httpx
 import pytest
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from companion import NAME, ollama
 from companion.config import ConfigError, Route, Settings, find_places, load
+from companion.groups import choose_speakers
 from companion.keys import from_sentinel, gather
 from companion.launcher import COMMANDS, install, update_commands
 from companion.personalities import (
@@ -558,7 +560,7 @@ def test_a_group_answers_together_in_one_request(tmp_path):
         client.post("/api/chat", json={"messages": HI, **group})
         client.post("/api/chat", json={"messages": [], "nudge": "open", **group})
         client.post("/api/chat", json={"messages": HI, "call": True, **group})
-        too_many = client.post("/api/chat", json={"messages": HI, "group": ["zed"] * 7})
+        too_many = client.post("/api/chat", json={"messages": HI, "group": ["zed"] * 21})
     assert len(sent) == 3
     typed, nudged, spoken = (body["messages"] for body in sent)
     assert typed[0]["content"].startswith("shared")
@@ -620,13 +622,42 @@ def test_statuses_take_one_request_and_their_author_remembers_them():
     assert "called Dana X." in sent[1]
 
 
+def test_a_big_group_takes_turns():
+    people, _ = read_all([ROOT / "personalities"])
+    members = sorted(people.values(), key=lambda p: p.id)[:20]
+
+    def chosen(*messages, seed=1):
+        chat = [{"role": role, "content": text} for role, text in messages]
+        return [p.name for p in choose_speakers(members, chat, Random(seed))]
+
+    small = members[:6]
+    assert choose_speakers(small, [{"role": "user", "content": "hi"}]) == small
+
+    asked = [members[12].name, members[17].name]
+    assert set(chosen(("user", f"{asked[0].lower()} and {asked[1]}, thoughts?"))[:2]) == set(asked)
+
+    a, b = (p.name for p in members[3:5])
+    after = chosen(("user", "hi"), ("assistant", f"{a}: hey\n{a} > {b}: you?"), ("user", "lol"))
+    assert {a, b} <= set(after)
+    assert len(after) == len(set(after)) == 6
+
+    # Whatever is said, everyone gets a turn before long.
+    chat, seen = [], set()
+    for turn in range(20):
+        chat.append(("user", "what's up"))
+        now = chosen(*chat, seed=turn)
+        seen.update(now)
+        chat.append(("assistant", "\n".join(f"{name}: hey" for name in now[:3])))
+    assert seen == {p.name for p in members}
+
+
 def test_shipped_groups_leave_room_for_the_chat():
     people, _ = read_all([ROOT / "personalities"])
-    longest = sorted(people.values(), key=lambda p: -len(p.part(texting=True)))[:6]
+    longest = sorted(people.values(), key=lambda p: -len(p.part(texting=True)))[:20]
     settings = load(ROOT / "config.toml")
     rules = settings.system_prompt + settings.texting
     # About 4 characters a token. Groq's free limit is 8000 tokens a minute.
-    assert len(group_prompt("G", longest, rules, texting=True)) < 14_000
+    assert len(group_prompt("G", longest[:6], rules, others=longest[6:], texting=True)) < 14_000
 
 
 def test_install_writes_the_command_for_windows(tmp_path):

@@ -4,7 +4,7 @@ import { el, icon } from "./format.js";
 import { back, go, sure } from "./panels.js";
 
 const $ = (id) => document.getElementById(id);
-const MOST = 6; // the same limit as in server.py
+const MOST = 20; // the same limit as in groups.py
 
 export const groups = load();
 

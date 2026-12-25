@@ -326,6 +326,18 @@ def test_a_password_store_that_fails_is_reported(call, vault, monkeypatch):
     assert page.get("/api/fish-key").json()["saved"] is False
 
 
+def test_a_big_group_call_does_not_repeat_a_failed_search(call, tmp_path):
+    ids = [f"p{i}" for i in range(20)]
+    for id in ids:
+        (tmp_path / f"{id}.toml").write_text(PERSON + 'voice="male"')
+    page, sent = call({"/model": lambda r: httpx.Response(429)})
+    status = page.get("/api/call", params={"personality": ids}).json()
+    assert set(status["voices"]) == set(ids) and not any(status["voices"].values())
+    assert "free limit" in status["problem"]
+    assert len(sent) == 1
+    assert page.get("/api/call", params={"personality": [*ids, "zed"]}).status_code == 422
+
+
 def test_a_group_call_gives_each_person_a_voice_of_their_own(call, tmp_path):
     (tmp_path / "ann.toml").write_text(PERSON.replace("Zed", "Ann") + 'voice="old male"')
     voices = library(voice("best", "Old Tom", ["male"]), voice("next", "Dan", ["male"]))

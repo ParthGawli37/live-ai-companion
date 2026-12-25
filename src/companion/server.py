@@ -29,6 +29,7 @@ from companion.bonds import Bond, bond_prompt, score_reminder
 from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.cast import Cast, cast_routes
 from companion.config import ConfigError, Settings, find_places, load
+from companion.groups import MAX_GROUP, choose_speakers
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.ollama import listening
@@ -36,6 +37,7 @@ from companion.personalities import (
     GROUP_CALL_REMINDER,
     GROUP_REMINDER,
     Picture,
+    big_group_reminder,
     card_pictures,
     conversation,
     group_prompt,
@@ -64,7 +66,6 @@ GROUP_NUDGES = {
     "new lines. Answer the last thing a member said, or take it somewhere new. "
     "Don't ask where they went, and leave them an easy way back in.)",
 }
-MAX_GROUP = 6
 
 
 class Pages(StaticFiles):
@@ -149,6 +150,8 @@ def create_app(
         person = people.get(request.personality or settings.personality)
         messages = [m.model_dump() for m in request.messages]
         members = [people[id] for id in dict.fromkeys(request.group) if id in people]
+        # In a big group a few speak each time, which keeps the request small.
+        speaking = choose_speakers(members, messages)
         if request.nudge:
             nudges = GROUP_NUDGES if members else NUDGES
             messages.append({"role": "user", "content": nudges[request.nudge]})
@@ -161,7 +164,10 @@ def create_app(
         if members:
             reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
             messages.append({"role": "user", "content": reminder})
-        speaking = members or ([person] if person else [])
+            if len(speaking) < len(members):
+                messages.append({"role": "user", "content": big_group_reminder(speaking)})
+        else:
+            speaking = [person] if person else []
         # A message nobody asked for has nothing to score.
         if not request.nudge:
             reminder = score_reminder(speaking, request.bonds, group=bool(members))
@@ -170,7 +176,13 @@ def create_app(
         history = conversation(messages)
         if members:
             name = " ".join(request.group_name.split()) or "Group"
-            system = group_prompt(name, members, rules, texting=not request.call)
+            system = group_prompt(
+                name,
+                speaking,
+                rules,
+                others=[p for p in members if p not in speaking],
+                texting=not request.call,
+            )
             # Describing several people takes room, so a little less of the chat is sent.
             history = recent(history, settings.history_chars * 2 // 3)
         else:

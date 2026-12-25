@@ -1,8 +1,8 @@
-// The window to add a person, change one you added, or delete anyone.
+// The panel to add a person or change one you added, and deleting and bringing back anyone.
 import { el } from "./format.js";
+import { back, go, sure, toast } from "./panels.js";
 
 const $ = (id) => document.getElementById(id);
-const dialog = $("person");
 const form = $("person-form");
 const field = form.elements;
 const SIDE = 400; // pictures are saved as squares of this many pixels
@@ -48,22 +48,16 @@ function drawBasis() {
   $("person-real").firstChild.textContent = basis === "character" ? "Character's full name" : "Their full name";
 }
 
-// `on` has draw(node, person), saved(id) and removed(person). Leave `person` out to add someone.
+// `on` has draw(node, person) and saved(id). Leave `person` out to add someone.
 export async function editPerson(person, on) {
   editing = person;
   handlers = on;
   picture = null;
   form.reset();
   $("person-hint").textContent = "";
-  $("person-delete").hidden = !person;
-  $("person-delete").textContent = `Delete ${person?.name}`;
-  $("person-fields").hidden = Boolean(person && !person.own);
-  $("person-save").hidden = $("person-fields").hidden;
-  $("person-save").textContent = person ? "Save" : "Add";
-  $("person-title").textContent = !person ? "New person" : person.name;
-  $("person-about").textContent =
-    person && !person.own ? `${person.summary}. ${person.name} came with the app, so there is nothing to change here.` : "";
-  if (person?.own) {
+  $("person-save").textContent = person ? "Save" : "Add contact";
+  $("person-title").textContent = person ? "Edit contact" : "New contact";
+  if (person) {
     try {
       const saved = await ask("GET", path(person.id));
       for (const name of ["name", "summary", "inspired_by", "character_from", "speech", "accent", "texting"]) {
@@ -80,11 +74,11 @@ export async function editPerson(person, on) {
   }
   drawBasis();
   drawPicture();
-  dialog.showModal();
+  go("person");
 }
 
 // Cuts the middle square out of a picture and makes it small enough to keep.
-async function shrink(file) {
+export async function shrink(file) {
   const image = await createImageBitmap(file);
   const side = Math.min(image.width, image.height);
   const canvas = Object.assign(el("canvas"), { width: SIDE, height: SIDE });
@@ -114,11 +108,9 @@ $("person-no-picture").addEventListener("click", () => {
 });
 field.based_on.addEventListener("change", drawBasis);
 field.name.addEventListener("input", drawPicture);
-$("person-cancel").addEventListener("click", () => dialog.close());
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if ($("person-fields").hidden) return;
   const text = (name) => field[name].value.trim();
   const draft = { voice: field.sex.value && `${text("sound")} ${field.sex.value}`.trim() };
   for (const name of ["name", "based_on", "inspired_by", "character_from", "summary", "speech", "accent", "texting"]) {
@@ -129,7 +121,7 @@ form.addEventListener("submit", async (event) => {
   $("person-save").disabled = true;
   try {
     const id = editing ? (await ask("PUT", path(editing.id), draft), editing.id) : (await ask("POST", "", draft)).id;
-    dialog.close();
+    back();
     await handlers.saved(id);
   } catch (error) {
     $("person-hint").textContent = error.message;
@@ -138,27 +130,20 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
-$("person-delete").addEventListener("click", async () => {
-  const button = $("person-delete");
-  if (button.classList.toggle("sure")) {
-    button.textContent = "Click again to delete";
-    $("person-hint").textContent = "You can bring them and your chat back in Settings.";
-    return;
-  }
+export async function deletePerson(person, removed) {
+  const text = "You can bring them and your chat back in Settings, under Privacy.";
+  if (!(await sure(`Delete ${person.name}?`, text, "Delete contact"))) return;
   try {
-    await ask("DELETE", path(editing.id));
-    dialog.close();
-    await handlers.removed(editing);
+    await ask("DELETE", path(person.id));
+    await removed(person);
   } catch (error) {
-    button.textContent = `Delete ${editing.name}`;
-    $("person-hint").textContent = error.message;
+    toast(error.message);
   }
-});
-dialog.addEventListener("close", () => $("person-delete").classList.remove("sure"));
+}
 
 // The list in Settings. `on` has draw, back(person) and erased(person).
 export function drawDeleted(people, on) {
-  $("deleted").hidden = !people.length;
+  $("deleted-count").textContent = people.length || "None";
   $("deleted").querySelector("ul").replaceChildren(
     ...people.map((person) => {
       const row = el("li");
@@ -170,7 +155,7 @@ export function drawDeleted(people, on) {
         button.type = "button";
         button.addEventListener("click", async () => {
           try {
-            await run(button);
+            await run();
           } catch (error) {
             $("deleted-hint").textContent = error.message;
           }
@@ -186,11 +171,9 @@ export function drawDeleted(people, on) {
       );
       if (person.own) {
         row.append(
-          act("Delete forever", async (button) => {
-            if (button.classList.toggle("sure")) {
-              button.textContent = "Sure? This also deletes your chat";
-              return;
-            }
+          act("Delete forever", async () => {
+            const text = "This also deletes your chat with them. It cannot be undone.";
+            if (!(await sure(`Delete ${person.name} forever?`, text, "Delete forever"))) return;
             await ask("DELETE", `${path(person.id)}/forever`);
             await on.erased(person);
           }),
@@ -199,5 +182,5 @@ export function drawDeleted(people, on) {
       return row;
     }),
   );
-  $("deleted-hint").textContent = "";
+  $("deleted-hint").textContent = people.length ? "" : "Nobody is deleted.";
 }

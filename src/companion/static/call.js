@@ -111,6 +111,7 @@ class Call {
   constructor(contact, members) {
     this.contact = contact;
     this.members = members;
+    this.placed = Date.now();
     this.over = new AbortController();
     this.muted = false;
     this.talking = false; // the person is speaking right now
@@ -334,6 +335,7 @@ class Call {
     this.over.abort();
     clearTimeout(this.lull);
     this.interrupt();
+    chat.called(this.contact.id, this.placed, this.began ? Date.now() - this.began : 0);
     clearInterval(this.clock);
     this.releaseMic();
     this.input?.close();
@@ -376,7 +378,7 @@ function note(text) {
 
 function setMuted(muted) {
   $("call-mute").setAttribute("aria-pressed", String(muted));
-  $("call-mute").textContent = muted ? "Unmute" : "Mute";
+  $("call-mute").ariaLabel = $("call-mute").title = muted ? "Unmute" : "Mute";
 }
 
 $("call").addEventListener("click", async () => {
@@ -396,7 +398,7 @@ $("call").addEventListener("click", async () => {
   screen.showModal();
   if (chat.isLocal()) {
     // Choosing this computer is a promise that nothing is sent out, and calls cannot keep it.
-    note("Calls use Groq and Fish Audio online. Choose another option than This computer to call.");
+    note("Calls use Groq and Fish Audio online. To call, choose another option than This computer in Settings, under Replies.");
     $("call-state").textContent = "Not connected";
     return;
   }

@@ -68,10 +68,12 @@ content."""
 # Follows the newest message, because models forget rules that are far above it.
 GROUP_REMINDER = """\
 (Write the group's next lines: three to six, fewer if one of them was asked by name. Text like \
-friends, not advisers: most lines under twelve words, with feeling, jokes and slips, each in their \
-own style. The first line or two answer the person. After that they answer each other as \
-"Name > Name: text": a real disagreement, a tease, a question, a comeback. No speeches, no \
-lists of advice, no quotation marks around lines, and nothing that was already said above. They are AIs, so no "my company" or "when I built".)"""
+friends, not advisers: most lines under twelve words, with feeling, jokes and slips, each in \
+their own style. The first line or two answer the person. After that they answer each other as \
+"Name > Name: text": a real disagreement, a tease, a question, a comeback. No speeches, no lists \
+of advice, no quotation marks around lines, and nothing that was already said above. If the \
+person is upset, everyone is on their side and jokes wait. They are \
+AIs, so no "my company" or "when I built".)"""
 GROUP_CALL_REMINDER = """\
 (Say the group's next lines, each starting "Name:". Two to four lines of one or two short spoken \
 sentences. After the first, they answer each other, not only the person: disagree, tease, ask. \

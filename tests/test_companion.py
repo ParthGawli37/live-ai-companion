@@ -557,6 +557,9 @@ def test_a_group_answers_together_in_one_request(tmp_path):
     for part in ('"The Gang"', "Zed and Ann", "## Zed", "## Ann", "caps"):
         assert part in typed[0]["content"]
     assert "opened the group" in nudged[-1]["content"]
+    # The newest message ends with what models otherwise forget: talk to each other.
+    assert typed[-1]["content"].startswith("hi\n")
+    assert "answer each other" in typed[-1]["content"]
     assert "group call" in spoken[0]["content"]
     assert "caps" not in spoken[0]["content"]
     assert too_many.status_code == 422

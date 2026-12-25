@@ -132,7 +132,7 @@ function doing(id) {
 function drawContacts() {
   const wanted = $("search").value.trim().toLowerCase();
   const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? p.made ?? 0;
-  const known = (p) => [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""}`).join(" ");
+  const known = (p) => [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""} ${x.character_from ?? ""}`).join(" ");
   const shown = [...groups, ...people]
     .filter((p) => known(p).toLowerCase().includes(wanted))
     .sort((a, b) => latest(b) - latest(a));

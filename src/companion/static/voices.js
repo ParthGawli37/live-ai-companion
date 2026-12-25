@@ -258,10 +258,20 @@ function row(person) {
   });
   test.setAttribute("aria-label", `Test ${person.name}'s voice`);
   test.hidden = !person.voice;
-  node.append(el("strong", "", person.name), test, el("span", "", person.about));
+
+  const editor = voiceCard(person, isLocal);
+  editor.hidden = true;
+  const change = button("plain", "Change voice", () => {
+    editor.hidden = !editor.hidden;
+    change.textContent = editor.hidden ? "Change voice" : "Close editor";
+    if (!editor.hidden) editor.querySelector("input")?.focus();
+  });
+  change.setAttribute("aria-label", `Change ${person.name}'s voice from Settings`);
+
+  node.append(el("strong", "", person.name), test, change, el("span", "", person.about));
   node.append(el("span", "small", kind(person)), el("span", "small", person.style && `Speaks: ${person.style}`));
   if (person.voice) node.append(el("span", "small", `Voice: ${person.voice.title}`), el("code", "", person.voice.id));
-  node.append(status);
+  node.append(status, editor);
   return node;
 }
 

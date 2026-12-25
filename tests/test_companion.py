@@ -20,7 +20,7 @@ from companion.launcher import COMMANDS, install, update_commands
 from companion.personalities import conversation, group_prompt, pictures, read_all
 from companion.router import Router, recent
 from companion.server import create_app
-from companion.status import read_posts, status_prompt
+from companion.status import read_posts, status_messages
 
 ROOT = Path(__file__).parents[1]
 HI = [{"role": "user", "content": "hi"}]
@@ -571,12 +571,12 @@ def test_statuses_differ_by_person_and_real_people_get_no_made_up_news():
     assert {p.posts for p in people.values()} == {"often", "sometimes", "rarely"}
     subjects = [subject for p in people.values() for subject in p.posts_about]
     assert len(subjects) == len(set(subjects)) and all(p.posts_about for p in people.values())
-    prompt = status_prompt(
+    system, ask = status_messages(
         [(people["musk"], ["old post"]), (people["sheldon"], [])], pick=lambda subjects: subjects[0]
     )
-    assert "Never make up news" in prompt
-    assert people["musk"].posts_about[0] in prompt and people["sheldon"].posts_about[0] in prompt
-    assert "old post" in prompt
+    assert "Never make up news" in system
+    assert people["musk"].posts_about[0] in ask and people["sheldon"].posts_about[0] in ask
+    assert "old post" in ask
 
 
 def test_only_people_who_were_asked_get_a_status():

@@ -39,6 +39,14 @@ that happened to them, and never write as if quoting them.
 - Nothing about politics, elections, named living people, companies or money advice. Nothing \
 romantic or sexual."""
 
+REMINDER = """\
+{count} lines in all, exactly one for each. Someone who knows them should guess who wrote it. What \
+stands after a name above is only a hint: turn it into one odd, concrete thought in a sentence or \
+two, and never name or explain it. No brackets.
+Dull: "grateful for the little things". Good: "the lift was already there when i pressed the \
+button. i am unstoppable". Dull: "We must stand up for shy people." Good: "if you rehearsed your \
+coffee order in the queue, sit with me". Write new ones, as specific as the good ones."""
+
 Post = Annotated[str, Field(min_length=1, max_length=LONGEST)]
 
 
@@ -52,19 +60,35 @@ class StatusRequest(BaseModel):
     route: str | None = None
 
 
-def status_prompt(
+def status_messages(
     posters: Sequence[tuple[Personality, Sequence[str]]], pick: Callable = random.choice
-) -> str:
-    parts = [RULES.format(first=posters[0][0].name)]
-    for person, before in posters:
+) -> tuple[str, str]:
+    """What the model is told, and what it is asked. Small models follow the end of a prompt best,
+    so each person's subject and the main rules are in the question."""
+    system = [RULES.format(first=posters[0][0].name)]
+    for person, _ in posters:
         part = person.part(texting=True)
+        if person.examples:
+            # A real sample shows their typing better than a description does.
+            part += f"\nSample of their typing: {' '.join(person.examples[0]['you'].split())}"
+        system.append(part)
+    system.append(f"It is {datetime.now():%A, %H:%M}.")
+    ask = ["Write the status updates now, one line each:"]
+    for person, before in posters:
+        line = f"- {person.name}"
         if person.posts_about:
-            part += f"\nThis post: {pick(person.posts_about)}."
+            line += f": {pick(person.posts_about)}"
         if before:
-            part += "\nPosted lately, so write something different: " + " / ".join(before)
-        parts.append(part)
-    parts.append(f"It is {datetime.now():%A, %H:%M}.")
-    return "\n\n".join(parts)
+            line += f" Not like the last ones: {' / '.join(before)}"
+        ask.append(line)
+    ask.append(REMINDER.format(count=len(posters)))
+    real = [p.name for p, _ in posters if p.inspired_by and not p.character_from]
+    if real:
+        ask.append(
+            f"For {', '.join(real)}: opinions, jokes and questions only. Nothing about their home, "
+            "pets, family, day, work or anything they did, because it would not be true."
+        )
+    return "\n\n".join(system), "\n".join(ask)
 
 
 def read_posts(text: str, people: Sequence[Personality]) -> list[dict[str, str]]:
@@ -72,10 +96,10 @@ def read_posts(text: str, people: Sequence[Personality]) -> list[dict[str, str]]
     by_name = {p.name.casefold(): p.id for p in people}
     found: dict[str, str] = {}
     for line in text.splitlines():
-        # Models like to add a bullet or bold the name.
         name, colon, post = line.partition(":")
         id = by_name.get(re.sub(r"^[\s*_-]+|[\s*_]+$", "", name).casefold())
-        post = post.lstrip("* ").strip(' "“”')
+        # Models like to add a bullet or bold the name, and a remark in brackets at the end.
+        post = re.sub(r"\s*\[[^\]]*\]\s*$", "", post).lstrip("* ").strip(' "“”')
         if id and colon and post and len(post) <= LONGEST:
             found.setdefault(id, post)
     return [{"by": id, "text": post} for id, post in found.items()]
@@ -91,9 +115,9 @@ def status_routes(router: Router, people: Callable[[], Mapping[str, Personality]
         if not posters:
             raise HTTPException(404, "None of them are here any more.")
         text = ""
-        ask = [{"role": "user", "content": "Write the status updates now."}]
+        system, ask = status_messages(posters)
         async for event in router.reply(
-            ask, request.route, system=status_prompt(posters), temperature=0.95
+            [{"role": "user", "content": ask}], request.route, system=system, temperature=0.95
         ):
             if event["type"] == "token":
                 text += event["text"]

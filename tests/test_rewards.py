@@ -68,6 +68,7 @@ def test_the_place_survives_a_messy_answer():
         "say": "Nice.",
         "add": {"emoji": "🪑", "name": "a chair"},
     }
+    assert read_place("ADD: 🌱 Small fern.")["add"] == {"emoji": "🌱", "name": "Small fern"}
     assert read_place("I like it") == {"say": "", "add": None}
 
 

@@ -66,25 +66,41 @@ their own voice. It is plainly fiction.
 {past}
 {step}"""
 STORY_NEXT = """\
-Write the {which} scene: 70 to 120 words that follow from the last choice and change the \
-situation, with at least one spoken line by {name}. Then three choices that lead to clearly \
-different things, each under twelve words, on their own lines:
+Write the {which} scene: 70 to 110 words in short paragraphs with an empty line between them. \
+{follow} Something new must happen, with one odd and exact object in it. {name} speaks at least \
+twice, in quotation marks within the story, never as "{name}: ...". Little mood or scenery. The \
+person is "you", and there is no "I" outside the quotation marks. Then three choices that lead to \
+clearly different things, each under twelve words, on their own lines:
 1) ...
 2) ...
 3) ...
 Nothing after the choices and no headings."""
 STORY_END = """\
-Write the ending: 90 to 150 words that follow from the choices the person made, use something from \
-an earlier scene and close with a line by {name}. Start with a line "Ending: " and a title of two \
-to five words for this ending. No choices and no headings."""
+Write the ending: 90 to 140 words in short paragraphs with an empty line between them. It follows \
+from the last choice, solves the mystery or the trouble the story began with, brings back \
+something from an earlier scene and closes with a line that only {name} would say. The person is \
+"you", and there is no "I" outside the quotation marks. Start with a line "Ending: " and a title \
+of two to five words for this ending. No choices and no headings."""
 
 POWER_ASK = """\
 Use your special power on this, "{title}": {does}.
-Do exactly that, in your own voice, in under 180 words. Be truly useful and specific to what they \
-wrote. Plain text in short paragraphs or numbered lines, no headings and no greeting.
+Do exactly that in under 130 words, for this one person and what they wrote. Talk to them as \
+"you", the way you would to a friend across the table: plain words, your own opinions and \
+humour, no report language, no general advice. Short paragraphs or numbered lines, no headings, \
+no greeting.
 
 What they gave you:
 {text}"""
+
+# Follows every question, because small models forget the description far above it.
+VOICE = """
+
+Whatever {name} says must sound like this: {speech}"""
+
+FOLLOW = (
+    "Begin inside exactly the situation above, with its people and things.",
+    "It shows what the last choice led to, which is not what anyone expected.",
+)
 
 PLACE_ASK = """\
 You and the person are building a place together: {place}, with {rooms}. In it already: {things}.
@@ -224,7 +240,8 @@ def read_scene(text: str) -> dict:
 
 def read_place(text: str) -> dict:
     said = re.search(r"SAY:\s*(.+)", text, re.IGNORECASE)
-    added = re.search(r"ADD:\s*([^|\n]+)\|\s*([^|\n]+)", text, re.IGNORECASE)
+    # Some models leave out the bar between the emoji and the name.
+    added = re.search(r"ADD:\s*([^\w\s|]+)[\s|]+([^|\n]+)", text, re.IGNORECASE)
     thing = None
     if added:
         emoji, name = added[1].strip(), added[2].strip(' *."“”')
@@ -243,8 +260,14 @@ def story_ask(name: str, story: Mapping, past: Sequence[Scene]) -> str:
         premise=story["premise"],
         name=name,
         past=f"\nThe story so far:\n{told}\n" if past else "",
-        step=step.format(name=name, which="" if last else which[len(past)]),
+        step=step.format(
+            name=name, which="" if last else which[len(past)], follow=FOLLOW[bool(past)]
+        ),
     )
+
+
+def voice_of(person: Personality) -> str:
+    return VOICE.format(name=person.name, speech=person.speech)
 
 
 def reward_routes(
@@ -268,7 +291,7 @@ def reward_routes(
     async def write(ask: Ask, person: Personality, question: str) -> str:
         text = ""
         async for event in router.reply(
-            [{"role": "user", "content": question}],
+            [{"role": "user", "content": question + voice_of(person)}],
             ask.route,
             system=person.prompt(FRIENDS.format(name=person.name)),
             temperature=person.temperature,

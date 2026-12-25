@@ -7,8 +7,6 @@ list there: the built-in files come back with every update, and anyone can be br
 
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import re
 import tomllib
@@ -22,6 +20,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from companion.bonds import top_level
+from companion.files import decode_picture, write
+from companion.library import Choice, Library
 from companion.personalities import (
     DELETED,
     Personality,
@@ -32,7 +32,6 @@ from companion.personalities import (
     read_all,
 )
 
-MAX_PICTURE = 1_000_000
 # Names Windows does not allow for a file, whatever its ending.
 RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)")
 
@@ -89,10 +88,6 @@ class Draft(BaseModel):
         }
 
 
-class NewPicture(BaseModel):
-    picture: str  # a JPEG in base64, or "" to go back to the picture they came with
-
-
 def as_toml(fields: Mapping[str, object]) -> str:
     """Enough TOML for a personality file. Empty values are left out."""
 
@@ -108,16 +103,9 @@ def as_toml(fields: Mapping[str, object]) -> str:
     return "# Made in the app. You can also edit this file by hand.\n" + "".join(lines)
 
 
-def write(path: Path, content: bytes) -> None:
-    """Replaces a file in one step, so a crash never leaves half of one."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fresh = path.with_name(f"_new-{path.name}")
-    fresh.write_bytes(content)
-    fresh.replace(path)
-
-
 class Cast:
-    def __init__(self, folders: tuple[Path, ...], default: str) -> None:
+    def __init__(self, folders: tuple[Path, ...], default: str, library: Library) -> None:
+        self._library = library
         self._folders = folders
         self._own = folders[-1] if folders else None
         self._default = default
@@ -134,22 +122,26 @@ class Cast:
             )
 
         def replaced(face: Picture | None) -> bool:
-            """A picture of the user's own is on the cards too, instead of the built-in ones."""
+            """A picture file of the user's own is on the cards too, instead of the built-in ones.
+            The library is not, or the cards would change with every new profile picture."""
             return face is not None and face.path.parent == self._own
 
         def about(p: Personality) -> dict:
             face = faces.get(p.id)
+            library = self._library.about(p.id)
+            saved = self._library.link(p.id, library["shown"], "face")
             return {
                 "id": p.id,
                 "name": p.name,
                 "summary": p.summary,
                 "inspired_by": p.inspired_by,
                 "character_from": p.character_from,
-                "picture": picture_link(p.id, face),
-                "picture_credit": face.credit if face else None,
+                "picture": saved or picture_link(p.id, face),
+                "picture_credit": face.credit if face and not saved else None,
+                "library": library,
                 "shots": [] if replaced(face) else shots.get(p.id, []),
                 "drawn": not replaced(face),
-                "own_picture": replaced(face),
+                "own_picture": bool(saved) or replaced(face),
                 "top_level": top_level(p),
                 "age": p.age,
                 "romance": p.romance,
@@ -181,15 +173,17 @@ class Cast:
         fields = {**self._read_own(id), **draft.fields()}
         self._check_name(draft.name, but=id)
         self._save(id, fields, draft.picture)
+        if draft.picture is not None:
+            self._library.choose(id, Choice(shown="", switch=False))
 
-    def change_picture(self, id: str, picture: str) -> None:
-        """Works for everyone: the own folder comes last, so its picture is the one shown."""
+    def original_picture(self, id: str) -> None:
+        """Goes back to the picture they came with. The library keeps the user's pictures."""
         if id not in read_all(self._folders)[0]:
             raise HTTPException(404, "They are not here any more. Reload the page.")
-        image = decode_picture(picture) if picture else None
-        self._remove_pictures(id)
-        if image:
-            write(self._own / f"{id}.jpg", image)
+        if self._library.shelf(id).shown:
+            self._library.choose(id, Choice(shown="", switch=False))
+        if not self._is_own(id):
+            self._remove_pictures(id)
 
     def delete(self, id: str) -> None:
         people, _ = read_all(self._folders)
@@ -211,6 +205,7 @@ class Cast:
         if id not in deleted(self._folders) or not self._is_own(id):
             raise HTTPException(404, "Only someone you added and deleted can be erased.")
         self._remove_pictures(id)
+        self._library.forget(id)
         (self._own / f"{id}.toml").unlink()
         self._set_deleted([other for other in deleted(self._folders) if other != id])
 
@@ -262,16 +257,6 @@ class Cast:
         return id
 
 
-def decode_picture(text: str) -> bytes:
-    try:
-        image = base64.b64decode(text, validate=True)
-    except (binascii.Error, ValueError):
-        image = b""
-    if not image.startswith(b"\xff\xd8\xff") or len(image) > MAX_PICTURE:
-        raise HTTPException(422, "That picture could not be used. Try another one.")
-    return image
-
-
 def picture_link(id: str, picture: Picture | None) -> str | None:
     if not picture:
         return None
@@ -284,6 +269,7 @@ def cast_routes(cast: Cast) -> APIRouter:
     api.get("")(cast.everyone)
     api.get("/{id}")(cast.details)
     api.delete("/{id}", status_code=204)(cast.delete)
+    api.delete("/{id}/picture", status_code=204)(cast.original_picture)
     api.put("/{id}/back", status_code=204)(cast.bring_back)
     api.delete("/{id}/forever", status_code=204)(cast.erase)
 
@@ -294,9 +280,5 @@ def cast_routes(cast: Cast) -> APIRouter:
     @api.put("/{id}", status_code=204)
     def change(id: str, draft: Draft) -> None:
         cast.change(id, draft)
-
-    @api.put("/{id}/picture", status_code=204)
-    def change_picture(id: str, new: NewPicture) -> None:
-        cast.change_picture(id, new.picture)
 
     return api

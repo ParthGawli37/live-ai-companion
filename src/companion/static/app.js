@@ -2,12 +2,13 @@ import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
+import { addPictures, pictureCard, turnPictures } from "./library.js";
 import { back, covered, go, iconButton, openMenu, personRow, place, sure, toast } from "./panels.js";
-import { changePicture, deletePerson, drawDeleted, editPerson } from "./people.js";
-import { dropOn, pickPicture } from "./picture.js";
+import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
+import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
-import { showing, startStatus } from "./status.js";
+import { draw as drawUpdates, showing, startStatus } from "./status.js";
 import { Turns } from "./turns.js";
 import { voiceCard } from "./voices.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
@@ -566,9 +567,11 @@ const historyOf = (id, words = forModel) =>
 const about = ({ status }) => (status ? `(Replying to your status update "${status}") ` : "");
 
 // Tells the server who should answer.
+const saidIn = ({ text, photo }) => (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
+
 function answering(id) {
   const { name, members } = contactOf(id);
-  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map((p) => p.text), together: together(id) };
+  const them = members ? { group: membersOf(id).map((p) => p.id), group_name: name } : { personality: id, posted: showing(id).slice(-5).map(saidIn), together: together(id) };
   const bonds = Object.fromEntries((members ? them.group : [id]).map((one) => [one, forServer(one, timesOf(one))]));
   return { ...them, your_name: me.name, bonds };
 }
@@ -1037,25 +1040,36 @@ function openDrawer(what) {
   }
 }
 
-async function setPicture(p, chosen) {
-  try {
-    await changePicture(p, chosen);
-    await loadPeople();
-  } catch (error) {
-    return toast(error.message);
-  }
+// Loads everyone again after a picture changed, and draws what shows them.
+async function redrawPictures() {
+  await loadPeople();
   if (current) {
     portrait($("avatar"), contactOf(current));
     drawChat();
   }
   drawContacts();
-  if (drawer === "info") drawInfo();
-  toast(chosen ? "Picture changed. It is saved on this computer only." : "Picture put back");
+  drawUpdates();
+  if (drawer !== "info") return;
+  const { scrollTop } = $("info");
+  drawInfo();
+  $("info").scrollTop = scrollTop;
 }
 
-async function choosePicture(p, file) {
-  const chosen = await pickPicture(p.name, file);
-  if (chosen) await setPicture(p, chosen);
+async function choosePicture(p, files = []) {
+  // A picture chosen here shows at once. More than one goes into their pictures.
+  const show = files.length < 2;
+  if (!(await addPictures(p, { files, several: !show, show }))) return;
+  await redrawPictures();
+  toast("Saved on this computer only");
+}
+
+async function firstPicture(p) {
+  try {
+    await originalPicture(p);
+    await redrawPictures();
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 function pictureButtons(p) {
@@ -1068,7 +1082,7 @@ function pictureButtons(p) {
     row.append(button);
   };
   add("Change picture", () => choosePicture(p), icon("camera"));
-  if (p.own_picture) add(p.own ? "Remove" : "Use the original", () => setPicture(p, ""));
+  if (p.own_picture) add("Use the original", () => firstPicture(p));
   return row;
 }
 
@@ -1084,7 +1098,7 @@ function drawInfo() {
   top.append(picture, el("h2", "", p.name), el("p", "", p.members ? `Group, ${membersOf(p.id).length} people and you` : describe(p)));
   if (!p.members) {
     top.append(pictureButtons(p));
-    dropOn(top, (file) => (file ? choosePicture(p, file) : toast("Copy the picture instead, then choose Change picture and press Ctrl+V.")));
+    dropOn(top, (files) => (files.length ? choosePicture(p, files) : toast("Copy the picture instead, then choose Change picture and press Ctrl+V.")));
   }
   const quick = el("div", "quick");
   const add = (name, label, act) => {
@@ -1127,7 +1141,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
-    nodes.push(about, voiceCard(p, staysLocal), ...cards);
+    nodes.push(about, pictureCard(p, redrawPictures), voiceCard(p, staysLocal), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");
@@ -1375,9 +1389,12 @@ async function start() {
     when: (at) => `${day(at)}, ${clock(at)}`,
     reply(post, text) {
       openChat(post.by);
-      send(text, { status: post.text });
+      send(text, { status: saidIn(post) });
     },
   });
+  const turn = async () => (await turnPictures()) && !covered() && redrawPictures();
+  turn();
+  setInterval(turn, 30 * 60_000);
   startRewards({
     people: () => people,
     draw: face,

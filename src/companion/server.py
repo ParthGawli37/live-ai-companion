@@ -32,6 +32,7 @@ from companion.config import ConfigError, Settings, find_places, load
 from companion.groups import MAX_GROUP, choose_speakers
 from companion.keys import gather
 from companion.launcher import install, update_commands
+from companion.library import Library, library_routes
 from companion.ollama import listening
 from companion.personalities import (
     GROUP_CALL_REMINDER,
@@ -216,7 +217,12 @@ def create_app(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
-    app.include_router(cast_routes(Cast(folders, settings.personality)))
+    library = Library(
+        folders[-1].parent / "pictures" if folders else None,
+        lambda: read_all(folders, include_deleted=True)[0],
+    )
+    app.include_router(cast_routes(Cast(folders, settings.personality, library)))
+    app.include_router(library_routes(library))
     app.include_router(
         call_routes(
             Caller(settings.voice, client, env, folders[-1] if folders else None, fish_source),
@@ -224,7 +230,7 @@ def create_app(
         )
     )
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
-    app.include_router(status_routes(router, lambda: read_all(folders)[0]))
+    app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
 

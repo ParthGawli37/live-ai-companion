@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import sysconfig
+import time
 import tomllib
 from pathlib import Path
 from random import Random
@@ -20,6 +21,7 @@ from companion.config import ConfigError, Route, Settings, find_places, load
 from companion.groups import choose_speakers
 from companion.keys import from_sentinel, gather
 from companion.launcher import COMMANDS, install, update_commands
+from companion.library import STAYS, Choice, Library, NewSaved
 from companion.personalities import (
     card_pictures,
     conversation,
@@ -400,24 +402,94 @@ def names(client, which="personalities"):
     return sorted(p["name"] for p in client.get("/api/personalities").json()[which])
 
 
-def test_a_built_in_person_can_get_another_picture_and_the_first_one_back(cast):
+def listed(client, id="zed"):
+    found = client.get("/api/personalities").json()
+    return {p["id"]: p for p in found["personalities"] + found["deleted"]}[id]
+
+
+def save_picture(client, mark=b"1", id="zed", **more):
+    whole, face = (base64.b64encode(JPEG + mark + kind).decode() for kind in (b"whole", b"face"))
+    reply = client.post(f"/api/library/{id}", json={"picture": whole, "face": face, **more})
+    assert reply.status_code == 201
+    return reply.json()["id"]
+
+
+def test_saved_pictures_show_on_the_profile_and_the_first_one_can_come_back(cast):
     client, own = cast
-    zed = "/api/personalities/zed/picture"
+    before = listed(client)
+    first = save_picture(client, note="  at the beach ")
+    now = listed(client)
+    assert now["own_picture"] and not now["own"] and now["drawn"] == before["drawn"]
+    assert client.get(now["picture"]).content == JPEG + b"1face"
+    [saved] = now["library"]["pictures"]
+    assert (saved["note"], saved["use"], now["library"]["shown"]) == ("at the beach", "both", first)
+    assert client.get(saved["whole"]).content == JPEG + b"1whole"
 
-    def listed():
-        return {p["id"]: p for p in client.get("/api/personalities").json()["personalities"]}["zed"]
+    second = save_picture(client, b"2", use="profile", show=True)
+    assert listed(client)["library"]["shown"] == second
+    # Taking a picture off the profile puts another one there, and then the original.
+    assert client.put(f"/api/library/zed/{second}", json={"use": "status"}).status_code == 204
+    assert listed(client)["library"]["shown"] == first
+    assert client.put("/api/library/zed", json={"shown": second}).status_code == 409
+    assert client.delete(f"/api/library/zed/{first}").status_code == 204
+    assert listed(client)["picture"] is None
+    assert client.get(saved["whole"]).status_code == 404
 
-    new = {"picture": base64.b64encode(JPEG).decode()}
-    assert client.put(zed, json=new).status_code == 204
-    assert listed()["own_picture"] and not listed()["own"]
-    assert client.get(listed()["picture"]).content == JPEG
-    assert client.put(zed, json={"picture": "bm90IGEgcGljdHVyZQ=="}).status_code == 422
-    assert client.get(listed()["picture"]).content == JPEG
-    assert client.put(zed, json={"picture": ""}).status_code == 204
-    assert not listed()["own_picture"] and listed()["picture"] is None
-    assert client.put("/api/personalities/nobody/picture", json=new).status_code == 404
-    assert not client.put("/api/personalities/..%2Fzed/picture", json=new).is_success
-    assert [p.name for p in own.iterdir()] == []
+    third = save_picture(client, b"3")
+    assert client.delete("/api/personalities/zed/picture").status_code == 204
+    library = listed(client)["library"]
+    assert (library["shown"], library["switch"], len(library["pictures"])) == ("", False, 2)
+    assert third in {p["id"] for p in library["pictures"]}
+
+
+def test_profile_pictures_take_turns_until_that_is_turned_off(tmp_path):
+    library = Library(tmp_path, lambda: ["zed"])
+    face = base64.b64encode(JPEG).decode()
+    ids = [library.add("zed", NewSaved(picture=face, face=face))["id"] for _ in range(3)]
+    library.add("zed", NewSaved(picture=face, face=face, use="status"))
+    start = time.time()
+    assert library.turn(start) == []  # the first one has only just gone up
+    seen, now = set(), start
+    for _ in range(40):
+        old, now = library.shelf("zed").shown, now + STAYS[1]
+        assert library.turn(now) == ["zed"]
+        assert library.shelf("zed").shown != old
+        seen.add(library.shelf("zed").shown)
+    assert seen == set(ids)
+    library.choose("zed", Choice(shown=ids[0], switch=False))
+    assert library.turn(now * 2) == [] and library.shelf("zed").shown == ids[0]
+
+
+def test_saved_pictures_outlive_a_damaged_list_and_only_go_with_the_person(cast):
+    client, own = cast
+    library = own.parent / "pictures"
+    id = client.post("/api/personalities", json={"name": "Bo", "speech": "x"}).json()["id"]
+    save_picture(client, id=id)
+    (library / id / "library.json").write_text("{ not json")
+    assert len(listed(client, id)["library"]["pictures"]) == 1
+    client.delete(f"/api/personalities/{id}")
+    assert len(listed(client, id)["library"]["pictures"]) == 1
+    client.delete(f"/api/personalities/{id}/forever")
+    assert not (library / id).exists()
+
+
+def test_pictures_of_unknown_people_and_bad_files_are_refused(cast):
+    client, own = cast
+    good, bad = base64.b64encode(JPEG).decode(), "bm90IGEgcGljdHVyZQ=="
+    assert client.post("/api/library/no", json={"picture": good, "face": good}).status_code == 404
+    assert client.post("/api/library/zed", json={"picture": bad, "face": good}).status_code == 422
+    assert not client.post("/api/library/..%2Fown", json={"picture": good, "face": good}).is_success
+    assert client.get("/api/library/zed/..%2F..%2Fx/whole").status_code == 404
+    assert not (own.parent / "pictures").exists()
+
+
+def test_a_caption_gets_the_note_but_never_the_picture():
+    people, _ = read_all([ROOT / "personalities"])
+    chosen = [(people["musk"], []), (people["sheldon"], [])]
+    _, ask = status_messages(chosen, photos={"musk": "a red\nkite", "sheldon": ""})
+    musk, sheldon = (line for line in ask.splitlines() if line.startswith("- "))
+    assert "You cannot see the photo" in musk and "“a red kite”" in musk
+    assert "You cannot see the photo" in sheldon and "Note about" not in sheldon
 
 
 def test_someone_can_be_added_changed_and_erased_in_the_app(cast):

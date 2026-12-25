@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DAY, due, plan } from "../src/companion/static/schedule.js";
+import { DAY, due, photosFor, pickPhoto, plan } from "../src/companion/static/schedule.js";
 
 const NOW = new Date(2026, 11, 25, 20).getTime();
 const days = Array.from({ length: 200 }, (_, i) => NOW + i * DAY);
@@ -30,4 +30,16 @@ test("one request writes for a few people, once each, and never twice", () => {
   for (const { at } of [...write, ...skip]) assert.ok(at <= NOW && at > NOW - DAY);
   const handled = Object.fromEntries([...write, ...skip].map((p) => [p.key, p.at]));
   assert.deepEqual(due(people, NOW, handled), { write: [], skip: [] });
+});
+
+test("some posts are photos, most are not, and only pictures meant for it are used", () => {
+  const person = { library: { pictures: [{ id: "a", use: "both" }, { id: "b", use: "status" }, { id: "c", use: "profile" }] } };
+  const photos = photosFor(person);
+  assert.deepEqual(photos.map((p) => p.id), ["a", "b"]);
+  const picked = Array.from({ length: 1000 }, (_, i) => pickPhoto(photos, `p ${i}`)?.id);
+  const some = picked.filter(Boolean);
+  assert.ok(some.length > 250 && some.length < 450);
+  assert.deepEqual(new Set(some), new Set(["a", "b"]));
+  assert.equal(pickPhoto([], "p 1"), undefined);
+  assert.deepEqual(photosFor({}), []);
 });

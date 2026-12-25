@@ -31,6 +31,13 @@ export function plan(person, at) {
   return Array.from({ length: count }, () => morning + Math.floor(roll() * 15 * 3_600_000));
 }
 
+// The saved pictures someone may post, and which one goes with a post. Most posts stay text only.
+export const photosFor = (person) => (person?.library?.pictures ?? []).filter((p) => p.use !== "profile");
+export function pickPhoto(photos, key) {
+  const roll = dice(`photo ${key}`);
+  return roll() < 0.35 ? photos[Math.floor(roll() * photos.length)] : undefined;
+}
+
 // What should have gone up in the last day and has not: the posts to write now, at most one for
 // each person, and the ones that are let go. `handled` has the keys of earlier ones.
 export function due(people, now, handled) {

@@ -1,7 +1,7 @@
 // The Status tab: short updates that people post, which disappear after a day.
 import { el } from "./format.js";
 import { personRow } from "./panels.js";
-import { DAY, due } from "./schedule.js";
+import { DAY, due, photosFor, pickPhoto } from "./schedule.js";
 import { on } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
@@ -35,7 +35,11 @@ const personOf = (id) => app.people().find((p) => p.id === id);
 const byTime = (a, b) => a.at - b.at;
 
 // What someone has up now, oldest first.
-export const showing = (id) => saved.posts.filter((post) => post.by === id && post.at > Date.now() - DAY).sort(byTime);
+export const showing = (id) =>
+  saved.posts.filter((post) => post.by === id && post.at > Date.now() - DAY && (!post.photo || photoOf(post))).sort(byTime);
+
+// A photo that was removed, or is not for Status any more, takes its update down with it.
+const photoOf = (post) => photosFor(personOf(post.by)).find((p) => p.id === post.photo);
 
 // ---- Posting ----
 
@@ -46,19 +50,22 @@ async function post() {
   if (!write.length) return save();
   writing = true;
   try {
-    const lately = (id) => saved.posts.filter((p) => p.by === id).sort(byTime).slice(-3).map((p) => p.text);
+    const lately = (id) => saved.posts.filter((p) => p.by === id).sort(byTime).map((p) => p.text).filter(Boolean).slice(-3);
+    const used = new Set(saved.posts.map((p) => p.photo));
+    for (const one of write) one.photo = pickPhoto(photosFor(personOf(one.by)).filter((p) => !used.has(p.id)), one.key)?.id;
     const response = await fetch("/api/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ posters: write.map(({ by }) => ({ id: by, before: lately(by) })), route: app.route() }),
+      body: JSON.stringify({ posters: write.map(({ by, photo }) => ({ id: by, before: lately(by), photo })), route: app.route() }),
     });
     // Nobody asked for these, so a failure stays quiet and the next check tries again.
     if (!response.ok) return;
     const { posts } = await response.json();
-    for (const { by, at, key } of write) {
+    for (const { by, at, key, photo } of write) {
       saved.handled[key] = at;
       const text = posts.find((p) => p.by === by)?.text;
-      if (text) saved.posts.push({ by, text, at, seen: false });
+      // A photo can stand without a caption.
+      if (text || photo) saved.posts.push({ by, text: text ?? "", at, photo, seen: false });
     }
     save();
     draw();
@@ -152,8 +159,13 @@ function show() {
   app.draw($("viewer-face"), person);
   $("viewer-name").textContent = person.name;
   $("viewer-about").textContent = `${app.when(post.at)} · ${app.describe(person)}`;
+  const photo = post.photo && photoOf(post);
+  viewer.classList.toggle("photo", Boolean(photo));
+  $("viewer-photo").hidden = !photo;
+  if (photo) $("viewer-photo").src = photo.whole;
+  $("viewer-photo").alt = photo ? photo.note || `A photo from ${person.name}` : "";
   $("viewer-text").textContent = post.text;
-  $("viewer-text").style.fontSize = `${Math.max(1.4, 3 - post.text.length / 80)}rem`;
+  $("viewer-text").style.fontSize = photo ? "1.2rem" : `${Math.max(1.4, 3 - post.text.length / 80)}rem`;
   let hue = 0;
   for (const letter of post.by + post.text) hue = (hue * 31 + letter.codePointAt(0)) % 360;
   viewer.style.setProperty("--hue", hue);

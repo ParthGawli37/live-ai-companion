@@ -3,6 +3,7 @@
 import { el, icon } from "./format.js";
 
 const SIDE = 400; // pictures are saved as squares of this many pixels
+const WHOLE = 1600; // the longest side of a picture that is kept whole
 const VIEW = 288; // the size of the square on the screen
 const ZOOM = 6;
 
@@ -28,7 +29,28 @@ export function start(image, view = VIEW) {
   return placed(image, { x: (view - width) / 2, y: (view - height) / 4, zoom: 1 }, view);
 }
 
-const pictureIn = (data) => [...(data?.files ?? [])].find((file) => file.type.startsWith("image/"));
+const picturesIn = (data) => [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
+
+// Painting it again also drops what cameras hide in a file, such as the place it was taken.
+function painted(image, { x, y, width, height }, wide, high) {
+  const canvas = Object.assign(el("canvas"), { width: wide, height: high });
+  const pen = canvas.getContext("2d");
+  pen.imageSmoothingQuality = "high";
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, wide, high);
+  pen.drawImage(image, x, y, width, height);
+  return canvas.toDataURL("image/jpeg", 0.88);
+}
+function whole(image) {
+  const scale = Math.min(1, WHOLE / Math.max(image.width, image.height));
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  return painted(image, { x: 0, y: 0, width, height }, width, height);
+}
+const face = (image, at) => {
+  const by = SIDE / VIEW;
+  return painted(image, { x: at.x * by, y: at.y * by, width: at.width * by, height: at.height * by }, SIDE, SIDE);
+};
 const button = (kind, text, act) => {
   const node = el("button", kind, text);
   node.type = "button";
@@ -36,8 +58,10 @@ const button = (kind, text, act) => {
   return node;
 };
 
-// Gives the framed picture as a JPEG data address, or null when it is closed without choosing.
-export function pickPicture(name, file) {
+// Gives a list of { picture, face } as JPEG data addresses: the whole picture and the framed square.
+// It is empty when the window is closed without choosing. One picture is framed by hand. With
+// `several` more can be chosen at once, which are framed by themselves.
+export function pickPicture(name, { files = [], several = false } = {}) {
   const dialog = el("dialog");
   dialog.id = "picture-picker";
   dialog.setAttribute("aria-labelledby", "picker-title");
@@ -47,14 +71,14 @@ export function pickPicture(name, file) {
   hint.setAttribute("role", "status");
   let image = null;
   let at = null;
-  let result = null;
+  const result = [];
 
-  const input = Object.assign(el("input"), { type: "file", accept: "image/*" });
+  const input = Object.assign(el("input"), { type: "file", accept: "image/*", multiple: several });
   const choose = el("label", "plain");
-  choose.append(icon("camera"), "Choose a file", input);
+  choose.append(icon("camera"), several ? "Choose files" : "Choose a file", input);
   const drop = el("div", "drop");
   drop.append(
-    el("strong", "", "Drag a picture here"),
+    el("strong", "", several ? "Drag pictures here" : "Drag a picture here"),
     el("p", "", "Or copy a picture and press Ctrl+V."),
     choose,
   );
@@ -66,9 +90,7 @@ export function pickPicture(name, file) {
   const zooming = el("label", "zoom", "Zoom");
   zooming.append(zoom);
   const save = button("main", "Save", () => {
-    const small = Object.assign(el("canvas"), { width: SIDE, height: SIDE });
-    paint(small, SIDE / VIEW);
-    result = small.toDataURL("image/jpeg", 0.88);
+    result.push({ picture: whole(image), face: face(image, at) });
     dialog.close();
   });
   const frame = el("div", "framing");
@@ -96,7 +118,9 @@ export function pickPicture(name, file) {
     drop.hidden = Boolean(image);
     frame.hidden = save.hidden = !image;
   }
-  async function open(picked) {
+  async function open(all) {
+    if (several && all.length > 1) return openAll(all);
+    const [picked] = all;
     if (!picked) {
       hint.textContent = "That was not a picture. Right-click it, choose Copy image, then press Ctrl+V here.";
       return;
@@ -115,7 +139,22 @@ export function pickPicture(name, file) {
     canvas.focus({ preventScroll: true });
   }
 
-  input.addEventListener("change", () => input.files[0] && open(input.files[0]));
+  async function openAll(all) {
+    hint.textContent = `Adding ${all.length} pictures…`;
+    for (const file of all) {
+      try {
+        const opened = await createImageBitmap(file);
+        result.push({ picture: whole(opened), face: face(opened, start(opened)) });
+        opened.close();
+      } catch {
+        // The others are still added.
+      }
+    }
+    if (result.length) dialog.close();
+    else hint.textContent = "Those pictures could not be opened. Try JPG or PNG.";
+  }
+
+  input.addEventListener("change", () => input.files.length && open([...input.files]));
   zoom.addEventListener("input", () => show(zoomed(image, at, Number(zoom.value))));
   let held = null;
   canvas.addEventListener("pointerdown", (event) => {
@@ -145,18 +184,18 @@ export function pickPicture(name, file) {
   dialog.addEventListener("drop", (event) => {
     event.preventDefault();
     drop.classList.remove("over");
-    open(pictureIn(event.dataTransfer));
+    open(picturesIn(event.dataTransfer));
   });
   const paste = (event) => {
     event.preventDefault();
-    open(pictureIn(event.clipboardData));
+    open(picturesIn(event.clipboardData));
   };
   document.addEventListener("paste", paste);
 
   step();
   document.body.append(dialog);
   dialog.showModal();
-  if (file) open(file);
+  if (files.length) open(files);
   return new Promise((resolve) => {
     dialog.addEventListener("close", () => {
       document.removeEventListener("paste", paste);
@@ -167,7 +206,7 @@ export function pickPicture(name, file) {
   });
 }
 
-// Lets a picture be dropped straight onto `node`. `take` gets the file, or undefined for anything else.
+// Lets a picture be dropped straight onto `node`. `take` gets the picture files, which may be none.
 export function dropOn(node, take) {
   node.addEventListener("dragover", (event) => {
     event.preventDefault();
@@ -177,6 +216,6 @@ export function dropOn(node, take) {
   node.addEventListener("drop", (event) => {
     event.preventDefault();
     node.classList.remove("over");
-    take(pictureIn(event.dataTransfer));
+    take(picturesIn(event.dataTransfer));
   });
 }

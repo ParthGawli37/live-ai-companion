@@ -120,7 +120,9 @@ What you add or delete is kept in `.companion\personalities` in your home folder
 
 **With files instead:** each one is a small text file in [`personalities`](personalities): how they think, how they talk, their accent, how they text and an example. Edits apply to your next message; reload the page to see a new file. To add your own, copy `_template.toml`, rename it and fill it in. There is no limit. With the one-word start, put your files in `.companion\personalities` in your home folder.
 
-**Profile pictures:** open a chat, click the name at the top and choose **Change picture**. You can go back to the original there too. Or put a picture next to the personality file with the same name, such as `alex.jpg` for `alex.toml`. `.png`, `.webp` and `.svg` work too, and square ones fit best. Your own picture also replaces one that came with the app. Without a picture, the first letter of the name is shown.
+**Your own pictures:** open a chat and click the name at the top. **Change picture** puts a new one up at once. Under **Pictures** you can save up to 60 for each person: choose files, drag them in or paste them. They take turns as the profile picture, every one to three days, and about one in three of that person's status updates is a photo while there are unused ones. Click a picture to use it for only one of the two, to add a note for its caption, to crop it or to keep it as the profile picture. The pictures stay in `.companion/pictures` in your home folder and are never sent anywhere; only your note goes to the service that writes the caption.
+
+**Built-in pictures:** put a picture next to the personality file with the same name, such as `alex.jpg` for `alex.toml`. `.png`, `.webp` and `.svg` work too, and square ones fit best. Your own picture also replaces one that came with the app. Without a picture, the first letter of the name is shown.
 
 The photos that came with the app are openly licensed. They were only cropped and made smaller, and each keeps its own licence. Credits are in [`_pictures.toml`](personalities/_pictures.toml) and in the app under **Settings, Help**.
 

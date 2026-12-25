@@ -92,14 +92,12 @@ export async function shrink(file) {
   return canvas.toDataURL("image/jpeg", 0.88);
 }
 
-// `chosen` is the new picture as a data address. Empty goes back to the one they came with.
-export const changePicture = (person, chosen) =>
-  ask("PUT", `${path(person.id)}/picture`, { picture: chosen.split(",")[1] ?? "" });
+export const originalPicture = (person) => ask("DELETE", `${path(person.id)}/picture`);
 
 $("person-choose").addEventListener("click", async () => {
-  const chosen = await pickPicture(field.name.value.trim() || "your contact");
+  const [chosen] = await pickPicture(field.name.value.trim() || "your contact");
   if (!chosen) return;
-  picture = chosen;
+  picture = chosen.face;
   drawPicture();
 });
 $("person-no-picture").addEventListener("click", () => {

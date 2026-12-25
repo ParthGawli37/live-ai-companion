@@ -463,7 +463,7 @@ class Caller:
                 f'"{title}" is not marked as a designed voice. Confirm why you may use it',
                 is_thin(voice),
             )
-        if len(wish.source.strip()) < 3 and (wish.rights != "own" or is_thin(voice) or who):
+        if len(wish.source.strip()) < 3:
             raise NeedsRights(
                 f'Explain whose voice "{title}" is and where your ownership, permission or licence comes from',
                 True,

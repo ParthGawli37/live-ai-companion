@@ -83,7 +83,7 @@ There is room for three Soulmates and three Legendary Bonds at a time. When the 
 
 **What they remember** is listed on the same page. Press the cross to make them forget one thing, or **Reset relationship** to start again from level 0. Something they forgot can come back while it is still in the chat, so delete the message too.
 
-Levels and memories are saved in your browser, like your chats. They are sent along with your messages, so the service that answers sees them. The model scores you in a hidden line of its normal reply, so this uses no extra requests. When a model leaves that line out, simple rules in the app score your message instead.
+Levels and memories are saved in your browser, like your chats. They are sent along with your messages, so the service that answers sees them. The model scores you in a hidden line of its normal reply, so this uses no extra requests. When a model leaves that line out, simple rules in the app score your message instead, and keep a sentence in which you told something about yourself.
 
 ## Groups
 

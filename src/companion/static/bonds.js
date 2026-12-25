@@ -78,8 +78,8 @@ const LONGEST_NOTE = 160;
 
 // ---- Hidden lines in a reply ----
 
-const OPENING = /\[\s*(bond|remember)\b/i;
-const MAYBE = /\[\s*([a-z]*)$/i; // what could still become an opening when more text arrives
+const OPENING = /^\[\s*(bond|remember)\b/i;
+const SCORED = /\|\s*(?:trust|respect|compatibility|affection)\s*[:=]?\s*[-+−–]?\d/i; // some models leave out the word "bond"
 
 // Takes the hidden lines out of text that is still arriving, before any of it is shown or spoken.
 export class Marks {
@@ -95,21 +95,26 @@ export class Marks {
       this.#line = (this.#line + part).split("\n").at(-1);
     };
     for (;;) {
-      const match = this.#held.match(OPENING);
-      if (!match) {
-        const maybe = this.#held.match(MAYBE);
-        const could = maybe && ["bond", "remember"].some((word) => word.startsWith(maybe[1].toLowerCase()));
-        const cut = could ? maybe.index : this.#held.length;
-        show(this.#held.slice(0, cut));
-        this.#held = this.#held.slice(cut);
+      const open = this.#held.indexOf("[");
+      if (open < 0) {
+        show(this.#held);
+        this.#held = "";
         return shown;
       }
-      show(this.#held.slice(0, match.index));
-      this.#held = this.#held.slice(match.index);
+      show(this.#held.slice(0, open));
+      this.#held = this.#held.slice(open);
+      // Only the closing bracket or the end of the line tells what this is.
       const end = this.#held.search(/[\]\n]/);
+      const inner = this.#held.indexOf("[", 1);
+      if (inner > 0 && (end < 0 || inner < end) && !OPENING.test(this.#held)) {
+        show(this.#held.slice(0, inner));
+        this.#held = this.#held.slice(inner);
+        continue;
+      }
       if (end < 0) return shown;
-      this.#take(this.#held.slice(0, end));
-      this.#held = this.#held.slice(this.#held[end] === "]" ? end + 1 : end);
+      const closed = this.#held[end] === "]" ? end + 1 : end;
+      if (!this.#take(this.#held.slice(0, end))) show(this.#held.slice(0, closed));
+      this.#held = this.#held.slice(closed);
     }
   }
 
@@ -117,14 +122,15 @@ export class Marks {
   rest() {
     const left = this.#held;
     this.#held = "";
-    if (!OPENING.test(left)) return left;
-    this.#take(left);
-    return "";
+    return this.#take(left) ? "" : left;
   }
 
+  // Keeps `mark`, which starts with a bracket, if it is a hidden line.
   #take(mark) {
-    const [opening, kind] = mark.match(OPENING);
+    const [opening, kind] = mark.match(OPENING) ?? (SCORED.test(mark) ? ["[", "bond"] : []);
+    if (!kind) return false;
     this.found.push({ kind: kind.toLowerCase(), body: mark.slice(opening.length).trim(), before: this.#line });
+    return true;
   }
 }
 
@@ -186,6 +192,24 @@ export function guess(text) {
     Object.assign(change, { trust: -1, respect: -2, affection: -1 });
   }
   return change;
+}
+
+// Sentences that tell something lasting about you, kept in your own words. Questions tell nothing.
+const ABOUT_YOU = [
+  /\bmy (?:name|birthday|exam|wedding|job|boss|dream|goal|girlfriend|boyfriend|wife|husband|partner|sister|brother|mom|mum|mother|dad|father|son|daughter|kids?|friend|dog|cat|favou?rite)\b/i,
+  /\bi(?:'m| am) (?:learning|studying|working (?:on|at|as|in)|from|allergic|training|saving|moving|getting married|afraid of|scared of|into)\b/i,
+  /\bi (?:live in|work (?:at|as|in|for)|study|love|hate|really like|grew up|play|got (?:the|a) (?:new )?job|want to (?:be|become|learn|build))\b/i,
+];
+const SECRET = /\d{4,}|\b(?:password|passcode|pin|otp|cvv)\b/i;
+
+export function noticed(text) {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 10 && line.length <= LONGEST_NOTE - 11 && !line.endsWith("?"))
+    .filter((line) => !SECRET.test(line) && !/\b(?:i love you|i hate you)\b/i.test(line) && ABOUT_YOU.some((rule) => rule.test(line)))
+    .slice(0, 1)
+    .map((line) => `You said: ${line}`);
 }
 
 // ---- The relationships ----
@@ -275,7 +299,7 @@ export function learn(id, { change, why = "", facts = [], said = "", times, pers
   bond.seen = at;
   raise("familiarity", starts ? 2.5 : 0.8);
   const same = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  for (const fact of facts.slice(0, 3)) {
+  for (const fact of facts.length ? facts.slice(0, 3) : noticed(said)) {
     if (bond.notes.some((note) => same(note.text) === same(fact))) continue;
     bond.notes.push({ at, text: fact });
     raise("familiarity", 3);

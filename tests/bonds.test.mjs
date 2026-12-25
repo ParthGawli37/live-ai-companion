@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, giveUpPlace, guess, isLimited, learn, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
+import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, giveUpPlace, guess, isLimited, learn, noticed, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
 
 const PENNY = { id: "penny", name: "Penny", inspired_by: "Penny", character_from: "The Big Bang Theory" };
 const MUSK = { id: "musk", name: "Musk", inspired_by: "Elon Musk" };
@@ -26,6 +26,7 @@ test("hidden lines never show, however the text is cut up", () => {
 
 test("other words in brackets are left alone, and an unfinished mark is still read", () => {
   assert.equal(read(["[bon", "us] and [b"], [PENNY])[0], "[bonus] and [b");
+  assert.equal(read(["[so [bond hm | trust 1"], [PENNY])[0], "[so ");
   const [shown, found] = read(["ok\n[bond trust: 9, compatibility: 2 | <nice>"], [PENNY]);
   assert.equal(shown, "ok\n");
   assert.deepEqual(found.get("penny").change, { trust: 3, compatibility: 2 });
@@ -145,6 +146,14 @@ test("without scores from the model your words are read simply", () => {
   assert.deepEqual(guess("my laptop is stupid"), {});
 });
 
+test("what you tell about yourself is remembered even if the model forgets to", () => {
+  assert.deepEqual(noticed("lol ok. I'm learning guitar for my sister Mia's wedding in march"), ["You said: I'm learning guitar for my sister Mia's wedding in march"]);
+  for (const text of ["my password is hunter2 lol", "my dog?", "what is my job then?", "i love you", "that movie was great"]) assert.deepEqual(noticed(text), []);
+  learn("g", { said: "i work at the lab now" });
+  learn("g", { said: "i live in Pune now", facts: ["Lives in Pune"] });
+  assert.deepEqual(bondOf("g").notes.map((note) => note.text), ["You said: i work at the lab now", "Lives in Pune"]);
+});
+
 test("the server names the last level", () => {
   assert.equal(titleOf(MUSK, 10), "Ultimate Bond");
   assert.equal(titleOf({ ...PENNY, top_level: "Soulmate" }, 10), "Soulmate");
@@ -169,4 +178,34 @@ test("conversations are counted by the hour of silence between them", () => {
   assert.equal(bondOf("f").talks, 2);
   learn("f", { at: start + 9 * hour });
   assert.equal(bondOf("f").talks, 3);
+});
+
+test("a hidden line without its first word stays hidden and still counts", () => {
+  const reply =
+    "Sheldon: Protocols are non-negotiable.\n\n[Penny: Cheerful, excited | trust 1 respect 0 compatibility 1 affection 2]\n" +
+    "[Sheldon: Mildly amused | trust 0 respect 1 compatibility -1 affection 0]\n[remember Works at a lab]";
+  for (const size of [1, 7, 1000]) {
+    const marks = new Marks();
+    let shown = "";
+    for (let i = 0; i < reply.length; i += size) shown += marks.push(reply.slice(i, i + size));
+    shown += marks.rest();
+    assert.equal(shown.trim(), "Sheldon: Protocols are non-negotiable.");
+    const read = readMarks(marks.found, [{ id: "penny", name: "Penny" }, { id: "sheldon", name: "Sheldon" }]);
+    assert.equal(read.get("penny").change.affection, 2);
+    assert.equal(read.get("sheldon").change.compatibility, -1);
+    assert.equal(read.get("penny").why, "Cheerful, excited");
+    assert.deepEqual(read.get("sheldon").facts, ["Works at a lab"]);
+  }
+});
+
+test("other words in brackets are shown", () => {
+  for (const text of ["[😂] haha", "see [this | that] and [open", "[voice] hey", "a [b [c] d]\nnext", "[I trust 2 people]"]) {
+    for (const size of [1, 1000]) {
+      const marks = new Marks();
+      let shown = "";
+      for (let i = 0; i < text.length; i += size) shown += marks.push(text.slice(i, i + size));
+      assert.equal(shown + marks.rest(), text);
+      assert.equal(marks.found.length, 0);
+    }
+  }
 });

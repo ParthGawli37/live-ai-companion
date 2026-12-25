@@ -244,7 +244,7 @@ export const setUpVoices = (local) => (isLocal = local);
 function row(person) {
   const node = el("li");
   const status = el("span", "state", state(person, sharing(person, everyone)));
-  const test = button("plain", "Test", async () => {
+  const test = button("plain voice-row-test", "Test", async () => {
     if (isLocal()) return toast(LOCAL);
     test.disabled = true;
     try {
@@ -261,7 +261,7 @@ function row(person) {
 
   const editor = voiceCard(person, isLocal);
   editor.hidden = true;
-  const change = button("plain", "Change voice", () => {
+  const change = button("plain voice-row-change", "Change voice", () => {
     editor.hidden = !editor.hidden;
     change.textContent = editor.hidden ? "Change voice" : "Close editor";
     if (!editor.hidden) editor.querySelector("input")?.focus();

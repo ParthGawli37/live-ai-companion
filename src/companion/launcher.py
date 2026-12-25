@@ -1,7 +1,7 @@
 """One-time setup: makes `talk` a command that works in any new terminal.
 
 The command is a small script outside Python, so it can fetch a new version before the app
-starts. It follows the `live` branch, which always holds the version meant for everyday use.
+starts. It follows the `fix/voice-rights-consent` branch so this installation receives the current voice-control changes and subsequent updates.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from pathlib import Path
 from companion import COMMAND
 
 REPO = "https://github.com/ParthGawli37/live-ai-companion"
-BRANCH = "refs/heads/live"
+BRANCH = "refs/heads/fix/voice-rights-consent"
 # `companion` was the first command and keeps working. `kin` came from an earlier name.
 COMMANDS = (COMMAND, "companion")
 RETIRED = ("kin",)

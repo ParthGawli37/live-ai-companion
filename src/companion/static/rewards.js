@@ -2,6 +2,7 @@
 // together, adventures and powers. earn.js says what opens when, rewards.py writes the words.
 // Everything earned stays, also when the level drops or the relationship is reset.
 import { titleOf } from "./bonds.js";
+import { drawCard, hiddenSide, lean } from "./cards.js";
 import { TOP, countOpen, momentAt, openedAt, pickMoments, rarity, fits, waiting } from "./earn.js";
 import { el, icon, plain } from "./format.js";
 import { iconButton, personRow, sure, toast } from "./panels.js";
@@ -26,7 +27,7 @@ const saved = (() => {
   }
 })();
 let gives = {}; // what each person has, from the server
-let app = {}; // people(), draw(node, person), describe(person), route(), when(at), best(id), lines(id), changed(id)
+let app = {}; // people(), draw(node, person), describe(person), route(), when(at), hue(id), best(id), lines(id), changed(id)
 
 const shelfOf = (id) => ({ opened: 0, cards: [], stories: [], powers: [], things: [], ...saved[id] });
 
@@ -118,37 +119,47 @@ const avatar = (person) => {
 
 // ---- Cards ----
 
-// The backdrop of a card comes from what that person has, so that no two of theirs look the same.
+// The backdrop on some cards comes from what that person has.
 function sceneFor(person, level) {
   const mine = gives[person.id];
   const all = mine ? [...mine.rooms, ...mine.stories].map((item) => item.scene) : ["room"];
-  return scene(openedAt(level, mine)?.[2].scene ?? all[level % all.length], level);
+  return openedAt(level, mine)?.[2].scene ?? all[level % all.length];
 }
 
-function drawCard(person, card) {
-  const { level } = card;
-  const grade = rarity(level);
-  const node = el("article", "tcg");
-  node.dataset.rarity = grade.toLowerCase();
-  // Odd levels are a portrait, even ones a scene with them in it.
-  node.classList.toggle("scenic", level % 2 === 0 && level < TOP);
-  const art = el("div", "art");
-  art.append(sceneFor(person, level), avatar(person));
-  const words = el("div", "words");
-  if (card.moment?.length) {
-    for (const { mine, text } of card.moment) words.append(el("p", mine ? "yours" : "said", mine ? `You: ${text}` : text));
-  } else {
-    words.append(el("p", "said", `You two reached ${titleOf(person, level)}.`));
+const looks = (person) => ({ draw: app.draw, describe: app.describe, hue: app.hue, scene: (level) => sceneFor(person, level) });
+const small = (person, card) => drawCard(person, card, looks(person));
+
+// A card to hold: it leans to the pointer, and a press turns it over.
+function stand(person, card, wrapped = false) {
+  const node = button("", () => (node.classList.contains("wrapped") ? node.unwrap?.() : turn()), "stand");
+  node.dataset.rarity = rarity(card.level).toLowerCase();
+  const held = drawCard(person, card, looks(person), true);
+  held.classList.add("leans");
+  lean(held);
+  const label = () => {
+    const over = held.classList.contains("over");
+    const moment = (card.moment ?? []).map((m) => `${m.mine ? "You" : person.name}: ${m.text}`).join(" ");
+    node.ariaLabel = over ? `${moment} Turn to the picture` : `${card.title}, ${rarity(card.level)}. Turn over to read the moment`;
+  };
+  function turn() {
+    held.classList.toggle("over");
+    label();
   }
-  const length = (card.moment ?? []).reduce((sum, m) => sum + m.text.length, 0);
-  words.style.setProperty("--fit", Math.min(1.1, Math.sqrt(72 / (length + 8))));
-  const foot = el("footer");
-  foot.append(el("span", "grade", grade), el("span", "", `Level ${level}, ${titleOf(person, level)}`));
-  const head = el("header");
-  const title = el("h3", "", card.title);
-  title.style.setProperty("--fit", Math.min(1, 17 / card.title.length)); // on one line
-  head.append(title, el("span", "of", person.name));
-  node.append(head, art, words, foot, el("small", "", app.describe(person)));
+  if (wrapped) {
+    // Its back stays hidden until the card has been turned to the front.
+    held.classList.add("over");
+    const cover = hiddenSide(card.level);
+    held.querySelector(".body3d").append(cover);
+    node.classList.add("wrapped");
+    node.ariaLabel = `Open the card for level ${card.level}`;
+    node.open = () => {
+      node.classList.remove("wrapped");
+      node.classList.add("opened");
+      turn();
+      setTimeout(() => cover.remove(), 700);
+    };
+  } else label();
+  node.append(el("i", "rays"), held, el("i", "flash"));
   return node;
 }
 
@@ -201,9 +212,10 @@ async function openWaiting(id) {
   const levels = pending(id);
   if (!person || !levels.length || opening.has(id)) return;
   opening.add(id);
-  const back = el("div", "tcg back shuffling");
-  back.append(icon("gift"));
-  reveal.replaceChildren(el("p", "from", `${person.name} is choosing a moment to remember…`), back);
+  const waitingCard = stand(person, { level: levels[0], title: "", moment: [], at: 0 }, true);
+  waitingCard.classList.add("busy");
+  waitingCard.disabled = true;
+  reveal.replaceChildren(el("p", "from", `${person.name} is choosing a moment to remember…`), waitingCard);
   reveal.showModal();
   const cards = await makeCards(person, levels);
   opening.delete(id);
@@ -219,22 +231,19 @@ async function openWaiting(id) {
 
 function turnOver(person, [card, ...rest]) {
   const also = openedAt(card.level, gives[person.id]);
-  const back = button("", () => {
-    const front = drawCard(person, card);
-    front.classList.add("turned");
-    back.replaceWith(front);
+  const holder = stand(person, card, true);
+  holder.unwrap = () => {
+    holder.open();
     hint.replaceChildren(...found);
-    hint.querySelector("button").focus();
-  }, "tcg back");
-  back.ariaLabel = `Turn over the card for level ${card.level}`;
-  back.dataset.rarity = rarity(card.level).toLowerCase();
-  back.append(icon("gift"), el("strong", "", `Level ${card.level}`));
+    hint.querySelector(".main").focus({ focusVisible: false });
+  };
   const found = [];
   if (also) {
     const [kind, , item] = also;
     const what = { rooms: "A room opened in your place", stories: "You can play a new adventure", powers: "You have a new power" }[kind];
     found.push(el("p", "", `${what}: ${item.name ?? item.title}`));
   }
+  found.push(el("p", "", "Press the card to turn it over and read the moment."));
   const acts = el("div", "buttons");
   acts.append(
     button("See all rewards", () => {
@@ -245,9 +254,9 @@ function turnOver(person, [card, ...rest]) {
   );
   found.push(acts);
   const hint = el("div", "hint");
-  hint.append(el("p", "", "Press the card to turn it over"));
-  reveal.replaceChildren(el("p", "from", `From ${person.name}`), back, hint);
-  back.focus();
+  hint.append(el("p", "", `A ${rarity(card.level).toLowerCase()} card. Press it to open.`.replace("A u", "An u").replace("A e", "An e")));
+  reveal.replaceChildren(el("p", "from", `Level ${card.level} with ${person.name}`), holder, hint);
+  holder.focus({ focusVisible: false });
 }
 
 // A line in the chat while something is waiting. Null when nothing is.
@@ -323,13 +332,13 @@ function cardsTab(person, shelf) {
       continue;
     }
     const holder = button("", () => {
-      const back = button("Close", () => reveal.close());
-      const date = new Date(card.at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
-      reveal.replaceChildren(drawCard(person, card), el("p", "from", `Yours since ${date}`), back);
+      const hint = el("div", "hint");
+      hint.append(el("p", "", "Press the card to turn it over and read the moment."), button("Close", () => reveal.close()));
+      reveal.replaceChildren(stand(person, card), hint);
       reveal.showModal();
     }, "holder");
     holder.ariaLabel = `${card.title}, ${rarity(level)}, level ${level}`;
-    holder.append(drawCard(person, card));
+    holder.append(small(person, card));
     grid.append(holder);
   }
   return [grid];
@@ -641,7 +650,7 @@ export function fillRewards(holder) {
   const { cards } = shelfOf(id);
   const { length } = pending(id);
   const strip = el("div", "strip");
-  strip.append(...cards.toSorted((a, b) => b.level - a.level).slice(0, 3).map((card) => drawCard(person, card)));
+  strip.append(...cards.toSorted((a, b) => b.level - a.level).slice(0, 3).map((card) => small(person, card)));
   const next = Math.min(TOP, Math.max(app.best(id), shelfOf(id).opened) + 1);
   holder.replaceChildren(el("h3", "", "Rewards"));
   if (cards.length) holder.append(strip);
@@ -685,6 +694,8 @@ export async function loadRewards() {
     // The app is not running, which the chats already say.
   }
   drawPanel();
+  // A chat that was opened before this arrived now offers what is waiting.
+  for (const { id } of app.people()) if (hasWaiting(id)) app.changed(id);
 }
 
 export async function startRewards(hooks) {

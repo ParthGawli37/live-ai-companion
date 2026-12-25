@@ -1334,6 +1334,7 @@ async function start() {
   startRewards({
     people: () => people,
     draw: face,
+    hue: hueOf,
     describe,
     route: chosenRoute,
     when: (at) => `${day(at)}, ${clock(at)}`,

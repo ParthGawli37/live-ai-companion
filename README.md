@@ -26,7 +26,7 @@ talk
 
 That gets the newest version, finds your API keys, starts Ollama if you have it and opens the chat. Without internet it starts the version you already have. `talk --no-update` skips the update. `companion` does the same as `talk`. If you did the setup when the app had another name, start it once with the word you used then (`companion` or `kin`) and `talk` is added. `kin` is removed then.
 
-Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`), [Git](https://git-scm.com/downloads), and a computer signed in to GitHub, because the repository is private. It adds `talk.cmd` and `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete all three to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
+Setup needs [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`) and [Git](https://git-scm.com/downloads). It adds `talk.cmd` and `companion.cmd` in `%LOCALAPPDATA%\Microsoft\WindowsApps`, where Sentinel puts its command too, and a small version file in `%LOCALAPPDATA%\live-ai-companion`. Delete all three to undo it. uv keeps a cached copy of the code and packages; `uv cache clean` removes everything uv has cached.
 
 The command follows the `live` branch.
 
@@ -101,7 +101,7 @@ One model writes for the whole group, so each message you send uses one request 
 
 Each new level with someone brings two rewards. A button in the chat opens them, and everything is kept under **Rewards** in the bar on the left, also if the level drops or you reset the relationship.
 
-- **A card at every level**, from common to legendary, with something they really said in your chats. No two cards are alike: each has its own pose, angle and place (`static/deals.js`). Characters are drawn in code (`static/figures.js`). Real people get a mix of cartoons and openly licensed photos from `personalities/cards`.
+- **A card at every level**, from common to legendary, with something they really said in your chats. No two cards are alike: each has its own pose, angle and place (`src/companion/static/deals.js`). Characters are drawn in code (`src/companion/static/figures.js`). Real people get a mix of cartoons and openly licensed photos from `personalities/cards`.
 - **A place you build together** at levels 1, 4, 7 and 10: a lab, a ship, a flat. Put something in it, and they answer with something of their own.
 - **Adventures** at levels 2, 5 and 8: a short story you play with them. You choose four times, and each ending you find is saved.
 - **Powers** at levels 3, 6 and 9: something they are good at, such as Sheldon's logic check. Every answer is saved.

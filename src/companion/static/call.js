@@ -142,6 +142,13 @@ class Call {
     }
     this.speaker = new Speaker(setup.voices, note);
     note(setup.problem ? `${setup.problem}. Using this computer's own voice.` : "");
+    // AudioContext may be created after the browser's initial user-gesture window.
+    // Explicitly resume it, then play a real greeting before opening the microphone
+    // pipeline. This prevents a connected call from appearing live but staying silent.
+    await this.speaker.resume();
+    if (this.over.signal.aborted) return;
+    await this.greet();
+    if (this.over.signal.aborted) return;
     this.detector = new TurnDetector({ pauseMs: setup.pause_ms });
     this.input = new AudioContext({ sampleRate: RATE });
     await this.input.audioWorklet.addModule("mic-worklet.js");
@@ -152,7 +159,22 @@ class Call {
     this.began = Date.now();
     this.clock = setInterval(() => this.tick(), 1000);
     this.tick();
-    this.answer({ role: "user", content: this.contact.members ? GROUP_PICKED_UP : PICKED_UP });
+    show("listening");
+  }
+
+  async greet() {
+    const first = this.members[0];
+    const name = first?.name ?? this.contact.name;
+    const text = this.contact.members
+      ? `Hey everyone, it's ${name}. Glad we're all here. How's everyone doing?`
+      : `Hey, it's ${name}. Good to hear you. How are you doing?`;
+    show("speaking", first?.id);
+    $("call-them").textContent = text;
+    const play = await this.speaker.prepare(text, first?.id ?? this.contact.id, this.over.signal);
+    if (this.over.signal.aborted) return;
+    await play();
+    if (this.over.signal.aborted) return;
+    chat.show("assistant", text, this.contact.id, this.contact.members && first?.id);
   }
 
   tick() {

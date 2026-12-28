@@ -8,6 +8,8 @@ Chats are saved in your browser, on your computer. The person you are chatting w
 
 It is laid out like a desktop messenger. The bar on the left leads to Chats, Calls, Settings and your profile. The chat list has the chats you started; everyone else is under **New chat** or turns up when you search. Right-click a chat to pin it, add it to favourites, mark it as unread, clear it or delete it. Click the name at the top of a chat to see who it is. Theme, text size and wallpaper are under **Settings, Chats**. Settings and your profile open over the whole window, and the chat you had open is still there when you go back.
 
+**With one message:** right-click it, or press the arrow in its corner. You can react, reply, copy, forward it to up to five chats, pin it to the top of the chat for a day, a week or a month, star it, edit it if it is yours, or delete it. Double-clicking a message also replies to it, and the smiley next to it reacts. They know what you replied to, how you reacted and what you forwarded. A reaction is mentioned with your next message, so it takes no request; each chat you forward to answers, which takes one. **Delete for everyone** leaves a note that you deleted something, and **Delete for me** leaves nothing. Starred messages are under the three dots above your chats and on each contact's page.
+
 **If something looks broken:** open **Settings, Fix problems**. **Refresh** loads every part of the app again. **Reset the screen** also puts the looks back to how they came and sets damaged saved entries aside. Both keep your chats, groups, levels, rewards, voices, keys and profile. `Ctrl+Alt+R` refreshes from anywhere, and if the app can't open, the same two buttons appear at the top of the page.
 
 ## Start it with one word (Windows)

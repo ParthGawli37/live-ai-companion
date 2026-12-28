@@ -3,7 +3,8 @@ import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, give
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
-import { back, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
+import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactionRow, reactionsOn, signs, toHistory, trim, unsend } from "./messages.js";
+import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
@@ -35,7 +36,7 @@ const live = {}; // per chat: { timer, controller, typing } while a reply is on 
 // `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
 // (listed though empty).
 // In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
-// A message that answers a status update has what it said in `status`.
+// A message that answers a status update has what it said in `status`. messages.js says what else can be on one.
 
 function load() {
   try {
@@ -46,7 +47,7 @@ function load() {
 }
 
 function save() {
-  for (const chat of Object.values(chats)) chat.log.splice(0, chat.log.length - KEEP);
+  for (const chat of Object.values(chats)) trim(chat.log, KEEP);
   try {
     localStorage.setItem("chats", JSON.stringify(chats));
   } catch {
@@ -376,35 +377,72 @@ function bubble(message, previous, index) {
     node.classList.add("first");
     if (message.by) node.append(...speaker(message.by));
   }
-  if (message.quote) {
-    const { by, text } = message.quote;
-    const quote = el("blockquote", "quote");
-    const name = el("strong", "speaker", by ? nameOf(by) : "You");
-    if (by) name.style.setProperty("--hue", hueOf(by));
-    quote.append(name, el("span", "", text));
-    node.append(quote);
+  if (message.forwarded) {
+    const label = el("span", "forwarded");
+    label.append(icon("sent-on"), "Forwarded");
+    node.append(label);
   }
+  if (message.quote) node.append(quoted(message.quote, () => findQuoted(chatOf(current).log, message.quote)));
   if (message.status) {
-    const quoted = el("div", "quoted");
-    quoted.append(el("strong", "", `${contactOf(current).name} · Status`), el("span", "", message.status));
-    node.append(quoted);
+    const post = el("div", "quoted");
+    post.append(el("strong", "", `${contactOf(current).name} · Status`), el("span", "", message.status));
+    node.append(post);
   }
-  if (message.voice) {
+  if (message.deleted) {
+    node.classList.add("gone");
+    node.append(preview(message));
+  } else if (message.voice) {
     node.append(voiceBubble(message));
   } else {
     if (onlyEmoji(message.text)) node.classList.add("big");
     format(message.text, node);
   }
   const time = timeTag(message.at);
+  time.prepend(...signs(message));
   if (mine) time.append(ticks(current, index));
   node.append(time);
   node.dataset.index = index;
-  const more = iconButton("down", "Message menu", (event) => openMenu(event.currentTarget, messageMenu(message)));
+  const more = iconButton("down", "Message menu", (event) => openMessageMenu(event.currentTarget, message));
   more.classList.add("more");
   node.append(more);
-  if (message.reaction) {
+  node.addEventListener("contextmenu", (event) => {
+    // Selected words and links keep the browser's own menu.
+    if (!getSelection().isCollapsed || event.target.closest("a")) return;
+    event.preventDefault();
+    openMessageMenu(event.clientX ? event : more, message);
+  });
+  if (message.deleted) return node;
+  const toReact = (event) => openMenu(event.currentTarget, [], reactions(message));
+  const smile = iconButton("smile", "React", toReact);
+  smile.classList.add("smile");
+  node.append(smile);
+  node.addEventListener("dblclick", (event) => {
+    if (event.target.closest("button, a, .voice")) return;
+    getSelection().removeAllRanges();
+    replyTo(message);
+  });
+  const given = reactionsOn(message);
+  if (given.size) {
+    const all = [...given].map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji));
+    const pill = el("button", "reaction", all.join(" "));
+    pill.type = "button";
+    pill.ariaLabel = `Reactions: ${all.join(", ")}${message.yours ? `. Yours is ${message.yours.emoji}` : ""}`;
+    pill.addEventListener("click", toReact);
     node.classList.add("reacted");
-    node.append(el("span", "reaction", message.reaction));
+    node.append(pill);
+  }
+  return node;
+}
+
+// The message that another one answers. Clicking it goes there while it is still in the chat.
+function quoted({ by, text }, find = null) {
+  const node = el(find && find() >= 0 ? "button" : "blockquote", "quote");
+  const name = el("strong", "speaker", by ? nameOf(by) : "You");
+  if (by) name.style.setProperty("--hue", hueOf(by));
+  node.append(name, el("span", "", text));
+  if (node.tagName === "BUTTON") {
+    node.type = "button";
+    node.addEventListener("click", () => jumpTo(find()));
   }
   return node;
 }
@@ -415,31 +453,237 @@ const isAI = (p) =>
     ? "Everyone in this group is an AI. Your messages go to the service chosen in Settings, under Replies."
     : `${p.name} is an AI. Your messages go to the service chosen in Settings, under Replies.`;
 
-function messageMenu(message) {
+const reactions = (message) =>
+  reactionRow(message, PICKS, (emoji) => {
+    closeMenu();
+    react(message, emoji);
+    keep();
+  });
+
+const openMessageMenu = (at, message) =>
+  openMenu(at, messageMenu(message, at), message.deleted ? null : reactions(message));
+
+// Saves and shows a change to a message of the open chat.
+function keep() {
+  save();
+  if (!current) return;
+  changed(current);
+  drawStarred();
+  if (drawer === "starred") drawFound();
+}
+
+function messageMenu(message, at) {
+  const mine = message.role === "user";
+  const isPinned = message.pin?.until > Date.now();
+  if (message.deleted) return [["Delete", () => deleteMessage(message), true]];
   return [
+    ["Reply", () => replyTo(message)],
     message.text && ["Copy", () => navigator.clipboard.writeText(message.text).then(() => toast("Message copied"))],
+    mine && !message.voice && !message.forwarded && ["Edit", () => startEditing(message)],
+    ["Forward", () => forward(message)],
+    isPinned
+      ? ["Unpin", () => unpin(message)]
+      : ["Pin", () => openMenu(at, PIN_FOR.map(([label, ms]) => [`Pin for ${label}`, () => {
+          pin(chatOf(current).log, message, ms);
+          keep();
+        }]))],
     [
-      "Delete",
-      async () => {
-        const id = current;
-        if (!(await sure("Delete message?", "It is removed from this chat. Anything they noted about you stays on their contact page.", "Delete"))) return;
-        const { log: messages } = chatOf(id);
-        // An answer on its way was written for this message, so it stops too.
-        if (message.role === "user" && live[id]?.typing) stop(id);
-        const at = messages.indexOf(message);
-        if (at >= 0) messages.splice(at, 1);
-        chatOf(id).kept = true;
-        save();
-        tidySounds();
-        changed(id);
+      message.starred ? "Unstar" : "Star",
+      () => {
+        if (message.starred) delete message.starred;
+        else message.starred = true;
+        keep();
       },
-      true,
     ],
+    ["Delete", () => deleteMessage(message), true],
   ];
 }
 
+async function deleteMessage(message) {
+  const id = current;
+  const both = message.role === "user" && !message.deleted;
+  const answer = await sure(
+    "Delete message?",
+    both
+      ? "Delete for everyone leaves a note that you deleted something. Delete for me removes it without a trace. Anything they noted about you stays on their contact page."
+      : "It is removed from this chat. Anything they noted about you stays on their contact page.",
+    both ? "Delete for everyone" : "Delete",
+    both ? "Delete for me" : "",
+  );
+  if (!answer) return;
+  if (editing === message) stopEditing();
+  if (runOf(id).quote?.at === message.at) replyTo(null, id);
+  const { log: messages } = chatOf(id);
+  // An answer on its way was written for this message, so it stops too.
+  const cut = message.role === "user" && live[id]?.typing;
+  if (cut) stop(id);
+  if (both && answer === true) unsend(message);
+  else if (messages.includes(message)) messages.splice(messages.indexOf(message), 1);
+  chatOf(id).kept = true;
+  tidySounds();
+  save();
+  changed(id);
+  drawStarred();
+  if (drawer === "starred") drawFound();
+  // Something else you wrote may still wait for that answer.
+  if (cut && waiting(id).some((m) => !m.deleted)) answerSoon(id);
+}
+
+// What you wrote since they last answered.
+const waiting = (id) => {
+  const { log: messages } = chatOf(id);
+  return messages.slice(messages.findLastIndex((m) => m.role === "assistant") + 1);
+};
+
+async function forward(message) {
+  const latest = (p) => chats[p.id]?.log.at(-1)?.at ?? 0;
+  const to = await askWhere([...groups, ...people].sort((a, b) => latest(b) - latest(a) || byName(a, b)), portrait, known);
+  if (!to.length) return;
+  if (to.length === 1) openChat(to[0]);
+  for (const id of to) send(message.text, { ...copyOf(message), id });
+  toast(to.length === 1 ? "Message forwarded" : `Message forwarded to ${to.length} chats`);
+}
+
+// ---- Replying to a message and editing one ----
+
+let editing = null; // the message being edited
+let setAside = ""; // what was in the box before that
+
+function drawAttached() {
+  const quote = runOf(current).quote;
+  $("attached").hidden = !editing && !quote;
+  $("send").ariaLabel = editing ? "Save the message" : "Send";
+  if (editing) {
+    const node = el("div", "quote");
+    node.append(el("strong", "", "Edit message"), el("span", "", editing.text));
+    $("attached-to").replaceChildren(node);
+  } else if (quote) {
+    $("attached-to").replaceChildren(quoted(quote));
+  }
+}
+
+// Shows what the next message answers. Without a message it answers none.
+function replyTo(message, id = current) {
+  stopEditing();
+  if (message) runOf(id).quote = quoteOf(message, id);
+  else delete runOf(id).quote;
+  if (id !== current) return;
+  drawAttached();
+  if (message) input.focus();
+}
+
+function takeQuote(id) {
+  const { quote } = runOf(id);
+  if (quote) replyTo(null, id);
+  return quote;
+}
+
+function startEditing(message) {
+  if (!editing) setAside = input.value;
+  editing = message;
+  input.value = message.text;
+  resize();
+  drawAttached();
+  input.focus();
+}
+
+function stopEditing() {
+  if (!editing) return;
+  editing = null;
+  input.value = setAside;
+  resize();
+  drawAttached();
+}
+
+function saveEdit(text) {
+  const message = editing;
+  const id = current;
+  stopEditing();
+  if (!text || text === message.text) return;
+  Object.assign(message, { text, edited: true });
+  keep();
+  // One they have not answered yet gets an answer to the new words.
+  if (waiting(id).includes(message)) {
+    stop(id);
+    changed(id);
+    answerSoon(id);
+  }
+}
+
+$("attached-off").addEventListener("click", () => {
+  if (editing) stopEditing();
+  else replyTo(null);
+  input.focus();
+});
+
+// ---- Pinned messages ----
+
+let shownPin = 0; // which of the pinned messages the bar shows
+
+function drawPins() {
+  const { log: messages } = chatOf(current);
+  const all = pinned(messages);
+  shownPin = all.length ? shownPin % all.length : 0;
+  $("pins").hidden = !all.length;
+  if (!all.length) return;
+  const message = all[shownPin];
+  const who = message.role === "user" ? "You" : nameOf(message.by ?? current);
+  $("pins-text").textContent = `${who}: ${preview(message)}`;
+  $("pins-count").textContent = all.length > 1 ? `${shownPin + 1} of ${all.length}` : "";
+}
+
+function unpin(message) {
+  delete message.pin;
+  keep();
+}
+
+$("pins-go").addEventListener("click", () => {
+  const { log: messages } = chatOf(current);
+  const message = pinned(messages)[shownPin];
+  if (message) jumpTo(messages.indexOf(message));
+  shownPin += 1; // the next click goes to the next one
+  drawPins();
+});
+$("pins-off").addEventListener("click", () => {
+  const message = pinned(chatOf(current).log)[shownPin];
+  if (message) unpin(message);
+});
+
+// ---- Starred messages ----
+
+// A message in a list. Clicking it opens it in its chat.
+function starredRow([p, message], withChat) {
+  const row = el("button", "result");
+  row.type = "button";
+  const who = message.role === "user" ? "You" : nameOf(message.by ?? p.id);
+  const where = p.members ? ` in ${p.name}` : message.role === "user" ? ` to ${p.name}` : "";
+  row.append(el("strong", "", who + (withChat ? where : "")), timeTag(message.at, when(message.at)), el("span", "last", preview(message)));
+  row.addEventListener("click", () => {
+    if (current !== p.id || inSettings()) openChat(p.id);
+    if (matchMedia(NARROW).matches) {
+      closeDrawer();
+      document.body.classList.add("in-chat");
+    }
+    jumpTo(chatOf(p.id).log.indexOf(message));
+  });
+  return row;
+}
+
+const starredIn = (contacts) =>
+  contacts
+    .flatMap((p) => (chats[p.id]?.log ?? []).filter((m) => m.starred).map((m) => [p, m]))
+    .sort((a, b) => b[1].at - a[1].at);
+const noStars = () => el("p", "empty", "No starred messages. Open the menu of a message and choose Star to keep it here.");
+
+function drawStarred() {
+  const all = starredIn([...groups, ...people]);
+  $("starred-list").replaceChildren(...(all.length ? all.map((one) => starredRow(one, true)) : [noStars()]));
+}
+$("starred").addEventListener("shown", drawStarred);
+
 // Scrolls to a message found by searching and lights it up for a moment.
 function jumpTo(index) {
+  if (index < 0) return;
   const node = log.querySelector(`[data-index="${index}"]`);
   node?.scrollIntoView({ block: "center" });
   node?.classList.add("found");
@@ -473,6 +717,7 @@ function drawChat() {
   const rewards = !run?.typing && waitingNote(personOf(current) ? [current] : membersOf(current).map((p) => p.id));
   if (rewards) nodes.push(rewards);
   log.replaceChildren(...nodes);
+  drawPins();
   drawStatus();
 }
 
@@ -512,6 +757,7 @@ function changed(id, { arrived = false } = {}) {
 // Keeps what was typed but not sent with the chat it was meant for.
 function keepDraft() {
   if (!current) return;
+  stopEditing();
   const draft = input.value.trim();
   if (draft) chatOf(current).draft = draft;
   else delete chats[current]?.draft;
@@ -525,6 +771,8 @@ function openChat(id, { focus = true } = {}) {
     current = id;
     closeDrawer();
     input.value = chatOf(id).draft ?? "";
+    shownPin = 0;
+    drawAttached();
   }
   $("search").value = "";
   if (inSettings() || ["new-chat", "person", "group"].includes(place())) go("chats", { focus: false });
@@ -561,10 +809,7 @@ function closeChat() {
 // ---- Replies ----
 
 // The text of a message as the model sees it. In a group each line says who is speaking.
-const heading = ({ by, to }) => nameOf(by) + (to ? ` > ${to === "you" ? "You" : nameOf(to)}` : "");
-const historyOf = (id, words = forModel) =>
-  chatOf(id).log.map((m) => ({ role: m.role, content: (m.by ? `${heading(m)}: ` : "") + about(m) + words(m) }));
-const about = ({ status }) => (status ? `(Replying to your status update "${status}") ` : "");
+const historyOf = (id, words = forModel) => toHistory(chatOf(id).log, { id, name: nameOf, words });
 
 // Tells the server who should answer.
 const saidIn = ({ text, photo }) => (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
@@ -588,17 +833,14 @@ const isFull = (person) => holders(person).filter((p) => p.id !== person.id).len
 
 const levelWith = (id) => bondOf(id, timesOf(id)).level;
 
-// What you said since they last answered.
-function newWords(id) {
-  const { log: messages } = chatOf(id);
-  return messages.slice(messages.findLastIndex((m) => m.role === "assistant") + 1).map((m) => m.text).join("\n");
-}
+// What you said since they last answered. A forwarded message is not something you said.
+const newWords = (id) => waiting(id).filter((m) => m.text && !m.forwarded).map((m) => m.text).join("\n");
 
 // What you and someone said to each other, their lines in groups included, oldest first.
 const wordsWith = (id) =>
   [...groups.filter((g) => g.members.includes(id)).map((g) => g.id), id].flatMap((chat) =>
     (chats[chat]?.log ?? [])
-      .filter((m) => m.text && (m.role === "user" || !m.by || m.by === id))
+      .filter((m) => m.text && !m.forwarded && (m.role === "user" || !m.by || m.by === id))
       .map(({ role, text, reaction }) => ({ mine: role === "user", text, reaction })),
   );
 
@@ -652,11 +894,14 @@ function stop(id) {
   run.problem = "";
 }
 
-function send(text, { id = current, voice, status } = {}) {
+function send(text, { id = current, voice, status, quote, forwarded } = {}) {
   // A new message interrupts a reply in progress. What already arrived stays, and the next reply
   // takes everything into account, as it would with a person.
   stop(id);
-  chatOf(id).log.push({ role: "user", text, at: Date.now(), ...(voice && { voice }), ...(status && { status }) });
+  chatOf(id).log.push({
+    role: "user", text, at: Date.now(),
+    ...(voice && { voice }), ...(status && { status }), ...(quote && { quote }), ...(forwarded && { forwarded }),
+  });
   save();
   changed(id, { arrived: true });
   answerSoon(id);
@@ -718,7 +963,7 @@ async function reply(id, nudge = null) {
       : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:(?:\\s+|$)`), "") };
     if (!turn) return;
     let { by, to, text } = turn;
-    const answered = chat.log.findLast((m) => (to && to !== "you" ? m.by === to : m.role === "user"));
+    const answered = chat.log.findLast((m) => !m.deleted && (to && to !== "you" ? m.by === to : m.role === "user"));
     const reaction = text.match(REACT);
     if (reaction) {
       if (answered && !(by && answered.reaction?.includes(reaction[1]))) {
@@ -757,6 +1002,7 @@ async function reply(id, nudge = null) {
       const quote = to && answered && answered !== chat.log.at(-1) && {
         by: answered.by,
         text: preview(answered).slice(0, 140),
+        at: answered.at,
       };
       chat.log.push({
         role: "assistant", text, at: shownAt, by, to, ...(voice && { voice }), ...(quote && { quote }),
@@ -867,11 +1113,13 @@ input.addEventListener("keydown", (event) => {
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = input.value.trim();
-  if (!text || !current) return;
+  if (!current) return;
+  if (editing) return saveEdit(text);
+  if (!text) return;
   input.value = "";
   resize();
   showEmoji(false);
-  send(text);
+  send(text, { quote: takeQuote(current) });
   input.focus();
 });
 
@@ -905,7 +1153,7 @@ async function sendRecording() {
   closeRecording();
   try {
     const voice = await done.recorder.finish();
-    if (voice) send("", { id: done.id, voice });
+    if (voice) send("", { id: done.id, voice, quote: takeQuote(done.id) });
     else toast("That was too short to send");
   } catch {
     toast("The recording could not be saved");
@@ -951,6 +1199,7 @@ const tidySounds = () => forget(Object.values(chats).flatMap((chat) => chat.log)
 
 function empty(id, { kept }) {
   stop(id);
+  replyTo(null, id);
   if (id === current) silence();
   if (kept) Object.assign(chatOf(id), { log: [], unread: 0, kept });
   else delete chats[id];
@@ -1015,7 +1264,7 @@ function chatMenu(p) {
 // ---- The drawer on the right ----
 
 let moveBond = null; // redraws the relationship on the open contact page
-let drawer = ""; // "info", "find" or "" when it is closed
+let drawer = ""; // "info", "find", "starred" or "" when it is closed
 
 function closeDrawer() {
   drawer = "";
@@ -1027,10 +1276,16 @@ function openDrawer(what) {
   drawer = what;
   $("drawer").hidden = false;
   $("info").hidden = what !== "info";
-  $("finder").hidden = what !== "find";
+  $("finder").hidden = what === "info";
+  $("finding").hidden = what !== "find";
   document.body.classList.add("in-drawer");
   if (what === "info") {
     drawInfo();
+    $("close-drawer").focus();
+  } else if (what === "starred") {
+    $("drawer-title").textContent = "Starred messages";
+    $("edit-contact").hidden = true;
+    drawFound();
     $("close-drawer").focus();
   } else {
     $("drawer-title").textContent = "Search messages";
@@ -1169,6 +1424,7 @@ function drawInfo() {
     acts.append(button);
   };
   const favourite = chats[p.id]?.favourite;
+  act("star", "Starred messages", () => openDrawer("starred"));
   act("heart", favourite ? "Remove from favourites" : "Add to favourites", () => set(p.id, "favourite", !favourite));
   if (!p.members) act("undo", "Reset relationship", () => resetRelationship(p), true);
   act("close", "Clear chat", () => clearChat(p), true);
@@ -1179,6 +1435,11 @@ function drawInfo() {
 }
 
 function drawFound() {
+  if (drawer === "starred") {
+    const starred = starredIn([contactOf(current)]);
+    $("found").replaceChildren(...(starred.length ? starred.map((one) => starredRow(one, false)) : [noStars()]));
+    return;
+  }
   const wanted = $("find").value.trim().toLowerCase();
   const found = wanted ? findMessages(wanted, [contactOf(current)], 100) : [];
   $("found").replaceChildren(
@@ -1241,6 +1502,7 @@ $("chats-menu").addEventListener("click", (event) =>
   openMenu(event.currentTarget, [
     ["New group", newGroup],
     ["New contact", newPerson],
+    ["Starred messages", () => go("starred")],
     ["Settings", () => go("settings")],
   ]),
 );
@@ -1358,6 +1620,8 @@ document.addEventListener("keydown", (event) => {
   if (event.target.type === "search" && event.target.value) return;
   if (inSettings()) back();
   else if (!$("emoji").hidden) showEmoji(false);
+  else if (editing) stopEditing();
+  else if (current && runOf(current).quote) replyTo(null);
   else if (drawer) closeDrawer();
   else if (!back() && current) closeChat();
 });

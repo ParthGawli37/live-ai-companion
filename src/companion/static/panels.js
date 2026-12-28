@@ -76,10 +76,12 @@ document.addEventListener("click", (event) => {
 const menu = $("menu");
 let opener = null;
 
-// `items` are [label, action, danger]; empty ones are left out. `at` is a button or a mouse event.
-export function openMenu(at, items) {
+// `items` are [label, action, danger]; empty ones are left out. `at` is a button or a mouse event, and `top` goes
+// above the items.
+export function openMenu(at, items, top = null) {
   opener = document.activeElement;
   menu.replaceChildren(
+    ...(top ? [top] : []),
     ...items.filter(Boolean).map(([label, act, danger]) => {
       const button = el("button", danger ? "danger" : "", label);
       button.type = "button";
@@ -92,18 +94,27 @@ export function openMenu(at, items) {
     }),
   );
   menu.showPopover();
+  // Kept as numbers, because the button may be drawn again while the menu is open.
   const box = at instanceof Element ? at.getBoundingClientRect() : null;
+  const put = () => placeMenu(box, at);
+  put();
+  top?.addEventListener("grown", put);
+  (menu.querySelector(":scope > button") ?? menu.querySelector("button")).focus();
+}
+
+export const closeMenu = () => menu.hidePopover();
+
+function placeMenu(box, at) {
   const { width, height } = menu.getBoundingClientRect();
   const left = box ? (box.left + width > innerWidth - 8 ? box.right - width : box.left) : at.clientX;
   const top = box ? box.bottom + 4 : at.clientY;
   menu.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
-  menu.firstChild.focus();
 }
 
 menu.addEventListener("keydown", (event) => {
-  const items = [...menu.children];
-  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  const items = [...menu.querySelectorAll("button")];
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
   if (event.key === "Tab") menu.hidePopover();
   if (!step) return;
   event.preventDefault();
@@ -115,16 +126,20 @@ menu.addEventListener("toggle", (event) => {
 
 // ---- Questions and notices ----
 
-// Asks before something that cannot be undone. Resolves to true or false.
-export function sure(title, text, yes) {
+// Asks before something that cannot be undone. Resolves to true, false or, for the second button, "other".
+export function sure(title, text, yes, other = "") {
   const dialog = $("sure");
   $("sure-title").textContent = title;
   $("sure-text").textContent = text;
   $("sure-yes").textContent = yes;
+  // A second way to say yes, for the few questions that have one.
+  $("sure-other").hidden = !other;
+  $("sure-other").textContent = other;
   dialog.returnValue = "";
   dialog.showModal();
   return new Promise((resolve) => {
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true });
+    const answers = { yes: true, other: "other" };
+    dialog.addEventListener("close", () => resolve(answers[dialog.returnValue] ?? false), { once: true });
   });
 }
 

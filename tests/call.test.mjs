@@ -1,7 +1,7 @@
 // Run with `node --test tests/call.test.mjs`. pytest runs it too when Node is installed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { captions, takeSentences } from "../src/companion/static/speech.js";
+import { captions, soFar, takeSentences } from "../src/companion/static/speech.js";
 import { Turns } from "../src/companion/static/turns.js";
 import { TurnDetector, wav } from "../src/companion/static/vad.js";
 
@@ -107,4 +107,9 @@ test("a line can answer another member or the person", () => {
 
 test("quotation marks around a whole line are dropped, others stay", () => {
   assert.deepEqual(speakers("Jobs: “Fine.”  ", 'Jobs: "a" and "b"'), [["jobs", "Fine."], ["jobs", '"a" and "b"']]);
+});
+
+test("words appear as they are said", () => {
+  const text = "one two three four";
+  assert.deepEqual([0, 0.3, 0.5, 1].map((part) => soFar(text, part)), ["one", "one two", "one two", text]);
 });

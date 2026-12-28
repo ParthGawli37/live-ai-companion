@@ -314,12 +314,12 @@ kbd { margin-left: 0.3rem; padding: 0.2rem 0.55rem; border: 1px solid var(--line
 .chips button { display: flex; align-items: center; gap: 0.45rem; padding: 0.15rem 0.6rem 0.15rem 0.15rem; border: 0; border-radius: 1.2rem; background: var(--picked); font-size: 0.9rem; }
 .chips .avatar { width: 1.7rem; height: 1.7rem; font-size: 0.8rem; }
 .chips svg { width: 0.9rem; height: 0.9rem; }
-#group-members label { display: flex; align-items: center; gap: 0.85rem; margin: 0 0.6rem; padding: 0.5rem 0.65rem; border-radius: 0.75rem; font-size: 1.03rem; cursor: pointer; }
-#group-members label:hover { background: var(--hover); }
-#group-members label:has(:disabled) { opacity: 0.5; }
-#group-members label:has(:focus-visible) { outline: 2px solid var(--lamp); outline-offset: -2px; }
-#group-members input { width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--lamp); }
-#group-members .avatar { width: 2.6rem; height: 2.6rem; font-size: 1rem; }
+.pick-list label { display: flex; align-items: center; gap: 0.85rem; margin: 0 0.6rem; padding: 0.5rem 0.65rem; border-radius: 0.75rem; font-size: 1.03rem; cursor: pointer; }
+.pick-list label:hover { background: var(--hover); }
+.pick-list label:has(:disabled) { opacity: 0.5; }
+.pick-list label:has(:focus-visible) { outline: 2px solid var(--lamp); outline-offset: -2px; }
+.pick-list input { width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--lamp); }
+.pick-list .avatar { width: 2.6rem; height: 2.6rem; font-size: 1rem; }
 #group-form footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 1.25rem; border-top: 1px solid var(--line); }
 #group-form:has(#group-picking[hidden]) footer { border: 0; }
 #group-hint { color: var(--soft); font-size: 0.9rem; }
@@ -413,6 +413,15 @@ main { isolation: isolate; }
 .bubble .more { position: absolute; top: 0.15rem; right: 0.2rem; width: 1.7rem; height: 1.7rem; border-radius: 0.5rem; background: inherit; color: var(--soft); opacity: 0; }
 .bubble:hover .more, .bubble .more:focus-visible { opacity: 1; }
 
+/* Next to the message, on the side where there is room. */
+.bubble .smile { position: absolute; top: 50%; left: calc(100% + 0.3rem); width: 2rem; height: 2rem; border-radius: 50%; background: var(--theirs); color: var(--soft); opacity: 0; translate: 0 -50%; }
+.bubble .smile svg { width: 1.2rem; height: 1.2rem; }
+/* Bridges the gap, so the button stays while the pointer moves to it. */
+.bubble .smile::before { content: ""; position: absolute; inset: 0 100% 0 -0.4rem; }
+.mine .smile { left: auto; right: calc(100% + 0.3rem); }
+.mine .smile::before { inset: 0 -0.4rem 0 100%; }
+.bubble:hover .smile, .bubble .smile:focus-visible { opacity: 1; }
+
 /* In a group, a picture and a name show who is speaking. */
 #log.group .theirs { margin-left: 2.4rem; }
 .theirs > .avatar { position: absolute; top: 0; left: -2.7rem; width: 1.9rem; height: 1.9rem; font-size: 0.85rem; line-height: 1; }
@@ -438,6 +447,13 @@ main { isolation: isolate; }
 .quote > .speaker { font-size: 0.8rem; }
 .quote > .speaker:not([style]) { color: inherit; }
 
+button.quote { width: 100%; border-width: 0 0 0 3px; text-align: left; }
+.mine .quote { background: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2)); }
+.mine .quote, .mine .forwarded, .mine.gone { color: light-dark(#4b6350, #a9cdbd); }
+.forwarded { display: flex; align-items: center; gap: 0.3rem; color: var(--soft); font-size: 0.82rem; font-style: italic; }
+.forwarded svg { width: 1rem; height: 1rem; }
+.gone { color: var(--soft); font-style: italic; }
+
 /* The status update that a message answers. */
 .quoted { display: grid; margin: 0.1rem 0 0.35rem; padding: 0.35rem 0.6rem; border-left: 0.25rem solid var(--lamp); border-radius: 0.4rem; background: light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.22)); font-size: 0.9rem; }
 .quoted strong { color: var(--lamp); font-weight: 600; }
@@ -453,8 +469,13 @@ main { isolation: isolate; }
 .bubble code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.92em; }
 .bubble pre { margin: 0.2rem 0; overflow-x: auto; white-space: pre; }
 
+.sign { width: 0.85rem; height: 0.85rem; }
+.sign:has([href="#i-star"]) { fill: currentColor; }
+
 .reacted { margin-bottom: 1.15rem; }
 .reaction {
+  display: flex;
+  gap: 0.2rem;
   position: absolute;
   left: 0.5rem;
   bottom: -1.15rem;
@@ -476,10 +497,25 @@ main { isolation: isolate; }
 .theirs.new { transform-origin: left bottom; }
 .mine.new { transform-origin: right bottom; }
 
+/* The pinned message, under the name of the chat. */
+#pins { z-index: 1; display: flex; align-items: center; padding: 0.15rem 0.8rem 0.15rem 1rem; border-bottom: 1px solid var(--line); background: var(--bar); }
+#pins-go { flex: 1; display: flex; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.4rem 0; border: 0; background: none; text-align: left; }
+#pins-go svg { width: 1.1rem; height: 1.1rem; color: var(--soft); }
+#pins-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pins-count { color: var(--soft); white-space: nowrap; }
+#pins .icon { width: 2rem; height: 2rem; }
+#pins .icon svg { width: 1.1rem; height: 1.1rem; }
+
+/* What you are replying to or editing. */
+#attached { flex: 0 0 100%; display: flex; align-items: center; gap: 0.4rem; padding: 0.1rem 0 0 0.3rem; }
+#attached-to { flex: 1; min-width: 0; }
+#attached-to .quote { margin: 0; border-radius: 1.1rem 0.4rem 0.4rem; }
+
 /* The box to write in floats over the wallpaper as one rounded piece. */
 #composer {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.2rem;
   margin: 0.3rem 0.9rem 0.8rem;
@@ -586,7 +622,19 @@ main { isolation: isolate; }
 #menu { inset: auto; min-width: 12rem; margin: 0; padding: 0.4rem; border: 0; border-radius: 0.9rem; background: light-dark(#fff, #232525); color: var(--ink); box-shadow: 0 0.2rem 1.2rem rgb(0 0 0 / 0.28); }
 #menu button { display: block; width: 100%; padding: 0.55rem 0.9rem; border: 0; border-radius: 0.6rem; background: none; text-align: left; }
 #menu button:is(:hover, :focus-visible) { background: var(--picked); outline: none; }
+#menu .reactions { display: flex; gap: 0.1rem; padding-bottom: 0.3rem; }
+#menu .reactions:not(:last-child) { margin-bottom: 0.3rem; border-bottom: 1px solid var(--line); }
+#menu .reactions:last-child { padding: 0; }
+#menu .reactions.all { display: grid; grid-template-columns: repeat(8, 2.4rem); }
+#menu .reactions button { width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; font-size: 1.35rem; text-align: center; }
+#menu .reactions .chosen { background: var(--pale); }
 #menu .danger { color: var(--alarm); }
+
+#forward { width: min(27rem, calc(100vw - 2rem)); padding: 0; border: 0; border-radius: 1.2rem; background: var(--list); color: var(--ink); }
+#forward form { display: flex; flex-direction: column; height: min(38rem, calc(100dvh - 4rem)); }
+#forward h2 { padding: 1.2rem 1.5rem 0.9rem; font-size: 1.2rem; font-weight: 600; }
+#forward footer { display: flex; align-items: center; gap: 0.5rem; padding: 0.8rem 1.2rem; border-top: 1px solid var(--line); }
+#forward-hint { flex: 1; min-width: 0; overflow: hidden; color: var(--soft); font-size: 0.9rem; text-overflow: ellipsis; white-space: nowrap; }
 
 #sure { width: min(27rem, calc(100vw - 2rem)); padding: 1.5rem 1.6rem; border: 0; border-radius: 1.2rem; background: var(--list); color: var(--ink); }
 #sure h2 { font-size: 1.2rem; font-weight: 600; }
@@ -674,7 +722,10 @@ body.in-settings .panel:not(#settings) h1 { font-size: 1.45rem; font-weight: 700
   #composer { margin-inline: 0.4rem; }
 }
 
-@media (hover: none) { .row .more, .bubble .more { opacity: 0.7; } }
+@media (hover: none) {
+  .row .more, .bubble .more { opacity: 0.7; }
+  .bubble .smile { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }

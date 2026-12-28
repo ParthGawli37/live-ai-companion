@@ -22,8 +22,8 @@ export function takeVoice(line) {
 export const forModel = ({ text, voice }) =>
   voice ? `[voice] ${text || "(You could not make out the words.)"}` : text;
 
-export const preview = ({ text, voice }) =>
-  voice ? `🎤 Voice message (${length(voice.seconds)})` : plain(text);
+export const preview = ({ text, voice, deleted }) =>
+  deleted ? "You deleted this message" : voice ? `🎤 Voice message (${length(voice.seconds)})` : plain(text);
 
 export function length(seconds) {
   const whole = Math.round(seconds);

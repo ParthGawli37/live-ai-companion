@@ -119,7 +119,7 @@ drawMe();
 
 async function fix(act, doing) {
   $("repair-hint").textContent = doing;
-  if (!(await act())) $("repair-hint").textContent = "TalkVerse is not running. Start it with talk, then try again.";
+  if (!(await act())) $("repair-hint").textContent = repair.gone();
 }
 $("refresh").addEventListener("click", () => fix(repair.refresh, "Refreshing..."));
 $("reset").addEventListener("click", async () => {

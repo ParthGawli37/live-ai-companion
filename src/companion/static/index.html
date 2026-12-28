@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101614" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
   <title>TalkVerse</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f0a81c'/></svg>">
   <script src="repair.js"></script>
@@ -51,6 +54,7 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.500h-15zM10 21h4"/></symbol>
     <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10v.01M10.2 10v.01M13.8 10v.01M17.5 10v.01M8 14h8"/></symbol>
+    <symbol id="i-mobile" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.500h3"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.500a2.5 2.5 0 1 1 3.5 2.300c-.7.3-1 .8-1 1.700M12 16.500v.01"/></symbol>
     <symbol id="i-gift" viewBox="0 0 24 24"><path d="M4 9h16v4H4zM5.500 13v7.500h13V13M12 9v11.500M12 9C8 9 6.500 7.500 7 5.500S11 4 12 9c1-5 4.500-5.500 5-3.500S16 9 12 9z"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M5 5v5h5M5.500 10a7.500 7.500 0 1 1-1 5"/></symbol>
@@ -201,6 +205,7 @@
         <hr>
         <button type="button" class="item" data-go="replies"><svg aria-hidden="true"><use href="#i-bolt"/></svg><strong>Replies</strong><span>Which AI service answers</span></button>
         <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Everyone's voices, Fish Audio key</span></button>
+        <button type="button" class="item" data-go="phone"><svg aria-hidden="true"><use href="#i-mobile"/></svg><strong>Use on your phone</strong><span data-online-text="Add it to your home screen, sign out">Send everything to your online TalkVerse</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
         <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span>Message notifications</span></button>
@@ -220,7 +225,7 @@
           </div>
         </div>
         <label>Your name<input id="my-name-input" type="text" maxlength="60" autocomplete="off" placeholder="What should they call you?"></label>
-        <p>The people you chat with use this name. It is sent with your messages to the service that answers. Your picture stays in this browser.</p>
+        <p>The people you chat with use this name. It is sent with your messages to the service that answers. <span data-online-text="Your picture is only saved with your chats.">Your picture stays in this browser.</span></p>
         <button type="submit" class="main">Save</button>
       </form>
     </section>
@@ -243,7 +248,7 @@
           <div class="buttons"><button id="fish-save" type="submit" class="main">Save</button><button id="fish-remove" type="button" class="plain" hidden>Remove key</button></div>
         </form>
         <p id="fish-hint" role="status"></p>
-        <p>Create a key on <a href="https://fish.audio/app/api-keys" target="_blank" rel="noopener">Fish Audio's API keys page</a>. It is kept in this computer's protected place for passwords, not in the browser, and only ever sent to Fish Audio.</p>
+        <p>Create a key on <a href="https://fish.audio/app/api-keys" target="_blank" rel="noopener">Fish Audio's API keys page</a>. <span data-online-text="It is kept encrypted in your online database, not in the browser,">It is kept in this computer's protected place for passwords, not in the browser,</span> and only ever sent to Fish Audio.</p>
         <p>The app selects a designed voice for anyone without a saved choice. Its matching uses the character's voice description, gender, age, language, accent, pitch and speaking style. Choose Change voice to preview and save your own Fish Audio voice; your choice takes priority and is never silently replaced. To change it, save another voice.</p>
         <h2 id="everyone-title">Everyone's voices</h2>
         <p id="everyone-state" role="status"></p>
@@ -252,12 +257,36 @@
       </div>
     </section>
 
+    <section id="phone" class="panel" aria-labelledby="phone-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="phone-title">Use on your phone</h1></header>
+      <div id="move-here" class="scroll page">
+        <p>Your online TalkVerse opens on your phone and here, with the same chats and settings, also when this computer is off. Set it up first, then send everything there.</p>
+        <form id="move-form" class="fields">
+          <label>Address of your online TalkVerse<input id="move-address" type="text" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" placeholder="my-talkverse.vercel.app" required></label>
+          <label>Its password<input id="move-password" type="password" maxlength="500" autocomplete="off" required></label>
+          <div class="buttons"><button id="move-send" type="submit" class="main">Send everything</button></div>
+        </form>
+        <p id="move-hint" role="status"></p>
+        <div id="move-done" hidden>
+          <p>Typing <kbd>talk</kbd> now opens <a id="move-link" target="_blank" rel="noopener"></a>. Open the same address on your phone and sign in.</p>
+          <button id="move-stop" type="button" class="plain">Open this computer's copy again</button>
+        </div>
+        <p>This sends your API keys, contacts, pictures, chats, voice messages and settings. What is already online is not replaced, except the keys. New messages in this copy do not go online by themselves.</p>
+      </div>
+      <div id="move-online" class="scroll page">
+        <h2>On your phone</h2>
+        <p>Open this address in Chrome on your phone and sign in. Then press the three dots in Chrome and choose <strong>Add to Home screen</strong>, then <strong>Install</strong>. It opens like any other app.</p>
+        <p>Your chats and settings are the same on every device where you are signed in.</p>
+        <button id="sign-out" type="button" class="plain">Sign out on this device</button>
+      </div>
+    </section>
+
     <section id="privacy" class="panel" aria-labelledby="privacy-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="privacy-title">Privacy</h1></header>
       <div class="scroll">
         <button type="button" class="item" data-go="deleted"><svg aria-hidden="true"><use href="#i-person"/></svg><strong>Deleted contacts</strong><span><span id="deleted-count"></span></span></button>
         <div class="page">
-          <p>Chats, groups, calls and what people remember about you are saved in this browser only. Click someone's name in their chat to see or delete what they remember. Online services see the messages you send through them.</p>
+          <p><span data-online-text="Chats, groups, calls and what people remember about you are saved in your own online database, and on each device where you signed in.">Chats, groups, calls and what people remember about you are saved in this browser only.</span> Click someone's name in their chat to see or delete what they remember. Online services see the messages you send through them.</p>
         </div>
       </div>
     </section>
@@ -318,7 +347,7 @@
         <p>Use this when a refresh did not help. It also puts theme, text size, wallpaper and the Enter key back to how they came, and sets aside saved entries that are damaged.</p>
         <button id="reset" type="button" class="plain">Reset the screen</button>
         <p id="repair-hint" role="status"></p>
-        <p>Both keep your chats, groups, levels, rewards, voices, keys and profile. A call or a reply that is under way stops. If you can't get to this page, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>R</kbd> to refresh.</p>
+        <p>Both keep your chats, groups, levels, rewards, voices, keys and profile. A call or a reply that is under way stops. <span class="with-keys">If you can't get to this page, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>R</kbd> to refresh.</span></p>
       </div>
     </section>
 
@@ -337,7 +366,7 @@
       <h2>TalkVerse</h2>
       <p>Pick a chat on the left, or start a new one.</p>
       <button id="intro-new" type="button" class="main">New chat</button>
-      <p class="foot"><svg aria-hidden="true"><use href="#i-lock"/></svg>Your chats are saved in this browser only</p>
+      <p class="foot"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-online-text="Your chats are saved online, behind your password">Your chats are saved in this browser only</span></p>
     </div>
     <header>
       <button id="back" type="button" class="icon" aria-label="Back to chats" title="Back to chats"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
@@ -434,7 +463,6 @@
       <button id="call-end" type="button" aria-label="End call" title="End call"><svg aria-hidden="true"><use href="#i-phone"/></svg></button>
     </div>
   </dialog>
-  <script src="app.js" type="module"></script>
-  <script src="call.js" type="module"></script>
+  <script src="start.js" type="module"></script>
 </body>
 </html>

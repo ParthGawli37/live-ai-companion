@@ -7,7 +7,7 @@ import contextlib
 import json
 import re
 import unicodedata
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -146,15 +146,16 @@ class Caller:
         self,
         voice: Voice,
         client: httpx.AsyncClient,
-        keys: Mapping[str, str],
+        keys: MutableMapping[str, str],
         everyone: Callable[[], Mapping[str, Personality]],
         folders: Sequence[Path] = (),
         fish_source: str | None = None,
+        keep_key: Callable[[str, str | None], bool] | None = None,
     ) -> None:
         self._settings = voice
         self._client = client
-        self._groq = keys.get("GROQ_API_KEY")
-        self._fish = keys.get(key_store.FISH)
+        self._keys = keys
+        self._keep_key = keep_key or key_store.keep
         self._fish_source = fish_source
         self._everyone = everyone
         self._folders = folders
@@ -166,6 +167,15 @@ class Caller:
         self._refused: set[tuple[str, str]] = set()  # person and voice that may not go together
         self._assigning = asyncio.Lock()
         self._profiles: tuple[list[int], dict[str, Profile]] | None = None
+
+    # Looked up each time, because a key can be saved while the app runs.
+    @property
+    def _groq(self) -> str | None:
+        return self._keys.get("GROQ_API_KEY")
+
+    @property
+    def _fish(self) -> str | None:
+        return self._keys.get(key_store.FISH)
 
     async def pick_up(self, people: Sequence[Personality]) -> dict[str, Any]:
         """What the page needs to start a call. Finds the voice now, so the first words are fast."""
@@ -550,17 +560,17 @@ class Caller:
                 raise _problem("Fish Audio", response)
             if response.status_code != 200:
                 unchecked = str(_problem("Fish Audio", response))
-        if not key_store.keep(key_store.FISH, key):
+        if not self._keep_key(key_store.FISH, key):
             raise CallError("This computer could not store the key. Use the .env file instead")
-        self._fish, self._fish_source = key, "app"
+        self._keys[key_store.FISH], self._fish_source = key, "app"
         return unchecked
 
     def remove_key(self) -> None:
         if self._fish_source != "app":
             raise CallError("Only a key saved here can be removed here")
-        if not key_store.keep(key_store.FISH, None):
+        if not self._keep_key(key_store.FISH, None):
             raise CallError("The key could not be removed")
-        self._fish = self._fish_source = None
+        self._keys.pop(key_store.FISH, None)
 
     async def _get(
         self, path: str, params: Mapping[str, Any] | None = None, key: str | None = None

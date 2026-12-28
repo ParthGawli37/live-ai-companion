@@ -571,6 +571,7 @@ $("call").addEventListener("click", async () => {
   setMuted(false);
   show("calling");
   screen.showModal();
+  stayAwake();
   if (chat.isLocal()) {
     // Choosing this computer is a promise that nothing is sent out, and calls cannot keep it.
     note("Calls use Groq and Fish Audio online. To call, choose another option than This computer in Settings, under Replies.");
@@ -599,8 +600,18 @@ $("call-mute").addEventListener("click", () => {
 
 $("call-end").addEventListener("click", () => screen.close());
 
+// A phone that turns its screen off would stop the call.
+let awake = null;
+async function stayAwake() {
+  if (!screen.open || document.hidden) return;
+  awake = await navigator.wakeLock?.request("screen").catch(() => null);
+  if (!screen.open) awake?.release();
+}
+document.addEventListener("visibilitychange", stayAwake); // the browser lets go when you look away
+
 // Also runs when the call is closed with Esc.
 screen.addEventListener("close", () => {
+  awake?.release();
   call?.end();
   call = null;
 });

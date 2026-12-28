@@ -34,6 +34,9 @@ hr { width: calc(100% - 2.5rem); margin: 0.4rem auto; border: 0; border-top: 1px
 body {
   margin: 0;
   height: 100dvh;
+  /* Clear of a phone's camera and of the bar at the bottom of its screen. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
   display: grid;
   grid-template: minmax(0, 1fr) / 4rem minmax(18rem, 25rem) minmax(0, 1fr) auto;
   background: var(--room);
@@ -702,6 +705,12 @@ body.in-settings .panel:not(#settings) h1 { font-size: 1.45rem; font-weight: 700
   #drawer { position: fixed; inset: 0 0 0 auto; z-index: 2; width: min(25rem, 100vw); box-shadow: 0 0 1.5rem rgb(0 0 0 / 0.25); }
 }
 
+/* The online TalkVerse and the one on a computer each have their own page about the phone. */
+[data-online] #move-here, html:not([data-online]) #move-online { display: none; }
+#phone h2 { font-size: 1.05rem; }
+#phone .plain { justify-self: start; }
+#move-done .plain { margin-top: 0.8rem; }
+
 /* One thing at a time, with the bar at the bottom. */
 @media (max-width: 44rem) {
   #viewer { padding-inline: 0.7rem; }
@@ -723,7 +732,11 @@ body.in-settings .panel:not(#settings) h1 { font-size: 1.45rem; font-weight: 700
 }
 
 @media (hover: none) {
-  .row .more, .bubble .more { opacity: 0.7; }
+  /* There is no Ctrl key to press. */
+  #settings [data-go="shortcuts"], #repair .with-keys { display: none; }
+  /* Holding a chat or a message opens its menu, so it needs no arrow over the time. Nor should it select words. */
+  .row .more, .bubble .more { display: none; }
+  .row, .bubble { -webkit-touch-callout: none; user-select: none; }
   .bubble .smile { display: none; }
 }
 

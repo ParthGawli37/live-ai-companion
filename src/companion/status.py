@@ -9,12 +9,12 @@ from __future__ import annotations
 import random
 import re
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from companion.clock import now
 from companion.library import Library
 from companion.personalities import Personality
 from companion.router import Router
@@ -83,7 +83,7 @@ def status_messages(
             # A real sample shows their typing better than a description does.
             part += f"\nSample of their typing: {' '.join(person.examples[0]['you'].split())}"
         system.append(part)
-    system.append(f"It is {datetime.now():%A, %H:%M}.")
+    system.append(f"It is {now():%A, %H:%M}.")
     ask = ["Write the status updates now, one line each:"]
     for person, before in posters:
         line = f"- {person.name}"

@@ -63,11 +63,56 @@ function sounds(mode, act) {
   );
 }
 
+// The online TalkVerse keeps the sounds too, so that your other devices can play them.
+const online = () => Boolean(globalThis.document?.documentElement.dataset.online);
+const UNSENT = "unsent-sounds";
+const unsent = () => JSON.parse(localStorage.getItem(UNSENT) ?? "[]");
+const setUnsent = (ids) => localStorage.setItem(UNSENT, JSON.stringify(ids));
+
+async function share(id, blob) {
+  const response = await fetch(`/api/sounds/${id}`, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
+  // A sound the server will never take is not sent again.
+  if (response.ok || [413, 422].includes(response.status)) setUnsent(unsent().filter((other) => other !== id));
+}
+
+async function shareUnsent() {
+  for (const id of unsent()) {
+    const blob = await sounds("readonly", (store) => store.get(id));
+    if (blob) await share(id, blob);
+    else setUnsent(unsent().filter((other) => other !== id));
+  }
+}
+if (online()) {
+  shareUnsent().catch(() => {});
+  addEventListener("online", () => shareUnsent().catch(() => {}));
+}
+
+// Every sound this browser has, as [id, blob].
+export async function savedSounds() {
+  const ids = await sounds("readonly", (store) => store.getAllKeys());
+  return Promise.all(ids.map(async (id) => [id, await sounds("readonly", (store) => store.get(id))]));
+}
+
+// A sound by its id, also when it was made on another device.
+async function soundOf(id) {
+  const blob = await sounds("readonly", (store) => store.get(id));
+  if (blob || !online()) return blob;
+  const response = await fetch(`/api/sounds/${id}`);
+  if (!response.ok) return null;
+  const found = await response.blob();
+  await sounds("readwrite", (store) => store.put(found, id)).catch(() => {});
+  return found;
+}
+
 async function keep(blob) {
   const context = new OfflineAudioContext(1, 1, 16000);
   const sound = await context.decodeAudioData(await blob.arrayBuffer());
   const id = crypto.randomUUID();
   await sounds("readwrite", (store) => store.put(blob, id));
+  if (online()) {
+    setUnsent([...unsent(), id]);
+    share(id, blob).catch(() => {}); // tried again when the app opens or the signal is back
+  }
   return { id, seconds: sound.duration, bars: loudnessBars(sound.getChannelData(0)) };
 }
 
@@ -77,6 +122,7 @@ export async function forget(messages) {
   const saved = await sounds("readonly", (store) => store.getAllKeys());
   const old = saved.filter((id) => !used.has(id));
   if (old.length) await sounds("readwrite", (store) => void old.forEach((id) => store.delete(id)));
+  if (online()) await Promise.all(old.map((id) => fetch(`/api/sounds/${id}`, { method: "DELETE" })));
 }
 
 // ---- Making and hearing ----
@@ -101,7 +147,7 @@ export async function makeVoice(text, personality, signal) {
 
 // What was said in a recorded message, or "" if no words could be made out.
 export async function transcribe({ id }, signal) {
-  const blob = await sounds("readonly", (store) => store.get(id));
+  const blob = await soundOf(id);
   if (!blob) return "";
   const response = await fetch("/api/listen", {
     method: "POST",
@@ -142,7 +188,7 @@ async function play({ text, role, voice }, from = 0) {
   const mine = (playing = { id: voice.id, part: from, stop() {} });
   draw(voice.id);
   const done = () => playing === mine && silence();
-  const blob = voice.builtIn ? null : await sounds("readonly", (s) => s.get(voice.id)).catch(() => null);
+  const blob = voice.builtIn ? null : await soundOf(voice.id).catch(() => null);
   if (playing !== mine) return;
   if (blob) {
     const url = URL.createObjectURL(blob);

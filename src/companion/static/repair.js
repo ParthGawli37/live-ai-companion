@@ -96,6 +96,11 @@
 
   // ---- When the app does not start ----
 
+  const gone = () =>
+    document.documentElement.dataset.online
+      ? "There is no connection. Try again when you have signal."
+      : "TalkVerse is not running. Start it with talk, then try again.";
+
   let started = false;
   let bar = null;
 
@@ -116,7 +121,7 @@
       const button = make("button", "padding:8px 16px;border:0;border-radius:20px;background:#fff;color:#111;font:inherit;font-weight:600;cursor:pointer", words);
       button.type = "button";
       button.addEventListener("click", async () => {
-        if (!(await act())) say.textContent = "TalkVerse is not running. Start it with talk, then try again.";
+        if (!(await act())) say.textContent = gone();
       });
       bar.append(button);
     }
@@ -137,12 +142,13 @@
   addEventListener("keydown", (event) => {
     if (!event.ctrlKey || !event.altKey || event.code !== "KeyR") return;
     event.preventDefault();
-    refresh().then((reloading) => reloading || help("TalkVerse is not running."));
+    refresh().then((reloading) => reloading || help(gone()));
   });
 
   globalThis.repair = {
     refresh,
     reset,
+    gone, // why a refresh could not be done
     fresh, // whether this start follows a reset
     started() {
       started = true;

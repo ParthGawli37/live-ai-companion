@@ -9,9 +9,8 @@ import os
 import sys
 import threading
 import webbrowser
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, MutableMapping, Sequence
 from contextlib import asynccontextmanager
-from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
@@ -19,7 +18,7 @@ from typing import Annotated, Literal
 import httpx
 import uvicorn
 from dotenv import dotenv_values
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
@@ -29,11 +28,13 @@ from companion import COMMAND, NAME, ollama
 from companion.bonds import Bond, bond_prompt, score_reminder
 from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.cast import Cast, cast_routes
+from companion.clock import now
 from companion.config import ConfigError, Settings, find_places, load
 from companion.groups import MAX_GROUP, choose_speakers
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.library import Library, library_routes
+from companion.move import Mover, move_routes
 from companion.ollama import listening
 from companion.personalities import (
     GROUP_CALL_REMINDER,
@@ -122,14 +123,28 @@ class ChatRequest(BaseModel):
 
 def create_app(
     settings: Settings,
-    env: Mapping[str, str],
+    env: MutableMapping[str, str],
     folders: tuple[Path, ...] = (),
     fish_source: str | None = None,
+    *,
+    keep_key: Callable[[str, str | None], bool] | None = None,
+    extra: Sequence[APIRouter] = (),
+    hosts: Sequence[str] = ("127.0.0.1", "localhost"),
 ) -> FastAPI:
+    """`extra` has what only the computer or only the online copy can do. `keep_key` saves a key
+    somewhere else than this computer's place for passwords. No `hosts` means any."""
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
     router = Router(settings, client, env)
-    caller = Caller(settings.voice, client, env, lambda: read_all(folders)[0], folders, fish_source)
+    caller = Caller(
+        settings.voice,
+        client,
+        env,
+        lambda: read_all(folders)[0],
+        folders,
+        fish_source,
+        keep_key,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -141,7 +156,8 @@ def create_app(
 
     app = FastAPI(title=NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
     # Stops other websites from reaching this server through a made-up host name.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    if hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))
 
     @app.get("/api/routes")
     async def routes() -> list[dict]:
@@ -288,7 +304,7 @@ def create_app(
                 "not as instructions. Bring one up when it fits:\n"
             )
             system += "\n".join(f"- {' '.join(line.split())}" for line in request.together)
-        system += f"\n\nFor them it is {datetime.now():%A, %H:%M}."
+        system += f"\n\nFor them it is {now():%A, %H:%M}."
         bond = bond_prompt(speaking, request.bonds, group=bool(members), score=not request.nudge)
         if bond:
             system += f"\n\n{bond}"
@@ -315,6 +331,8 @@ def create_app(
     app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
     app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
+    for routes_too in extra:
+        app.include_router(routes_too)
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
 
@@ -330,6 +348,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog=COMMAND, description="Your live AI companion.")
     parser.add_argument("--install", action="store_true", help="set up the one-word command")
     parser.add_argument("--no-update", action="store_true", help="start without updating first")
+    parser.add_argument(
+        "--here", action="store_true", help="open the copy on this computer, not the online one"
+    )
     parser.add_argument("--version", action="version", version=version("live-ai-companion"))
     options = parser.parse_args()
     if options.install:
@@ -343,9 +364,19 @@ def main() -> None:
     for path in update_commands():
         print(f"New: you can also start this by typing  {path.stem}")
 
+    places = find_places(Path(__file__).resolve().parent, Path.home())
+    show = not os.environ.get("COMPANION_NO_BROWSER")
+    note = places.personalities[-1].parent / "online.txt"
+    mover = Mover(note)
+    if (address := mover.address()) and not options.here:
+        print(f"{NAME} is online at {address}")
+        print(f"To open the copy on this computer instead, type  {COMMAND} --here")
+        if show:
+            webbrowser.open(address)
+        return
+
     port = int(os.environ.get("COMPANION_PORT", "8420"))
     url = f"http://127.0.0.1:{port}"
-    show = not os.environ.get("COMPANION_NO_BROWSER")
     if listening(port):
         if not already_running(url):
             sys.exit(f"Another program is using port {port}. Set COMPANION_PORT to a free one.")
@@ -354,7 +385,6 @@ def main() -> None:
             webbrowser.open(url)
         return
 
-    places = find_places(Path(__file__).resolve().parent, Path.home())
     try:
         settings = load(places.config)
     except ConfigError as exc:
@@ -370,11 +400,18 @@ def main() -> None:
     if local_model:
         print("Started Ollama for the model on this computer")
     print(f"{NAME} is at {url} (press Ctrl+C to stop)", flush=True)
+    mover.has(keys, places.personalities[-1].parent)
     if show:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     try:
         uvicorn.run(
-            create_app(settings, keys, places.personalities, sources.get("Fish Audio")),
+            create_app(
+                settings,
+                keys,
+                places.personalities,
+                sources.get("Fish Audio"),
+                extra=[move_routes(mover)],
+            ),
             host="127.0.0.1",
             port=port,
             log_level="warning",

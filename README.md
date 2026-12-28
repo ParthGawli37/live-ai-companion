@@ -34,6 +34,26 @@ The command follows the `live` branch.
 
 To change settings, put your own `config.toml` or `.env` in a folder called `.companion` in your home folder. If you use a copy of the project instead, edit the files there.
 
+## Use it on your phone, with the computer off
+
+TalkVerse can also run online, for you alone. Your phone and computer then open the same one, with the same chats, settings and keys. It runs on [Vercel](https://vercel.com/docs/plans/hobby) with a [Neon](https://neon.com/pricing) database. Both have a free plan for personal use that needs no card. Free plans have limits: when one is used up, the online TalkVerse stops until it resets, and nothing is charged.
+
+**Set it up once:**
+
+1. Open <https://vercel.com/new>, sign in with GitHub and import `live-ai-companion`. Before you press **Deploy**, open **Environment Variables** and add `TALKVERSE_PASSWORD` with a new password of at least 12 letters. Don't reuse one, because it protects your keys.
+2. In the Vercel project, open **Storage**, create a **Neon** database (region Singapore, plan Free) and connect it to the project.
+3. Open **Deployments**, press the three dots next to the newest one and choose **Redeploy**.
+4. On your computer, start `talk` and open **Settings, Use on your phone**. Paste the address Vercel shows for your project and the password, then press **Send everything**.
+5. On your phone, open the address in Chrome and sign in. Press Chrome's three dots, **Add to Home screen**, **Install**.
+
+From then on `talk` opens the online one. `talk --here` opens the copy on your computer, which is the only one that can use the model on your computer. Messages written there do not go online.
+
+**How it stays yours:** nothing but the login page opens without the password, wrong passwords are limited, and a device stays signed in for up to 180 days. API keys are encrypted with your password. Chats, pictures and voice messages are in your Neon database without that extra encryption, so the server and anyone who gets into your Vercel or Neon account could read them. To sign every device out, change `TALKVERSE_PASSWORD` in Vercel and redeploy. The saved keys can't be read after that, so press **Send everything** on your computer again.
+
+**Without signal** it still opens and shows your chats, but replies, calls and new voices need internet. Notifications only come while it is open.
+
+The online copy follows the `main` branch. The server part is `src/companion/online.py` and `vault.py`, and `static/sync.js` keeps the devices the same.
+
 ## Or work from a copy of the project
 
 ```powershell
@@ -155,6 +175,6 @@ Install [Ollama](https://ollama.com/download), then run `ollama pull qwen3.5:4b`
 ## Development
 
 ```powershell
-uv run pytest
+uv run pytest   # set TALKVERSE_TEST_DB to an empty Postgres database to test the online part too
 uv run ruff check .
 ```

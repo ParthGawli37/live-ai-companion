@@ -10,6 +10,9 @@ dependencies = [
     "keyring>=25.7",
     "python-dotenv>=1.0",
     "uvicorn>=0.32",
+    # Only for the copy that runs online, so a computer never has to fetch them.
+    "cryptography>=44; sys_platform == 'linux'",
+    "psycopg[binary]>=3.2; sys_platform == 'linux'",
 ]
 
 [project.scripts]
@@ -30,6 +33,13 @@ packages = ["src/companion"]
 [tool.hatch.build.targets.wheel.force-include]
 "config.toml" = "companion/default_config.toml"
 "personalities" = "companion/personalities"
+
+# The copy that runs online. Every file goes through the app, so nothing is served without a login.
+[tool.vercel]
+entrypoint = "app:app"
+
+[tool.vercel.fastapi.static]
+cdn = false
 
 [tool.ruff]
 line-length = 100

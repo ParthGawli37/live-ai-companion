@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="application-name" content="TalkVerse">
+  <meta name="robots" content="noindex">
+  <title>TalkVerse</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body { display: grid; place-items: center; min-height: 100dvh; margin: 0; padding: 1.5rem; background: light-dark(#f4f1ea, #101614); color: light-dark(#1d1f1f, #eef2f0); font: 1.05rem/1.5 system-ui, sans-serif; }
+    form { display: grid; gap: 1rem; width: min(22rem, 100%); }
+    img { width: 4.5rem; height: 4.5rem; border-radius: 1.2rem; }
+    h1 { margin: 0; font-size: 1.8rem; }
+    label { display: grid; gap: 0.4rem; font-weight: 600; }
+    input { padding: 0.8rem 1rem; border: 1px solid light-dark(#b9beba, #4b5753); border-radius: 0.8rem; background: light-dark(#fff, #1a2320); color: inherit; font: inherit; }
+    button { padding: 0.85rem; border: 0; border-radius: 2rem; background: #f0a81c; color: #221700; font: inherit; font-weight: 700; cursor: pointer; }
+    :is(input, button):focus-visible { outline: 3px solid #f0a81c; outline-offset: 2px; }
+    button:disabled { opacity: 0.6; }
+    p { min-height: 1.5em; margin: 0; }
+  </style>
+</head>
+<body>
+  <form>
+    <img src="/icon-192.png" alt="">
+    <h1>TalkVerse</h1>
+    <!-- So that a password manager has a name to save the password under. -->
+    <input type="text" name="username" value="TalkVerse" autocomplete="username" hidden>
+    <label>Password<input id="password" type="password" autocomplete="current-password" required autofocus></label>
+    <button>Sign in</button>
+    <p role="alert"></p>
+  </form>
+  <script>
+    const [form, button, note] = ["form", "button", "p"].map((name) => document.querySelector(name));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      note.textContent = "";
+      try {
+        const response = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: document.getElementById("password").value }),
+        });
+        if (response.ok) return location.replace("/");
+        note.textContent = (await response.json().catch(() => ({}))).detail ?? "That did not work. Try again.";
+      } catch {
+        note.textContent = "No connection. Try again.";
+      }
+      button.disabled = false;
+    });
+  </script>
+</body>
+</html>

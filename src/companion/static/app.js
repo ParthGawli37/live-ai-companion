@@ -20,6 +20,8 @@ const input = $("input");
 const log = $("log");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+const TOUCH = matchMedia("(hover: none) and (pointer: coarse)");
+const ONLINE = Boolean(document.documentElement.dataset.online); // the online TalkVerse, not the one on a computer
 const KEEP = 400; // messages kept per chat
 const PICKS = "😂 🤣 😭 😅 😊 😍 🥰 😘 😎 🤔 🙄 😏 😬 😴 🤯 😡 🥺 😳 🤡 💀 👀 🔥 ✨ 💯 ❤️ 💔 👍 👎 👏 🙏 💪 🤝 🎉 🚀 ☕ 🍕 🫶 🤷 🤦 👋".split(" ");
 
@@ -789,7 +791,7 @@ function openChat(id, { focus = true } = {}) {
   drawChat();
   drawContacts();
   toBottom();
-  if (focus) input.focus();
+  if (focus && !TOUCH.matches) input.focus(); // on a phone the keyboard would cover the chat
   // Someone who opens an empty chat and lingers gets a first message.
   if (!chatOf(id).log.length) textFirst(id, "open", 4000);
 }
@@ -1056,7 +1058,7 @@ async function reply(id, nudge = null) {
     if (controller.signal.aborted) return;
     problem =
       error instanceof TypeError
-        ? "The companion is not running. Start it again."
+        ? ONLINE ? "No connection. Try again when you have signal." : "The companion is not running. Start it again."
         : error.message;
   }
   if (controller.signal.aborted) return;
@@ -1601,6 +1603,20 @@ function seen() {
   drawContacts();
 }
 document.addEventListener("visibilitychange", seen);
+// A phone may stop the app without a word once you leave it.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  if (!editing) keepDraft();
+  save();
+});
+// Your other device changed something, so the page is about to open again. Not in the middle of anything.
+document.addEventListener("before-news", (event) => {
+  const busy = Object.values(live).some((run) => run.typing || run.controller) || recording || editing || covered();
+  if (busy || ["person", "group", "profile"].includes(place())) return event.preventDefault();
+  keepDraft();
+  save();
+  if (current) sessionStorage.setItem("reopen", JSON.stringify([current, document.body.classList.contains("in-chat")]));
+});
 document.addEventListener("left-settings", seen);
 window.addEventListener("pagehide", () => {
   keepDraft();
@@ -1630,16 +1646,26 @@ document.addEventListener("keydown", (event) => {
     PRESSED[key]();
     return;
   }
-  // Esc closes the nearest thing. A search box with text in it is emptied by the browser first.
-  if (event.key !== "Escape" || event.isComposing || recording) return;
+  // A search box with text in it is emptied by the browser first.
+  if (event.key !== "Escape" || event.isComposing) return;
   if (event.target.type === "search" && event.target.value) return;
+  escape();
+});
+
+// Closes the nearest thing, for Esc and for the back button of a phone. False when nothing was open.
+export function escape() {
+  if (recording) return true;
   if (inSettings()) back();
   else if (!$("emoji").hidden) showEmoji(false);
   else if (editing) stopEditing();
   else if (current && runOf(current).quote) replyTo(null);
   else if (drawer) closeDrawer();
-  else if (!back() && current) closeChat();
-});
+  else if (!back()) {
+    if (!current) return false;
+    closeChat();
+  }
+  return true;
+}
 
 function drawRoutes() {
   const choices = [{ id: "", label: "Automatic", model: "the first one that can answer", configured: true }, ...routes];
@@ -1697,9 +1723,19 @@ async function start() {
     },
   });
   if (!people.length) throw new Error("There are no personalities to talk to. Add one under New chat.");
+  const [open, inChat] = JSON.parse(sessionStorage.getItem("reopen") ?? "[]");
+  sessionStorage.removeItem("reopen");
+  if (open && contactOf(open)) {
+    openChat(open);
+    document.body.classList.toggle("in-chat", inChat);
+  }
   for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
   if (!routes.some((r) => r.configured && !r.local)) {
-    notice("No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.");
+    notice(
+      ONLINE
+        ? "No API keys here yet. On your computer, type talk --here, then open Settings, Use on your phone, and press Send."
+        : "No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.",
+    );
   }
 }
 

@@ -96,11 +96,9 @@ class Speaker {
 
 // ---- The call ----
 
-const PICKED_UP =
-  "(The call has just connected. Answer it with a short, natural hello, the way you would pick up the phone.)";
-
-const GROUP_PICKED_UP =
-  "(The group call has just connected. One or two of you say a short, natural hello, the way friends join a call.)";
+// They speak first. Sounds in the room can't hold that back: for this long after the first word, or
+// until they are done, the microphone only gets used to the background.
+const OPENING_MS = 12000;
 
 // What friends on a call do when you stay silent: they go on without you, for a while.
 const CARRY_ON =
@@ -152,7 +150,8 @@ class Call {
     this.began = Date.now();
     this.clock = setInterval(() => this.tick(), 1000);
     this.tick();
-    this.answer({ role: "user", content: this.contact.members ? GROUP_PICKED_UP : PICKED_UP });
+    this.opening = true;
+    this.answer({ nudge: "call" }).finally(() => (this.opening = false));
   }
 
   tick() {
@@ -164,6 +163,10 @@ class Call {
   hear(frame) {
     if (this.muted) return;
     const event = this.detector.hear(frame, Boolean(this.reply?.playing) && !this.talking);
+    if (this.opening) {
+      if (event) this.detector.reset();
+      return;
+    }
     if (event?.type === "start") {
       // Only paused for now: if it was a cough, the companion carries on.
       this.talking = true;
@@ -237,6 +240,8 @@ class Call {
     }
   }
 
+  // `extra` is what to tell them when it is not the person who spoke: a `nudge` the server knows,
+  // or a message.
   async answer(extra) {
     const reply = { stop: new AbortController(), said: [], playing: false, complete: false };
     this.reply = reply;
@@ -244,6 +249,7 @@ class Call {
     let playing = Promise.resolve();
     let ready = Promise.resolve();
     let problem = "";
+    let clips = 0;
     const said = chat.newWords();
     const marks = new Marks(); // hidden lines, which are never spoken
 
@@ -253,12 +259,14 @@ class Call {
       if (!turn?.text) return;
       const { by, text } = turn;
       // One at a time keeps the order and stays gentle on the free limit.
+      clips += 1;
       const clip = ready.then(() => this.speaker.prepare(text, by, signal));
       ready = clip.catch(() => {});
       playing = playing.then(async () => {
         const play = await clip;
         while (this.talking || this.working) await new Promise((go) => this.waiting.push(go));
         if (signal.aborted) return;
+        if (this.opening && !reply.playing) setTimeout(() => (this.opening = false), OPENING_MS);
         reply.playing = true;
         if (reply.by !== by) $("call-them").textContent = "";
         reply.by = by;
@@ -275,7 +283,8 @@ class Call {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: extra ? [...chat.history(), extra] : chat.history(),
+          messages: extra?.content ? [...chat.history(), extra] : chat.history(),
+          nudge: extra?.nudge,
           route: chat.route(),
           ...chat.answering(),
           call: true,
@@ -294,6 +303,7 @@ class Call {
         }
       }
       takeSentences(text + marks.rest(), true)[0].forEach(say);
+      if (extra?.nudge && !clips) say(`${turns ? `${this.members[0].name}: ` : ""}Hey, it's ${this.members[0].name}.`);
       await playing;
       reply.complete = true;
     } catch (error) {
@@ -353,17 +363,18 @@ const STATES = {
   calling: "Calling…",
   listening: "Listening",
   thinking: "Thinking",
-  speaking: "Speaking. Talk to interrupt",
+  speaking: "Speaking",
 };
 
 function show(state, by) {
   screen.dataset.state = state;
-  $("call-state").textContent = STATES[state];
+  const hint = call?.opening ? "" : ". Talk to interrupt";
+  $("call-state").textContent = STATES[state] + (state === "speaking" ? hint : "");
   for (const tile of $("call-group").children) {
     const speaking = state === "speaking" && tile.dataset.person === by;
     tile.classList.toggle("speaking", speaking);
     if (speaking) tile.scrollIntoView({ block: "nearest" });
-    if (speaking) $("call-state").textContent = `${tile.querySelector(".name").textContent} is speaking. Talk to interrupt`;
+    if (speaking) $("call-state").textContent = `${tile.querySelector(".name").textContent} is speaking${hint}`;
   }
 }
 

@@ -583,6 +583,18 @@ def test_a_call_asks_for_spoken_replies(call):
     assert "voice call" not in typed
 
 
+def test_the_personality_starts_the_call(call, tmp_path):
+    (tmp_path / "ann.toml").write_text(PERSON.replace("Zed", "Ann"))
+    done = 'data: {"choices": [{"delta": {"content": "hey"}}]}\n\ndata: [DONE]\n\n'
+    page, sent = call({"/v1/chat/completions": lambda r: httpx.Response(200, text=done)})
+    body = {"messages": [], "call": True, "nudge": "call", "bonds": {"zed": {"level": 2}}}
+    for who in ({"personality": "zed"}, {"group": ["zed", "ann"]}):
+        assert page.post("/api/chat", json={**body, **who}).status_code == 200
+        told = json.loads(sent[-1].content)["messages"][-1]["content"]
+        assert "call has just connected" in told and "speak first" in told
+        assert "score" not in told  # they have not said anything yet
+
+
 def test_personalities_send_voice_messages_only_when_the_page_allows_it(call):
     done = 'data: {"choices": [{"delta": {"content": "hey"}}]}\n\ndata: [DONE]\n\n'
     page, sent = call({"/v1/chat/completions": lambda r: httpx.Response(200, text=done)})

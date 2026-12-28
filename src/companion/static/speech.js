@@ -26,3 +26,9 @@ export const spoken = (text) =>
 
 // What is shown and remembered.
 export const captions = (text) => spoken(text.replace(/\[[^\]]*\]/g, ""));
+
+// The words that have been said once this part of the sound, from 0 to 1, has been heard.
+export function soFar(text, part) {
+  const words = text.split(" ");
+  return words.slice(0, Math.max(1, Math.ceil(words.length * part))).join(" ");
+}

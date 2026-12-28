@@ -2,7 +2,7 @@
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
 import { el } from "./format.js";
-import { captions, spoken, takeSentences } from "./speech.js";
+import { captions, soFar, spoken, takeSentences } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,17 +12,34 @@ let call = null;
 
 // ---- Speaking ----
 
+const NO_SOUND_MS = 5000;
+const NO_SOUND = "No sound is coming out. Check which speaker or headphones your computer uses.";
+
+// Made in the click that starts the call, because browsers only trust sound that begins there.
 class Speaker {
-  // `voices` holds the Fish Audio voice of each person, or null where there is none.
-  constructor(voices, onProblem) {
-    this.output = new AudioContext();
-    this.voices = voices;
-    this.order = Object.keys(voices);
-    this.useFish = true;
+  constructor(onProblem) {
     this.onProblem = onProblem;
+    this.useFish = true;
+    this.voices = {};
+    this.paused = false;
+    // The same kind of player as voice messages have. A moment of silence unlocks it for the call.
+    this.player = new Audio(URL.createObjectURL(new Blob([wav(new Float32Array(1600))], { type: "audio/wav" })));
+    this.player.play().catch(() => {});
+    // Sound too quiet to hear keeps headphones awake, so they don't miss the first words.
+    this.output = new AudioContext();
+    const hum = new ConstantSourceNode(this.output, { offset: 0.00001 });
+    hum.connect(this.output.destination);
+    hum.start();
   }
 
-  // Returns something that can be played later, so the next sentence is ready in time.
+  // `voices` holds the Fish Audio voice of each person, or null where there is none.
+  setVoices(voices) {
+    this.voices = voices;
+    this.order = Object.keys(voices);
+  }
+
+  // Returns something that can be played later, so the next sentence is ready in time. It is given
+  // a function that gets how much has been heard so far, from 0 when the sound starts to 1.
   async prepare(text, by, signal) {
     if (this.useFish && this.voices[by]) {
       try {
@@ -33,36 +50,162 @@ class Speaker {
           signal,
         });
         if (!response.ok) throw new Error((await response.json()).reason);
-        const sound = await this.output.decodeAudioData(await response.arrayBuffer());
-        return () => this.playSound(sound, signal);
+        const sound = await response.blob();
+        return async (heard) => {
+          try {
+            await this.playSound(sound, signal, heard);
+          } catch {
+            if (signal.aborted) return;
+            this.useFish = false;
+            this.onProblem("The voice could not be played. Using this computer's own voice.");
+            await this.playBuiltIn(captions(text), by, signal, heard);
+          }
+        };
       } catch (error) {
         if (signal.aborted) throw error;
         this.useFish = false;
         this.onProblem(`${error.message}. Using this computer's own voice.`);
       }
     }
-    return () => this.playBuiltIn(captions(text), by, signal);
+    return (heard) => this.playBuiltIn(captions(text), by, signal, heard);
   }
 
-  playSound(sound, signal) {
-    return new Promise((resolve) => {
-      const source = new AudioBufferSourceNode(this.output, { buffer: sound });
-      source.connect(this.output.destination);
-      source.onended = resolve;
-      signal.addEventListener("abort", () => source.stop());
+  async playSound(sound, signal, heard) {
+    if (!this.refused) {
+      if (await this.playFile(sound, signal, heard)) return;
+      this.refused = true; // some strict browsers still allow the other way
+    }
+    await this.playDecoded(sound, signal, heard);
+  }
+
+  // Returns false if the browser does not let this kind of player start.
+  async playFile(sound, signal, heard) {
+    const { player } = this;
+    const url = URL.createObjectURL(sound);
+    const done = new AbortController();
+    const go = async () => {
+      try {
+        await player.play();
+        return true;
+      } catch (error) {
+        return error.name !== "NotAllowedError"; // pausing also ends up here
+      }
+    };
+    try {
+      return await new Promise((resolve) => {
+        const on = (type, act) => player.addEventListener(type, act, { signal: done.signal });
+        player.src = url;
+        on("ended", () => {
+          heard(1);
+          resolve(true);
+        });
+        on("error", () => resolve(false));
+        signal.addEventListener("abort", () => resolve(true), { signal: done.signal });
+        this.go = () => go().then((allowed) => allowed || resolve(false));
+        this.halt = () => player.pause();
+        this.follow(done.signal, () => player.currentTime / (player.duration || Infinity), heard, resolve);
+        if (!this.paused) this.go();
+      });
+    } finally {
+      this.go = this.halt = null;
+      done.abort();
+      player.pause();
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async playDecoded(sound, signal, heard) {
+    const { output } = this;
+    const buffer = await output.decodeAudioData(await sound.arrayBuffer());
+    if (signal.aborted) return;
+    const source = new AudioBufferSourceNode(output, { buffer });
+    const done = new AbortController();
+    source.connect(output.destination);
+    await new Promise((resolve) => {
+      source.onended = () => {
+        if (!signal.aborted) heard(1);
+        resolve();
+      };
+      signal.addEventListener("abort", () => source.stop(), { signal: done.signal });
+      this.go = () => output.resume();
+      this.halt = () => output.suspend();
+      const from = output.currentTime;
       source.start();
+      this.follow(done.signal, () => (output.currentTime - from - (output.outputLatency || 0)) / buffer.duration, heard, resolve);
+      if (this.paused) this.halt();
+      else this.go();
+      const click = () => !this.paused && this.go?.();
+      screen.addEventListener("click", click, { signal: done.signal });
+      setTimeout(() => {
+        if (done.signal.aborted || this.paused || output.state === "running") return;
+        this.onProblem("Your browser is holding the sound back. Click anywhere here to hear them.");
+        this.blocked = true;
+      }, 700);
     });
+    done.abort();
+    if (this.blocked) this.onProblem("");
+    this.go = this.halt = null;
+    this.blocked = false;
   }
 
-  playBuiltIn(text, by, signal) {
+  // Reports how much has been heard, but only once the sound really moves on.
+  follow(stop, part, heard, giveUp) {
+    let still = 0;
+    const timer = setInterval(() => {
+      const now = part();
+      if (now > 0) return heard(Math.min(1, now));
+      still = this.paused || this.blocked ? 0 : still + 50;
+      if (still < NO_SOUND_MS) return;
+      heard(1); // reading it is better than nothing
+      this.onProblem(NO_SOUND);
+      giveUp(true);
+    }, 50);
+    stop.addEventListener("abort", () => clearInterval(timer));
+  }
+
+  playBuiltIn(text, by, signal, heard) {
     return new Promise((resolve) => {
-      if (!text || !window.speechSynthesis) return resolve();
+      if (!text) return resolve();
+      const mute = () => {
+        clearTimeout(late);
+        heard(1);
+        this.onProblem("This computer's own voice is not working, so you can only read them.");
+        resolve();
+      };
+      let late;
+      if (!window.speechSynthesis) return mute();
       const line = new SpeechSynthesisUtterance(text);
       if (this.order.length > 1) this.disguise(line, this.order.indexOf(by));
-      line.onend = line.onerror = resolve;
+      let started = 0;
+      let timer;
+      const finish = () => {
+        clearInterval(timer);
+        clearTimeout(late);
+        resolve();
+      };
+      line.onstart = () => {
+        clearTimeout(late);
+        started = Date.now();
+        // Not every voice tells which word it is at, so this goes by the usual speed.
+        timer = setInterval(() => heard(Math.min(1, (Date.now() - started) / (text.length * 65))), 50);
+      };
+      line.onend = () => {
+        if (!signal.aborted) heard(1);
+        finish();
+      };
+      line.onerror = () => {
+        finish();
+        if (!started && !signal.aborted) mute();
+      };
+      late = setTimeout(() => {
+        if (this.paused || signal.aborted) return;
+        line.onstart = line.onerror = line.onend = null;
+        speechSynthesis.cancel();
+        mute();
+      }, NO_SOUND_MS);
       signal.addEventListener("abort", () => {
         speechSynthesis.cancel();
-        resolve();
+        finish();
       });
       speechSynthesis.speak(line);
     });
@@ -78,29 +221,33 @@ class Speaker {
   }
 
   pause() {
-    this.output.suspend();
+    this.paused = true;
+    this.halt?.();
     window.speechSynthesis?.pause();
   }
 
   resume() {
-    this.output.resume();
+    const { paused } = this;
+    this.paused = false;
+    if (paused) this.go?.();
     window.speechSynthesis?.resume();
   }
 
   close() {
     window.speechSynthesis?.cancel();
     window.speechSynthesis?.resume();
+    this.player.pause();
     this.output.close();
   }
 }
 
 // ---- The call ----
 
-const PICKED_UP =
-  "(The call has just connected. Answer it with a short, natural hello, the way you would pick up the phone.)";
-
-const GROUP_PICKED_UP =
-  "(The group call has just connected. One or two of you say a short, natural hello, the way friends join a call.)";
+// They speak first. Sounds in the room can't hold that back: for this long after the first word, or
+// until they are done, the microphone only gets used to the background.
+const OPENING_MS = 12000;
+// Bluetooth headphones are silent for a moment while they switch to using their microphone.
+const SWITCHING_MS = 1500;
 
 // What friends on a call do when you stay silent: they go on without you, for a while.
 const CARRY_ON =
@@ -124,11 +271,13 @@ class Call {
   }
 
   async start() {
+    this.speaker = new Speaker(note);
     // Asked for first, so the browser still counts the click that allows sound.
     this.mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     if (this.over.signal.aborted) return this.releaseMic();
+    this.settled = new Promise((go) => setTimeout(go, SWITCHING_MS));
     const who = new URLSearchParams(this.members.map((p) => ["personality", p.id]));
     const response = await fetch(`/api/call?${who}`, {
       signal: this.over.signal,
@@ -140,15 +289,8 @@ class Call {
         "Calls need a free Groq key to hear you. Save it in Sentinel or the .env file, then restart.",
       );
     }
-    this.speaker = new Speaker(setup.voices, note);
+    this.speaker.setVoices(setup.voices);
     note(setup.problem ? `${setup.problem}. Using this computer's own voice.` : "");
-    // AudioContext may be created after the browser's initial user-gesture window.
-    // Explicitly resume it, then play a real greeting before opening the microphone
-    // pipeline. This prevents a connected call from appearing live but staying silent.
-    await this.speaker.resume();
-    if (this.over.signal.aborted) return;
-    await this.greet();
-    if (this.over.signal.aborted) return;
     this.detector = new TurnDetector({ pauseMs: setup.pause_ms });
     this.input = new AudioContext({ sampleRate: RATE });
     await this.input.audioWorklet.addModule("mic-worklet.js");
@@ -159,22 +301,8 @@ class Call {
     this.began = Date.now();
     this.clock = setInterval(() => this.tick(), 1000);
     this.tick();
-    show("listening");
-  }
-
-  async greet() {
-    const first = this.members[0];
-    const name = first?.name ?? this.contact.name;
-    const text = this.contact.members
-      ? `Hey everyone, it's ${name}. Glad we're all here. How's everyone doing?`
-      : `Hey, it's ${name}. Good to hear you. How are you doing?`;
-    show("speaking", first?.id);
-    $("call-them").textContent = text;
-    const play = await this.speaker.prepare(text, first?.id ?? this.contact.id, this.over.signal);
-    if (this.over.signal.aborted) return;
-    await play();
-    if (this.over.signal.aborted) return;
-    chat.show("assistant", text, this.contact.id, this.contact.members && first?.id);
+    this.opening = true;
+    this.answer({ nudge: "call" }).finally(() => (this.opening = false));
   }
 
   tick() {
@@ -186,6 +314,10 @@ class Call {
   hear(frame) {
     if (this.muted) return;
     const event = this.detector.hear(frame, Boolean(this.reply?.playing) && !this.talking);
+    if (this.opening) {
+      if (event) this.detector.reset();
+      return;
+    }
     if (event?.type === "start") {
       // Only paused for now: if it was a cough, the companion carries on.
       this.talking = true;
@@ -259,6 +391,8 @@ class Call {
     }
   }
 
+  // `extra` is what to tell them when it is not the person who spoke: a `nudge` the server knows,
+  // or a message.
   async answer(extra) {
     const reply = { stop: new AbortController(), said: [], playing: false, complete: false };
     this.reply = reply;
@@ -266,6 +400,7 @@ class Call {
     let playing = Promise.resolve();
     let ready = Promise.resolve();
     let problem = "";
+    let clips = 0;
     const said = chat.newWords();
     const marks = new Marks(); // hidden lines, which are never spoken
 
@@ -275,19 +410,28 @@ class Call {
       if (!turn?.text) return;
       const { by, text } = turn;
       // One at a time keeps the order and stays gentle on the free limit.
+      clips += 1;
       const clip = ready.then(() => this.speaker.prepare(text, by, signal));
       ready = clip.catch(() => {});
       playing = playing.then(async () => {
         const play = await clip;
+        await this.settled;
         while (this.talking || this.working) await new Promise((go) => this.waiting.push(go));
         if (signal.aborted) return;
-        reply.playing = true;
-        if (reply.by !== by) $("call-them").textContent = "";
-        reply.by = by;
-        reply.said.push(turn);
-        $("call-them").textContent += ` ${captions(text)}`;
-        this.carryOn();
-        await play();
+        // The words appear with the voice, so nothing is shown before it can be heard.
+        let before = null;
+        await play((part) => {
+          if (signal.aborted) return;
+          if (before === null) {
+            if (this.opening && !reply.playing) setTimeout(() => (this.opening = false), OPENING_MS);
+            reply.playing = true;
+            before = reply.by === by ? `${$("call-them").textContent} ` : "";
+            reply.by = by;
+            reply.said.push(turn);
+            this.carryOn();
+          }
+          $("call-them").textContent = before + soFar(captions(text), part);
+        });
       });
       playing.catch(() => {});
     };
@@ -297,7 +441,8 @@ class Call {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: extra ? [...chat.history(), extra] : chat.history(),
+          messages: extra?.content ? [...chat.history(), extra] : chat.history(),
+          nudge: extra?.nudge,
           route: chat.route(),
           ...chat.answering(),
           call: true,
@@ -316,6 +461,7 @@ class Call {
         }
       }
       takeSentences(text + marks.rest(), true)[0].forEach(say);
+      if (extra?.nudge && !clips) say(`${turns ? `${this.members[0].name}: ` : ""}Hey, it's ${this.members[0].name}. Good to hear you. How are you doing?`);
       await playing;
       reply.complete = true;
     } catch (error) {
@@ -375,17 +521,18 @@ const STATES = {
   calling: "Calling…",
   listening: "Listening",
   thinking: "Thinking",
-  speaking: "Speaking. Talk to interrupt",
+  speaking: "Speaking",
 };
 
 function show(state, by) {
   screen.dataset.state = state;
-  $("call-state").textContent = STATES[state];
+  const hint = call?.opening ? "" : ". Talk to interrupt";
+  $("call-state").textContent = STATES[state] + (state === "speaking" ? hint : "");
   for (const tile of $("call-group").children) {
     const speaking = state === "speaking" && tile.dataset.person === by;
     tile.classList.toggle("speaking", speaking);
     if (speaking) tile.scrollIntoView({ block: "nearest" });
-    if (speaking) $("call-state").textContent = `${tile.querySelector(".name").textContent} is speaking. Talk to interrupt`;
+    if (speaking) $("call-state").textContent = `${tile.querySelector(".name").textContent} is speaking${hint}`;
   }
 }
 

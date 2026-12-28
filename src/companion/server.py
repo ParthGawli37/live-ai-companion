@@ -58,6 +58,10 @@ NUDGES = {
     "with a friend: one or two short messages, something specific to you. Never 'how can I help'.)",
     "quiet": "(They went quiet for a few minutes. Send one short, light message: a new thought, or "
     "something about what you were discussing. Never ask where they went or guilt them.)",
+    "call": "(The call has just connected and they are waiting to hear you, so you speak first. "
+    "Say a short hello the way you would to a friend, then start the conversation with one "
+    "specific thing: something on your mind, something from your earlier chats, or a question you "
+    "really want answered. Two or three short spoken sentences. Never 'how can I help'.)",
 }
 
 GROUP_NUDGES = {
@@ -67,6 +71,9 @@ GROUP_NUDGES = {
     "quiet": "(They haven't written for a moment, so carry on among yourselves: two to five short "
     "new lines. Answer the last thing a member said, or take it somewhere new. "
     "Don't ask where they went, and leave them an easy way back in.)",
+    "call": "(The group call has just connected and they are waiting to hear you, so you all speak "
+    "first. One of you says a short hello and brings up something specific, and another one joins "
+    "in. Two or three short spoken lines, with a way in for them. Never 'how can we help'.)",
 }
 
 
@@ -101,7 +108,7 @@ class ChatRequest(BaseModel):
     together: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=12)
     ] = []
-    nudge: Literal["open", "quiet"] | None = None
+    nudge: Literal["open", "quiet", "call"] | None = None
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
     bonds: dict[str, Bond] = {}  # how close each personality is to the person

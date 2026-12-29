@@ -72,13 +72,15 @@ content."""
 # Follows the newest message, because models forget rules that are far above it.
 GROUP_REMINDER = """\
 (Write the group's next lines: one, two or at most three in all, from one or two members. The \
-first answers what the person just said. A second may answer them or the first one, as \
-"Name > Name: text", or only react: "Name: [react 😂]". The rest stay quiet this time. Text like \
-friends on a phone: often two to eight words, now and then one longer line, never all the same \
-length. Plain words only: no notes in brackets inside a line, no "..." for effect. No speeches, no \
-advice lists, no quotation marks around lines, nothing already said above. Stay \
-on what the person is talking about, and drop any joke they didn't join in with. If the person is \
-upset, they are on their side and jokes wait. They are AIs, so no "my company" or "when I built".)"""
+first answers what the person just said, to them, the way a friend cares or teases, not with a \
+fact or a remark about things. To a picture: a warm or cheeky word about them in it. A second may \
+answer them or the first one, as "Name > Name: text", or only react: "Name: [react 😂]". The rest \
+stay quiet this time. Text like friends on a phone: often two to eight words, now and then one \
+longer line, never all the same length. Plain words only: no notes in brackets inside a line, no \
+"..." for effect. No speeches, no advice lists, no quotation marks around lines, nothing already \
+said above. Stay on what the person is talking about, and drop any joke they didn't join in with. \
+If the person is upset, they are on their side and jokes wait. They are AIs, so no "my company" \
+or "when I built".)"""
 CALM_REMINDER = """\
 (The person asked the group to slow down. Write one short line from the one member it suits best, \
 or two at most, and nothing more.)"""

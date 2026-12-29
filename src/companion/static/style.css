@@ -707,6 +707,7 @@ body.in-settings .panel:not(#settings) h1 { font-size: 1.45rem; font-weight: 700
 
 /* The online TalkVerse and the one on a computer each have their own page about the phone. */
 [data-online] #move-here, html:not([data-online]) #move-online { display: none; }
+html:not([data-app]) .in-app, [data-app] .in-chrome { display: none; }
 #phone h2 { font-size: 1.05rem; }
 #phone .plain { justify-self: start; }
 #move-done .plain { margin-top: 0.8rem; }

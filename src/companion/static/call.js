@@ -1,4 +1,5 @@
 // A live voice call: it listens, answers aloud a sentence at a time, and stops when interrupted.
+import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
 import { el } from "./format.js";
@@ -604,6 +605,7 @@ $("call-end").addEventListener("click", () => screen.close());
 let awake = null;
 async function stayAwake() {
   if (!screen.open || document.hidden) return;
+  inApp.stayAwake(true);
   awake = await navigator.wakeLock?.request("screen").catch(() => null);
   if (!screen.open) awake?.release();
 }
@@ -611,6 +613,7 @@ document.addEventListener("visibilitychange", stayAwake); // the browser lets go
 
 // Also runs when the call is closed with Esc.
 screen.addEventListener("close", () => {
+  inApp.stayAwake(false);
   awake?.release();
   call?.end();
   call = null;

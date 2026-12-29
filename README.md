@@ -44,7 +44,7 @@ TalkVerse can also run online, for you alone. Your phone and computer then open 
 2. In the Vercel project, open **Storage**, create a **Neon** database (region Singapore, plan Free) and connect it to the project.
 3. Open **Deployments**, press the three dots next to the newest one and choose **Redeploy**.
 4. On your computer, start `talk` and open **Settings, Use on your phone**. Paste the address Vercel shows for your project and the password, then press **Send everything**.
-5. On your phone, open the address in Chrome and sign in. Press Chrome's three dots, **Add to Home screen**, **Install**.
+5. On your phone, open the address in Chrome and sign in. Press Chrome's three dots, **Add to Home screen**, **Install**. Or use the Android app, see below.
 
 From then on `talk` opens the online one. `talk --here` opens the copy on your computer, which is the only one that can use the model on your computer. Messages written there do not go online.
 
@@ -53,6 +53,10 @@ From then on `talk` opens the online one. `talk --here` opens the copy on your c
 **Without signal** it still opens and shows your chats, but replies, calls and new voices need internet. Notifications only come while it is open.
 
 The online copy follows the `main` branch. The server part is `src/companion/online.py` and `vault.py`, and `static/sync.js` keeps the devices the same.
+
+### The Android app
+
+`android/` holds an app that opens your online TalkVerse. It asks for the address once, and after you sign in it has the same chats, settings and keys. It needs Android 10 or newer. To make the app file, install the [Android command line tools](https://developer.android.com/tools), set `ANDROID_HOME`, `TALKVERSE_KEYSTORE` and `TALKVERSE_KEYSTORE_PASSWORD`, raise `versionCode` in `android/app/build.gradle`, and run `./gradlew assembleRelease` there. Keep the signing key out of the project, and keep it safe: a phone only takes an update signed with the same one.
 
 ## Or work from a copy of the project
 

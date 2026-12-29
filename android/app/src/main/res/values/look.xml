@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="back">#f4f1ea</color>
+    <color name="ink">#1d1f1f</color>
+    <color name="soft">#5a615e</color>
+    <color name="lamp">#f0a81c</color>
+    <color name="on_lamp">#221700</color>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/lamp</item>
+    </style>
+</resources>

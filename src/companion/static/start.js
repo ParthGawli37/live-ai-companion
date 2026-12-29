@@ -8,6 +8,7 @@ if (await openSync()) {
   for (const node of document.querySelectorAll("[data-online-text]")) node.textContent = node.dataset.onlineText;
   navigator.serviceWorker?.register("/sw.js").catch(() => {});
 }
+await import("./in-app.js"); // before the others look for a voice
 await import("./app.js");
 await import("./call.js");
 await import("./phone.js");

@@ -55,7 +55,7 @@ KINDS = {".toml", ".txt", ".json", ".jpg", ".jpeg", ".png", ".webp", ".svg"}
 MAX_FILE = 4_200_000
 SAVED = re.compile(
     r"(chats|bonds|rewards)/.{1,200}|groups|calls|status|route|theme|text-size|doodles"
-    r"|enter-sends|texts-first|statuses|my-name|my-picture"
+    r"|enter-sends|texts-first|statuses|status-pictures|my-name|my-picture"
 )
 SOUND = re.compile(r"[0-9a-f-]{36}")
 SOUNDS = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"}

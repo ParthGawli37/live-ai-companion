@@ -52,7 +52,7 @@ export function fileBubble(message, { busy, again }) {
     return node;
   }
   if (file.kind === "picture") {
-    const button = el("button", "photo");
+    const button = el("button", "snap");
     button.type = "button";
     button.ariaLabel = "Open the picture";
     button.style.aspectRatio = `${file.width} / ${file.height}`;

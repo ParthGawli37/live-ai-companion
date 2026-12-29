@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from companion.library import Library
 from companion.making import KINDS, CannotMake, make, tidy_name
 from companion.painter import CannotPaint, Painter
 from companion.personalities import Personality, conversation
@@ -71,6 +72,10 @@ are cut to the parts that seem to matter now:
 """
 
 
+def kind_of(picture: bytes) -> str:
+    return {b"\xff\xd8": "image/jpeg", b"\x89P": "image/png"}.get(picture[:2], "image/webp")
+
+
 class SharedFile(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=200)]
     text: Annotated[str, Field(max_length=12_000)]
@@ -101,6 +106,17 @@ class NewPicture(BaseModel):
     route: str | None = None
 
 
+class NewStatusPicture(BaseModel):
+    personality: str
+    text: Annotated[str, Field(min_length=1, max_length=280)]  # the status it goes with
+    route: str | None = None
+
+
+class Model(BaseModel):
+    yes: bool
+    route: str | None = None
+
+
 class NewDocument(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=200)]
     about: Annotated[str, Field(max_length=1500)] = ""
@@ -121,6 +137,7 @@ def share_routes(
     people: Callable[[], Mapping[str, Personality]],
     rules: str,
     most: int,
+    library: Library,
 ) -> APIRouter:
     """Everything here takes JSON, a picture or raw bytes, which browsers do not let other websites
     send."""
@@ -191,11 +208,55 @@ def share_routes(
                 CannotPaint("Pictures are made online, and only this computer answers now")
             )
         try:
-            made = await painter.paint(new.about, people().get(new.personality or ""), new.route)
+            person = people().get(new.personality or "")
+            made, _ = await painter.paint(new.about, person, new.route)
         except CannotPaint as exc:
             return failed(exc)
-        kind = {b"\xff\xd8": "image/jpeg", b"\x89P": "image/png"}.get(made[:2], "image/webp")
-        return Response(made, media_type=kind, headers={"Cache-Control": "no-store"})
+        return Response(made, media_type=kind_of(made), headers={"Cache-Control": "no-store"})
+
+    @api.post("/make/status-picture")
+    async def make_status_picture(new: NewStatusPicture) -> Response:
+        """A new drawn picture for a status update."""
+        person = people().get(new.personality)
+        if not person:
+            raise HTTPException(404)
+        if router.is_local(new.route) or not painter.ready():
+            return failed(CannotPaint("Pictures are off"))
+        like = await run_in_threadpool(library.model, person.id) if not person.is_real else None
+        try:
+            made, shows = await painter.paint(new.text, person, new.route, status=True, like=like)
+        except CannotPaint as exc:
+            return failed(exc)
+        data = base64.b64encode(made).decode()
+        return JSONResponse({"data": data, "type": kind_of(made), "shows": shows})
+
+    @api.put("/library-model/{person}/{picture}")
+    async def choose_model(person: str, picture: str, new: Model) -> Response:
+        """Lets new Status pictures be made after a saved drawing, once it clearly is one."""
+        them = people().get(person)
+        if not them:
+            raise HTTPException(404)
+        if new.yes:
+            if them.is_real:
+                return failed(CannotPaint("New pictures are never made from someone real"))
+            if router.is_local(new.route):
+                return failed(
+                    CannotPaint("Only this computer answers now, and pictures are made online")
+                )
+            drawing = await run_in_threadpool(library.whole, person, picture)
+            try:
+                clear = await painter.is_drawing(drawing, new.route)
+            except NoAnswer as exc:
+                return failed(exc)
+            if not clear:
+                return failed(
+                    CannotPaint(
+                        "This does not look like a plain drawing. Photos, also of actors, can't be "
+                        "used to make new pictures"
+                    )
+                )
+        await run_in_threadpool(library.use_as_model, person, picture, new.yes)
+        return JSONResponse({"model": new.yes})
 
     @api.post("/make/document")
     async def make_document(new: NewDocument) -> Response:

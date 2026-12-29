@@ -1,12 +1,14 @@
 """Pictures and documents, against stand-in services."""
 
 import base64
+import io
 import json
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from companion.config import Files, Route, Settings
 from companion.keys import CLOUDFLARE_ACCOUNT, CLOUDFLARE_TOKEN, NVIDIA
@@ -17,7 +19,7 @@ from companion.server import create_app
 REAL = httpx.AsyncClient
 JPEG = b"\xff\xd8\xff" + b"0" * 50
 PEOPLE = (Path(__file__).parents[1] / "personalities",)
-WORDS = "# Trip to Goa\n\nWe leave at *seven*.\n\n- Beach\n- Fort\n\n| What | Cost |\n|---|---|\n| Bus | 900 |\n"
+WORDS = "# Trip to Goa\n\nAt *seven*.\n\n- Beach\n\n| What | Cost |\n|---|---|\n| Bus | 900 |\n"
 FINE = json.dumps({"allowed": True, "reason": "", "prompt": "A lab bench at night, one blue lamp."})
 KEYS = {"A_KEY": "a", CLOUDFLARE_ACCOUNT: "a" * 32, CLOUDFLARE_TOKEN: "t" * 40}
 
@@ -37,11 +39,12 @@ class Services:
             return httpx.Response(200, text=f"data: {text}\n\ndata: [DONE]\n\n")
         self.painted.append(request)
         answer = self.cloudflare if host == "api.cloudflare.com" else self.nvidia
-        return answer or httpx.Response(200, json={"result": {"image": base64.b64encode(JPEG).decode()}})
+        image = base64.b64encode(JPEG).decode()
+        return answer or httpx.Response(200, json={"result": {"image": image}})
 
 
 @pytest.fixture
-def app(monkeypatch):
+def app(monkeypatch, tmp_path):
     def build(services, env=KEYS, local=False, **files):
         def client(**kwargs):
             return REAL(transport=httpx.MockTransport(services), **kwargs)
@@ -54,7 +57,7 @@ def app(monkeypatch):
         settings = Settings((route,), "be kind", files=Files(**files))
         kept = {}
         made = create_app(
-            settings, dict(env), PEOPLE,
+            settings, dict(env), (*PEOPLE, tmp_path / "personalities"),
             keep_key=lambda name, value: kept.update({name: value}) or True,
         )  # fmt: skip
         page = TestClient(made, base_url="http://127.0.0.1")
@@ -166,10 +169,12 @@ def test_no_picture_without_a_clear_yes(app, said):
 
 
 def test_nvidia_steps_in_and_the_free_limit_is_explained(app):
-    full = httpx.Response(429, json={"errors": [{"code": 4006, "message": "daily free allocation of 10,000 neurons"}]})
+    problem = {"code": 4006, "message": "daily free allocation of 10,000 neurons"}
+    full = httpx.Response(429, json={"errors": [problem]})
     made = httpx.Response(200, json={"artifacts": [{"base64": base64.b64encode(JPEG).decode()}]})
     both = Services(FINE, cloudflare=full, nvidia=made)
-    assert app(both, {**KEYS, NVIDIA: "n"}).post("/api/make/picture", json={"about": "x"}).content == JPEG
+    page = app(both, {**KEYS, NVIDIA: "n"})
+    assert page.post("/api/make/picture", json={"about": "x"}).content == JPEG
     alone = app(Services(FINE, cloudflare=full)).post("/api/make/picture", json={"about": "x"})
     assert "tomorrow" in alone.json()["reason"]
 
@@ -193,6 +198,69 @@ def test_the_picture_key(app):
     refused = app(Services(cloudflare=httpx.Response(403)), {"A_KEY": "a"})
     answer = refused.put("/api/picture-key", json={"account": "a" * 32, "token": "t" * 40})
     assert answer.status_code == 502 and not refused.kept
+
+
+# ---- Pictures for Status ----
+
+
+def drawing():
+    out = io.BytesIO()
+    Image.new("RGB", (900, 700), "teal").save(out, "JPEG")
+    return out.getvalue()
+
+
+def save_picture(page, person):
+    data = base64.b64encode(drawing()).decode()
+    return page.post(f"/api/library/{person}", json={"picture": data, "face": data}).json()["id"]
+
+
+def post_picture(page, person):
+    new = {"personality": person, "text": "The lift knew I was coming."}
+    return page.post("/api/make/status-picture", json=new)
+
+
+def test_a_character_is_drawn_after_a_saved_drawing_in_a_new_scene(app):
+    yes = json.dumps({"drawing": True, "suggestive": False})
+    services = Services(yes, FINE, FINE)
+    page = app(services)
+    id = save_picture(page, "sheldon")
+    assert post_picture(page, "nobody").status_code == 404
+    model = f"/api/library-model/sheldon/{id}"
+    assert page.put(model, json={"yes": True}).json() == {"model": True}
+    made = post_picture(page, "sheldon").json()
+    assert base64.b64decode(made["data"]) == JPEG and "not a photo" in made["shows"]
+    assert b"input_image_0" in services.painted[0].content
+    system = services.asked[1]["messages"][0]["content"]
+    assert "image 0" in system and "new pose" in system
+    page.put(model, json={"yes": False})
+    post_picture(page, "sheldon")
+    assert b"input_image_0" not in services.painted[1].content
+
+
+def test_a_photo_is_never_worked_from(app):
+    for said in ('{"drawing": false, "suggestive": false}', "Looks fine!", '{"drawing": true}'):
+        page = app(Services(said))
+        id = save_picture(page, "sheldon")
+        answer = page.put(f"/api/library-model/sheldon/{id}", json={"yes": True})
+        assert answer.status_code == 502 and "does not look like" in answer.json()["reason"]
+        shelf = page.get("/api/personalities").json()["personalities"]
+        saved = next(p for p in shelf if p["id"] == "sheldon")["library"]["pictures"]
+        assert not any(p["model"] for p in saved)
+
+
+def test_real_people_only_get_scenes_with_nobody_in_them(app, tmp_path):
+    services = Services(FINE)
+    page = app(services)
+    id = save_picture(page, "sadie")
+    assert page.put(f"/api/library-model/sadie/{id}", json={"yes": True}).status_code == 502
+    assert not services.asked
+    # Even a list that was changed by hand does not get around it.
+    note = tmp_path / "pictures" / "sadie" / "library.json"
+    note.write_text(note.read_text().replace('"model": false', '"model": true'))
+    assert post_picture(page, "sadie").status_code == 200
+    assert "show no person at all" in services.asked[0]["messages"][0]["content"]
+    assert b"No people and no faces." in services.painted[0].content
+    assert b"input_image_0" not in services.painted[0].content
 
 
 # ---- Chats ----

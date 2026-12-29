@@ -1,11 +1,11 @@
 /* Pictures and documents in chats. */
-.bubble:has(> .photo, > .file) { white-space: normal; }
-.bubble:has(> .photo) { padding: 0.25rem 0.25rem 0.42rem; }
-.bubble:has(> .photo) > :not(.photo, .avatar, .more, .smile, .reaction) { margin-inline: 0.35rem; }
+.bubble:has(> .snap, > .file) { white-space: normal; }
+.bubble:has(> .snap) { padding: 0.25rem 0.25rem 0.42rem; }
+.bubble:has(> .snap) > :not(.snap, .avatar, .more, .smile, .reaction) { margin-inline: 0.35rem; }
 .bubble .caption { display: block; padding-top: 0.25rem; white-space: pre-wrap; }
 
-.photo { display: block; max-width: 100%; overflow: hidden; padding: 0; border: 0; border-radius: 0.45rem; background: var(--picked); cursor: zoom-in; }
-.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.snap { display: block; max-width: 100%; overflow: hidden; padding: 0; border: 0; border-radius: 0.45rem; background: var(--picked); cursor: zoom-in; }
+.snap img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .missing { display: grid; place-items: center; min-height: 4rem; color: var(--soft); font-size: 0.9rem; }
 
 .file { display: flex; align-items: center; gap: 0.75rem; width: 19rem; max-width: 100%; padding: 0.65rem 0.75rem; border: 0; border-radius: 0.45rem; background: light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.2)); text-align: left; }
@@ -54,9 +54,13 @@ button.file:hover { background: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
 .paper { max-width: 48rem; margin: 0 auto; padding: 2rem clamp(1rem, 5vw, 3rem); border-radius: 0.4rem; background: var(--list); box-shadow: 0 1px 4px rgb(0 0 0 / 0.16); line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
 .file-note { max-width: 30rem; margin: 20vh auto 0; color: var(--soft); text-align: center; }
 
-.strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; margin-bottom: 0.5rem; }
-.strip .photo { aspect-ratio: 1; }
+.shared-files .strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; margin-bottom: 0.5rem; }
+.shared-files .strip .snap { aspect-ratio: 1; }
 .shared-files .result { width: 100%; padding-inline: 0; }
 .page > #picture-hint[data-result="good"] { color: var(--lamp); font-weight: 600; }
 .page > #picture-hint[data-result="bad"] { color: var(--alarm); font-weight: 600; }
 .page ol { display: grid; gap: 0.5rem; margin: 0; padding-left: 1.3rem; }
+
+/* New Status pictures, on a contact's page. */
+.library > .plain { margin-top: 0.9rem; }
+.library > .plain + p { margin: 0.5rem 0 0; }

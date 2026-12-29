@@ -11,7 +11,7 @@ import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
-import { draw as drawUpdates, showing, startStatus } from "./status.js";
+import { draw as drawUpdates, postPicture, showing, startStatus, statusFiles } from "./status.js";
 import { Turns } from "./turns.js";
 import { setUpVoices, voiceCard } from "./voices.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
@@ -831,7 +831,8 @@ function closeChat() {
 const historyOf = (id, words = forModel) => toHistory(chatOf(id).log, { id, name: nameOf, words });
 
 // Tells the server who should answer.
-const saidIn = ({ text, photo }) => (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
+const saidIn = ({ text, photo, file }) =>
+  file ? `${text} (with a drawing you made: ${file.about.slice(0, 100)}…)`.slice(0, 280) : (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
 
 function answering(id) {
   const { name, members } = contactOf(id);
@@ -1382,7 +1383,7 @@ $("cancel-recording").addEventListener("click", () => {
 const tidySounds = () => {
   const all = Object.values(chats).flatMap((chat) => chat.log);
   forget(all).catch(() => {});
-  forgetFiles(all).catch(() => {});
+  forgetFiles([...all, ...statusFiles()]).catch(() => {});
 };
 
 // ---- What you can do with a chat ----
@@ -1548,7 +1549,7 @@ function sharedCard(p) {
   };
   const shelf = el("div", "strip");
   for (const message of all.filter((m) => m.file.kind === "picture").slice(0, 9)) {
-    const button = el("button", "photo");
+    const button = el("button", "snap");
     button.ariaLabel = `Photo from ${when(message.at)}`;
     button.append(thumbnail(message.file));
     shelf.append(goTo(button, message));
@@ -1617,7 +1618,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
-    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures), voiceCard(p, staysLocal), ...cards);
+    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, route: chosenRoute }), voiceCard(p, staysLocal), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");

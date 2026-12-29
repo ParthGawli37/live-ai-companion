@@ -359,6 +359,7 @@ def create_app(
             lambda: read_all(folders)[0],
             settings.system_prompt.strip(),
             settings.files.most_mb * 1_000_000,
+            library,
         )
     )
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))

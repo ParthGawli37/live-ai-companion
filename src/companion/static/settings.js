@@ -10,7 +10,7 @@ const read = (name) => localStorage.getItem(name) ?? "";
 // ---- Switches and lists ----
 
 // Each switch is saved as "yes" or "no". Reading `on(name)` gives what is chosen now.
-const SWITCHES = { doodles: true, "enter-sends": true, "texts-first": true, statuses: true, notify: false };
+const SWITCHES = { doodles: true, "enter-sends": true, "texts-first": true, statuses: true, "status-pictures": true, notify: false };
 export const on = (name) => (read(name) || (SWITCHES[name] ? "yes" : "no")) === "yes";
 
 function look() {

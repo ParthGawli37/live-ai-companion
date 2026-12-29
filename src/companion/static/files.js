@@ -323,6 +323,15 @@ export async function takeIn(message, { route, local, signal }) {
 
 // ---- Making files ----
 
+const unpack = (data, type) => new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))], { type });
+
+// Makes a new picture for a status update. Resolves to a `file`, where `about` is what it shows.
+export async function makeStatusPicture(personality, text, route) {
+  const made = await answerOf(await post("/api/make/status-picture", { personality, text: text.slice(0, 280), route }));
+  const { blob, width, height } = await painted(unpack(made.data, made.type));
+  return { id: await keepFile(blob), name: "AI picture.jpg", type: blob.type, size: blob.size, kind: "picture", width, height, about: made.shows.slice(0, 600) };
+}
+
 const post = (path, body) =>
   fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -337,8 +346,8 @@ export async function makeFile({ kind, name, about }, { personality, route, mess
   const made = await answerOf(
     await post("/api/make/document", { name: name.slice(0, 200), about: about.slice(0, 1500), personality, route, messages, files }),
   );
-  const bytes = Uint8Array.from(atob(made.data), (letter) => letter.charCodeAt(0));
   const type = TYPES[endingOf(made.name)] ?? "application/octet-stream";
-  const id = await keepFile(new Blob([bytes], { type }), made.words);
-  return { id, name: made.name, type, size: bytes.length, kind: "document", about };
+  const blob = unpack(made.data, type);
+  const id = await keepFile(blob, made.words);
+  return { id, name: made.name, type, size: blob.size, kind: "document", about };
 }

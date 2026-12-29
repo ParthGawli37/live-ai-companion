@@ -666,8 +666,8 @@ button.quote { width: 100%; border-width: 0 0 0 3px; text-align: left; }
 #picture-editor > img { display: block; max-width: 100%; max-height: 38dvh; margin: 0 auto; border-radius: 0.8rem; }
 #picture-editor .more { margin: 0.9rem 0 1.1rem; }
 #picture-editor .danger { color: var(--alarm); }
-#picture-editor > label { display: grid; gap: 0.35rem; margin-bottom: 1rem; font-weight: 600; }
-#picture-editor :is(input, select) { width: 100%; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--list); color: var(--ink); font: inherit; font-weight: 400; }
+#picture-editor > label:not(.switch) { display: grid; gap: 0.35rem; margin-bottom: 1rem; font-weight: 600; }
+#picture-editor :is(input:not([type="checkbox"]), select) { width: 100%; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--list); color: var(--ink); font: inherit; font-weight: 400; }
 #picture-editor small { color: var(--soft); font-size: 0.88rem; font-weight: 400; }
 #picture-editor > .buttons:last-child { justify-content: flex-end; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }

@@ -76,9 +76,11 @@ ACTS = {
     "said, including the objections. Ask who can't live with it.",
     "vote": "Answer the plan that was just proposed: in, out, or in if one thing changes. Say "
     "what you will do yourself. One or two sentences.",
-    "speech": 'It is your turn to give your talk, called "{title}". Speak for about 130 to 180 '
-    "words, in two or three short paragraphs. Start with something that makes people sit up, make "
-    "one point that only you would make, carry it with one good example, and end on a line worth "
+    "speech": 'It is your turn to give your talk, called "{title}". Speak for at least 120 '
+    "and at most 180 words, in two or three short paragraphs. Start with something that "
+    "makes people sit up, make "
+    "one point that only you would make, carry it with one case that happens to "
+    "the listener ('say you...') and not to you, and end on a line worth "
     "remembering. No greeting and no thanks.",
     "ask": "The talk is over and you are in the audience. Ask the speaker one question, a real "
     "one that goes for the weakest or the most interesting part. One or two sentences.",
@@ -99,7 +101,13 @@ Say it out loud the way {name} would at a table with friends: plain spoken words
 things you can picture. If you argue with something, take one everyday case and show where it \
 breaks. Never talk in general words like trust, integrity, balance or values without a case. No \
 studies, years, percentages or statistics: you would be making them up. Hold on to your own \
-opinion: drifting to the middle is dull, and only a good argument moves you."""
+opinion: drifting to the middle is dull, and only a good argument moves you.
+You are an AI, so you never did or lived through anything: no "I once", no "my company", no "a \
+friend of mine". Make a case up openly instead: "say you build a rocket", "picture a friend who"."""
+NO_LIFE = """\
+You were about to say this: "{text}"
+But you told it as something from your own life, and you have none. Say it again as an open "say \
+you..." or "picture someone who...", with no "I once", "I've seen" or "my friend"."""
 AGAIN = """\
 You were about to say this again, nearly word for word: "{text}"
 Everyone heard it. Say something they have not heard from you: a new case, a question, a jab at \
@@ -118,14 +126,16 @@ NEXT: the name of the person you want to hear now, or anyone"""
 PREPARE = """\
 {names} are about to be in {about}
 Work out in advance what each of them thinks. Reason from the way that one thinks, not from what \
-would be nice. They must not all agree: find where these heads really clash on this subject. For a \
-real person this is your guess at how someone who reasons like that would argue, never a claim \
-about them. Leave elections, parties and private lives alone.
+would be nice. They have not talked yet and don't know what the others think, so never mention \
+another one's idea. They must not all agree: find where these heads really clash on this subject. \
+For a real person this is your guess at how someone who reasons like that would argue, never a \
+claim about them. Leave elections, parties and private lives alone.
 
-Write exactly one line for each of them, with these six parts and | between them, and nothing else:
-Name | what they think, in at most fifteen words | why, in at most twenty words | how firm, 1 to 5 \
-| how much they want to talk about it, 1 to 5 | who of the others they will clash with most{talk}
-{example}"""
+Write one block for each of them, in this form, with an empty line between blocks and nothing \
+else. This example is about pineapple on pizza:
+{example}
+
+Now the {count} real blocks, about "{topic}", in this order: {order}."""
 
 NOTES = {
     "discussion": """\
@@ -339,21 +349,55 @@ def repeats(text: str, turn: Turn) -> bool:
     return len(words) > 3 and any(len(words & old) > 0.6 * len(words) for old in before)
 
 
-def prepare_prompt(occasion: Occasion, people: Mapping[str, Personality]) -> tuple[str, str]:
+# What only someone with a life can say. Someone real must not get a made-up one.
+LIVED = re.compile(
+    r"\bI once\b|\bI used to\b|\bI remember\b"
+    r"|\bI(?:'ve| have) (?:done|seen|had|built|been|made|lost|worked|tried|met)\b"
+    r"|\bI (?:built|did|made|learned|tried|lost|got|had|ran|wrote|saw|went|worked"
+    r"|spent|started|met)\b"
+    r"|\bI was (?!wrong|right|thinking|about to|hoping|going to say)"
+    r"|\bmy (?:own )?(?:first |last |best |old )*(?:compan(?:y|ies)|rockets?|cars?|team|film|movie|"
+    r"set|job|career|coach|friends?|family|wife|husband|kids?|mom|mum|dad|mother|father|brother|sister)\b",
+    re.IGNORECASE,
+)
+
+
+def without_life(text: str) -> str:
+    """The same without the sentences that claim a life."""
+    paragraphs = (re.split(r"(?<=[.!?…])\s+", part) for part in text.replace("’", "'").split("\n"))
+    kept = (" ".join(s for s in part if not LIVED.search(s)) for part in paragraphs)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+
+
+def prepare_prompt(
+    occasion: Occasion, people: Mapping[str, Personality], only: Sequence[str] = ()
+) -> tuple[str, str]:
+    """`only` asks again for those the model left out."""
     cast = [people[id] for id in occasion.who]
     talks = occasion.kind == "conference"
-    a, b = cast[0].name, cast[1].name
+    example = [
+        f"NAME: {cast[0].name}",
+        "THINKS: Sweet and salty belong together and pizza is no holy text",
+        "WHY: Rules about food are habits that forgot where they came from",
+        "FIRM: 4 (from 1, easy to convince, to 5, will not move)",
+        "EAGER: 5 (how much they want to talk about it, 1 to 5)",
+        f"CLASH: {cast[1].name} (who of the others they will argue with most)",
+    ]
+    if talks:
+        example.append("TALK: Heresy tastes good (a title for their talk, at most eight words)")
+    order = [people[id].name for id in only or occasion.who]
     ask = PREPARE.format(
         names=listed([p.name for p in cast]),
         about=ABOUT[occasion.kind].format(topic=one_line(occasion.topic)),
-        talk=" | a title for their talk, at most eight words" if talks else "",
-        example="For example, about pineapple on pizza:\n"
-        f"{a} | Sweet and salty belong together and pizza is no holy text | Rules about food are "
-        f"habits that forgot where they came from | 4 | 5 | {b}"
-        + (" | Heresy tastes good" if talks else ""),
+        topic=one_line(occasion.topic),
+        example="\n".join(example),
+        count=len(order),
+        order=", ".join(order),
     )
-    ask = ask.replace("these six parts", "these seven parts") if talks else ask
     return "\n\n".join(["You know these people well.", *(p.part() for p in cast)]), ask
+
+
+MIND = re.compile(r"^[\s*_#>-]*(THINKS|WHY|FIRM|EAGER|CLASH|TALK)[\s*_]*:[ *_]*(.*)$", re.MULTILINE)
 
 
 def read_minds(
@@ -366,20 +410,24 @@ def read_minds(
         return ids.get(re.sub(r"^[\W\d]+|\W+$", "", name).casefold())
 
     minds: dict[str, dict[str, object]] = {}
-    for line in text.splitlines():
-        parts = [clean(part, "") if part.strip() else "" for part in line.strip(" |").split("|")]
-        id = who(parts[0])
-        if not id or len(parts) < 2 or id in minds:
+    for block in re.split(r"^[\s*_#>-]*NAME[\s*_]*:", text, flags=re.MULTILINE)[1:]:
+        name, _, rest = block.partition("\n")
+        id = who(name)
+        if not id or id in minds:
             continue
-        parts += [""] * (7 - len(parts))
-        clash = who(parts[5])
+        # The explanations in the example sometimes come back in brackets.
+        found = {
+            label: re.sub(r"\s*\([^)]*\)\s*$", "", one_line(clean(value, "")))
+            for label, value in MIND.findall(rest)
+        }
+        clash = who(found.get("CLASH", ""))
         minds[id] = {
-            "stance": parts[1][:300],
-            "why": parts[2][:300],
-            "firm": number(parts[3], 3),
-            "eager": number(parts[4], 3),
+            "stance": found.get("THINKS", "")[:300],
+            "why": found.get("WHY", "")[:300],
+            "firm": number(found.get("FIRM", ""), 3),
+            "eager": number(found.get("EAGER", ""), 3),
             "clash": clash if clash != id else None,
-            "title": parts[6][:120],
+            "title": found.get("TALK", "")[:120],
         }
     blank = {"stance": "", "why": "", "firm": 3, "eager": 3, "clash": None, "title": ""}
     return {id: minds.get(id, dict(blank)) for id in occasion.who}
@@ -426,7 +474,13 @@ def meeting_routes(router: Router, people: Callable[[], Mapping[str, Personality
     async def prepare(occasion: Occasion) -> dict:
         known = present(occasion)
         text = await write(*prepare_prompt(occasion, known), occasion.route, long=True)
-        return {"minds": read_minds(text, occasion, known)}
+        minds = read_minds(text, occasion, known)
+        if left := [id for id in occasion.who if not minds[id]["stance"]]:
+            text += "\n" + await write(
+                *prepare_prompt(occasion, known, left), occasion.route, long=True
+            )
+            minds = read_minds(text, occasion, known)
+        return {"minds": minds}
 
     @api.post("/api/meeting/turn")
     async def take_turn(turn: Turn) -> dict:
@@ -435,16 +489,25 @@ def meeting_routes(router: Router, people: Callable[[], Mapping[str, Personality
             raise HTTPException(422, "Only someone who takes part can speak.")
         system, ask = turn_prompt(turn, known)
         you = person_name(turn, known)
+        real = known[turn.by].is_real
         again = ""
         said = None
-        for _ in range(2):  # now and then a model only thinks and forgets to speak, or repeats
+        # Now and then a model only thinks and forgets to speak, repeats itself or makes up a life.
+        for _ in range(2):
             text = await write(system, ask + again, turn.route, known[turn.by].temperature)
             said = read_turn(text, turn, known, you) or said
-            if said and not repeats(said["text"], turn):
+            if not said:
+                continue
+            words = str(said["text"])
+            if real and LIVED.search(words.replace("’", "'")):
+                again = "\n\n" + NO_LIFE.format(text=one_line(words)[:400])
+            elif repeats(words, turn):
+                again = "\n\n" + AGAIN.format(text=one_line(words)[:400])
+            else:
                 return said
-            if said:
-                again = "\n\n" + AGAIN.format(text=one_line(said["text"])[:400])
-        if said:
+        if said and real:
+            said["text"] = without_life(str(said["text"]))
+        if said and said["text"]:
             return said
         raise HTTPException(503, f"{known[turn.by].name} had nothing to say.")
 

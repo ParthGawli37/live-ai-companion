@@ -161,8 +161,10 @@ export async function goOn(id) {
       };
       app.say(id, message);
       drawMeeting();
+      const from = Date.now();
       if (voice && id === app.current()) await playThrough(message);
-      free = Date.now() + (voice ? 700 : reading(turn.text));
+      // Also when there is no sound, or it ended at once.
+      free = Math.max(Date.now() + 700, from + reading(turn.text));
     }
   } catch (error) {
     if (!run.stopped) {

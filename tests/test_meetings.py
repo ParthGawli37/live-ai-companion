@@ -14,6 +14,7 @@ from companion.meetings import (
     repeats,
     transcript,
     turn_prompt,
+    without_life,
 )
 from companion.personalities import read_all
 from companion.server import create_app
@@ -72,14 +73,32 @@ def test_notices_when_someone_repeats_themselves():
     assert not repeats("Then tell me what you do about a bad haircut.", before)
 
 
+def test_someone_real_gets_no_made_up_life():
+    text = "Picture a rocket. I once lost one. My friend’s idea.\n\nSay it breaks. I’ve seen that."
+    assert without_life(text) == "Picture a rocket.\n\nSay it breaks."
+    fine = "I was wrong about that. I think I'd keep it. Your friend built it."
+    assert without_life(fine) == fine
+
+
 def test_a_talk_keeps_its_paragraphs():
     text = "THINK: go\nSAY: One.\n\nTwo.\n\nThree.\nSTANCE: x"
     assert read_turn(text, turn(act="speech"), PEOPLE, "Dana")["text"] == "One.\n\nTwo.\n\nThree."
 
 
 def test_everyone_gets_a_mind_even_if_the_model_forgot_them():
-    text = "- **Musk** | Yes | speed | 5 | 2 | Sheldon\nNobody | x\n"
-    text += "Sheldon | No | rules | 9 | 4 | Sheldon"
+    text = """**NAME:** Musk
+THINKS: Yes
+WHY: speed
+FIRM: 5 (will not move)
+CLASH: Sheldon (always)
+
+NAME: Nobody
+THINKS: x
+
+NAME: Sheldon
+THINKS: No
+FIRM: 9
+CLASH: Sheldon"""
     minds = read_minds(text, Occasion(**BASE), PEOPLE)
     assert list(minds) == WHO
     assert minds["musk"]["clash"] == "sheldon" and minds["musk"]["firm"] == 5
@@ -99,13 +118,15 @@ def test_the_three_requests_work_over_http():
     def handle(request):
         ask = json.loads(request.content)["messages"][-1]["content"]
         sent.append(ask)
-        if "Work out in advance" in ask:
-            text = "Musk | Yes | speed | 5 | 2 | Sheldon | Delete it"
+        if "Work out in advance" in ask and "the 2 real blocks" in ask:
+            text = "NAME: Sheldon\nTHINKS: No\n\nNAME: Sadie\nTHINKS: Maybe"
+        elif "Work out in advance" in ask:
+            text = "NAME: Musk\nTHINKS: Yes\nTALK: Delete it"
         elif "Write the notes" in ask:
             text = "*Decided*\n- nothing"
         else:
             # Forgets to speak the first time.
-            text = "THINK: hm" if len(sent) == 2 else TURN
+            text = "THINK: hm" if len(sent) == 3 else TURN
         token = json.dumps({"choices": [{"delta": {"content": text}}]})
         return httpx.Response(200, text=f"data: {token}\n\ndata: [DONE]\n\n")
 
@@ -129,4 +150,5 @@ def test_the_three_requests_work_over_http():
     assert minds["musk"]["title"] == "Delete it"
     assert said["text"].startswith("That breaks")
     assert notes == {"text": "*Decided*\n- nothing"}
-    assert len(sent) == 4
+    assert minds["sadie"]["stance"] == "Maybe"
+    assert len(sent) == 5

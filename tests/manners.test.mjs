@@ -105,3 +105,16 @@ test("the steps of a plan stay in one message", () => {
   assert.deepEqual([...said, ...group.rest()], ["Tony:\n- Day 1: beach\nTotal: 5000", "Bruce > Tony: careful\nit adds up"]);
   assert.deepEqual(turns.take("Tony:\n- Day 1: beach\nTotal: 5000"), { by: "tony", to: undefined, text: "- Day 1: beach\nTotal: 5000" });
 });
+
+test("status notes, bare scores and copied lines go, also from saved chats", () => {
+  assert.equal(tidy("**(status: )**"), "");
+  assert.equal(tidy("**(status: someone's hiding a really good toaster in that drawer, trust me)**"), "");
+  assert.equal(tidy("Oh! The status thing. * * My bad"), "Oh! The status thing. My bad");
+  assert.equal(tidy("bond relaxed and understood | trust 0 respect 0 compatibility 1 affection 1"), "");
+  assert.equal(tidy("Penny: bond relaxed | trust 1"), "");
+  for (const text of ["2 * 3 * 4", "my status: single", "be **bold** and *kind*", "* one\n* two"]) assert.equal(tidy(text), text);
+  const say = (text, more) => ({ role: "assistant", text, ...more });
+  const line = "penny loves sci-fi marathons";
+  const chats = tidyChats({ leonard: { log: [say(line), { role: "user", text: line }, say("I'm into it."), say("I'm into it."), say(line), say(line, { starred: true })] } });
+  assert.deepEqual(chats.leonard.log.map((m) => m.text), [line, line, "I'm into it.", "I'm into it.", line]);
+});

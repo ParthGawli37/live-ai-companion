@@ -1,6 +1,8 @@
 // How a chat stays readable: no stray marks in what someone wrote, time to read each message in a
 // group, and quiet when you ask for it.
 
+import { BARE } from "./bonds.js";
+
 // ---- Stray marks ----
 
 // Models sometimes write their instructions into the text: "i was about to... [voice] think", or a
@@ -9,13 +11,32 @@ const NOISE = /(?<![\p{L}\p{N}\])])\[\/?(?:(?:is |still )?(?:typing|recording)|v
 const SOUND = /(?<![\p{L}\p{N}\])])\[(?:\p{L}+ ){0,2}(?:laugh|chuckl|giggl|sigh|gasp|whisper|snort|groan|cough|sniff|yawn|hum|clears|scoff)\p{L}*(?: \p{L}+){0,2}\](?!\()/giu;
 const LONE = /(?<=[.!…"”)]|\p{Extended_Pictographic}\uFE0F?)\s+[*_]*(?:bold|italics?)[*_]*$/u;
 
+// A status update of their own at the end of a chat message, and what is left of a mark that was taken
+// out of the middle of one, such as "(status: )" and "* *".
+const POSTED = /[*_]*\(\s*status(?: update)?\s*:[^()\n]*\)[*_]*/giu;
+const HOLLOW = /(?<![\p{L}\p{N}*_])([*_]{1,3})[^\S\n]*\1(?![\p{L}\p{N}*_])/gu;
+
 export function tidy(text, { voice = false } = {}) {
   if (!text || text.includes("```")) return text;
-  let clean = text.replace(NOISE, " ");
+  let clean = text
+    .split("\n")
+    .filter((line) => !BARE.test(line))
+    .join("\n")
+    .replace(NOISE, " ")
+    .replace(POSTED, " ");
   if (!voice) clean = clean.replace(SOUND, " ");
-  clean = clean.replace(LONE, "");
+  if (clean !== text) clean = clean.replace(HOLLOW, " ");
+  clean = clean.replace(/(?<=\S) \* \*(?= \S)/g, "").replace(LONE, "");
   if (clean === text) return text;
   return clean.replace(/[ \t]{2,}/g, " ").replace(/ +(?=[.,!?…](?:\s|$))/g, "").trim();
+}
+
+// Whether someone sends the very same line again. Models copy one of their own lines now and then.
+export function saidBefore(text, by, before) {
+  const same = (words) => words.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const now = same(text);
+  if (now.split(" ").length < 4) return false; // "sounds good to me" is the shortest that counts
+  return before.slice(-30).some((m) => m.role === "assistant" && m.by === by && m.text && same(m.text) === now);
 }
 
 // Cleans the messages saved before marks were removed. A message that was nothing but a mark goes.
@@ -28,6 +49,9 @@ export function tidyChats(chats) {
       m.text = tidy(m.text, { voice: Boolean(m.voice) });
       return Boolean(m.text || m.file || m.voice);
     });
+    chat.log = chat.log.filter((m, i, all) =>
+      m.role !== "assistant" || !m.text || m.file || m.voice || m.starred || m.pin || m.forwarded || !saidBefore(m.text, m.by, all.slice(0, i)),
+    );
   }
   return chats;
 }

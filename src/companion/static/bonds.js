@@ -85,17 +85,25 @@ const PLAN_LASTS = 14 * 86_400_000; // after two weeks the moment has passed
 const OPENING = /^\[\s*(bond|remember|plan)\b/i;
 const SCORED = /\|\s*(?:trust|respect|compatibility|affection)\s*[:=]?\s*[-+−–]?\d/i; // some models leave out the word "bond"
 
+const HIDES = { test: (mark) => OPENING.test(mark) || SCORED.test(mark) };
+// Some models leave out the brackets around the whole line: "bond relaxed | trust 0 respect 1".
+export const BARE = /^[\s*_({<`-]*(?:[\p{L}\p{N}][\p{L}\p{N}'’ .-]{0,39}:[\s*_]*)?bond\b[\s:]*([^\n]*\|\s*(?:trust|respect|compatibility|affection)\s*[:=]?\s*[-+−–]?\d[^\n]*)\s*$/iu;
+const MAYBE_BARE = /^[\s*_({<`-]*(?:$|b$|bo$|bon$|bond$|bond[\s:])/iu; // still can become one
+
 // Takes the hidden lines out of text that is still arriving, before any of it is shown or spoken.
 export class Marks {
   found = []; // { kind, body, before }, where `before` is what came earlier on the same line
   #held = "";
   #line = "";
+  #bare = ""; // the start of a line that may turn out to be hidden
+  #plain = false; // the line has begun to show, so the rest of it shows too
+  #loose = null; // a mark that closed with nothing in it: "[remember] They live in Pune"
 
   push(text) {
     this.#held += text;
     let shown = "";
     const show = (part) => {
-      shown += part;
+      shown += this.#sift(this.#fill(part));
       this.#line = (this.#line + part).split("\n").at(-1);
     };
     for (;;) {
@@ -117,7 +125,9 @@ export class Marks {
       }
       if (end < 0) return shown;
       const closed = this.#held[end] === "]" ? end + 1 : end;
-      if (!this.#take(this.#held.slice(0, end))) show(this.#held.slice(0, closed));
+      const mark = this.#held.slice(0, end);
+      if (HIDES.test(mark)) shown += this.#sift(this.#fill("", true));
+      if (!this.#take(mark)) show(this.#held.slice(0, closed));
       this.#held = this.#held.slice(closed);
     }
   }
@@ -126,14 +136,57 @@ export class Marks {
   rest() {
     const left = this.#held;
     this.#held = "";
-    return this.#take(left) ? "" : left;
+    let shown = this.#sift(this.#fill(this.#take(left) ? "" : left, true));
+    if (!this.#hide(this.#bare)) shown += this.#bare;
+    this.#bare = "";
+    return shown;
   }
 
   // Keeps `mark`, which starts with a bracket, if it is a hidden line.
   #take(mark) {
     const [opening, kind] = mark.match(OPENING) ?? (SCORED.test(mark) ? ["[", "bond"] : []);
     if (!kind) return false;
-    this.found.push({ kind: kind.toLowerCase(), body: mark.slice(opening.length).trim(), before: this.#line });
+    const found = { kind: kind.toLowerCase(), body: mark.slice(opening.length).trim(), before: this.#line };
+    if (found.kind !== "bond" && !/[\p{L}\p{N}]/u.test(found.body)) this.#loose = { found, text: "" };
+    else this.found.push(found);
+    return true;
+  }
+
+  // Gives an empty mark the words after it, on its line, or below it when nothing else follows.
+  // Returns what is left to show.
+  #fill(part, ended = false) {
+    if (!this.#loose) return part;
+    const { found } = this.#loose;
+    const text = (this.#loose.text += part);
+    const own = text.match(/^[^\S\n]*[:*_-]*[^\S\n]*(\S[^\n]*)(\n[^]*)?$/);
+    const below = text.match(/^\s*\n\s*(\S[^\n]*?)\s*$/);
+    const words = own ? (own[2] !== undefined || ended) && own[1] : ended && below?.[1];
+    if (!words && !ended && !/\n\s*\S[^\n]*\n/.test(text)) return "";
+    this.#loose = null;
+    if (!words) return text;
+    this.found.push({ ...found, body: words.trim() });
+    return own?.[2] ?? "";
+  }
+
+  // Holds a line back for as long as it can still be a hidden one without brackets.
+  #sift(text) {
+    let shown = "";
+    for (const part of text.split(/(?<=\n)/)) {
+      this.#bare += part;
+      const whole = part.endsWith("\n");
+      if (!this.#plain && !whole && MAYBE_BARE.test(this.#bare)) continue;
+      if (this.#plain || !this.#hide(this.#bare)) shown += this.#bare;
+      this.#bare = "";
+      this.#plain = !whole && (this.#plain || part !== "");
+    }
+    return shown;
+  }
+
+  #hide(line) {
+    const bare = line.match(BARE);
+    if (!bare) return false;
+    const before = line.slice(0, line.toLowerCase().indexOf("bond")); // may say who it is about
+    this.found.push({ kind: "bond", body: bare[1].replace(/[\s*_)}>`\]]+$/, ""), before });
     return true;
   }
 }

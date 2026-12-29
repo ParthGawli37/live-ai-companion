@@ -210,6 +210,12 @@ async function play({ text, role, voice }, from = 0) {
   tick();
 }
 
+// Plays a message and resolves when it is over or was stopped.
+export async function playThrough(message) {
+  await play(message);
+  while (playing?.id === message.voice.id) await new Promise((done) => setTimeout(done, 150));
+}
+
 function icon(path) {
   const holder = el("span");
   holder.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`;

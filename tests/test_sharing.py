@@ -285,3 +285,18 @@ def test_people_know_what_they_can_send_and_what_you_shared(app):
     without = app(services, {"A_KEY": "a"})
     ask(without, share=True)
     assert "can't send pictures yet" in services.asked[3]["messages"][0]["content"]
+
+
+def test_a_meeting_can_use_a_shared_document(app):
+    services = Services("SAY: Then we ask for it back.")
+    turn = {
+        "kind": "meeting",
+        "topic": "The flat",
+        "who": ["sheldon", "penny"],
+        "act": "talk",
+        "by": "penny",
+        "files": [{"name": "rent.pdf", "text": "The deposit is 45000"}],
+    }
+    said = app(services).post("/api/meeting/turn", json=turn)
+    assert said.json()["text"] == "Then we ask for it back."
+    assert "The deposit is 45000" in services.asked[0]["messages"][0]["content"]

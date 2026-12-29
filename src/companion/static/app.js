@@ -10,6 +10,7 @@ import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personR
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
+import { drawMeeting, halt, inMeeting, isRunning, pause, planMeeting, setUpMeetings, youSaid } from "./meeting.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { draw as drawUpdates, postPicture, showing, startStatus, statusFiles } from "./status.js";
 import { Turns } from "./turns.js";
@@ -390,6 +391,10 @@ function bubble(message, previous, index) {
     label.append(icon("sent-on"), "Forwarded");
     node.append(label);
   }
+  if (message.notes || message.talk) {
+    node.classList.add("special");
+    node.append(el("strong", "special-title", message.notes ? `Notes of the ${message.notes.toLowerCase()}` : message.talk));
+  }
   if (message.quote) node.append(quoted(message.quote, () => findQuoted(chatOf(current).log, message.quote)));
   if (message.status) {
     const post = el("div", "quoted");
@@ -736,6 +741,7 @@ function drawChat() {
   if (rewards) nodes.push(rewards);
   log.replaceChildren(...nodes);
   drawPins();
+  drawMeeting();
   drawStatus();
 }
 
@@ -904,6 +910,7 @@ export async function* events(response) {
 }
 
 function stop(id) {
+  halt(id);
   const run = runOf(id);
   clearTimeout(run.timer);
   clearTimeout(run.idle);
@@ -932,6 +939,7 @@ function answerSoon(id) {
   runOf(id).timer = setTimeout(() => {
     const stillTyping = id === current && input.value.trim() && Date.now() - lastKey < 2000;
     if (stillTyping) answerSoon(id);
+    else if (inMeeting(id)) youSaid(id);
     else reply(id);
   }, 500);
 }
@@ -993,6 +1001,37 @@ async function make(id, message, quiet = false) {
   save();
   changed(id);
 }
+
+setUpMeetings({
+  chat: (id) => chats[id],
+  contact: contactOf,
+  members: membersOf,
+  people: () => [...people].sort(byName),
+  person: speakerOf,
+  name: nameOf,
+  current: () => current,
+  draw: face,
+  hear,
+  say(id, message) {
+    chatOf(id).log.push({ ...message, at: Date.now() });
+    if (id !== current || document.hidden || inSettings()) chatOf(id).unread += 1;
+    save();
+    changed(id, { arrived: true });
+    const { name, picture } = contactOf(id);
+    notify(name, (message.by ? `${nameOf(message.by)}: ` : "") + preview(message), picture, () => openChat(id));
+  },
+  typing(id, who) {
+    runOf(id).typing = who;
+    changed(id);
+  },
+  voice: makeVoice,
+  save,
+  writing: (id) => Boolean(recording) || (id === current && input.value.trim() && Date.now() - lastKey < 15_000),
+  route: chosenRoute,
+  isLocal: staysLocal,
+  open: openChat,
+  yourName: () => me.name,
+});
 
 async function reply(id, nudge = null) {
   stop(id);
@@ -1158,7 +1197,7 @@ function textFirst(id, kind, delay) {
   const run = runOf(id);
   clearTimeout(run.idle);
   run.idle = setTimeout(() => {
-    const busy = run.typing || input.value.trim() || document.hidden || id !== current;
+    const busy = run.typing || inMeeting(id) || input.value.trim() || document.hidden || id !== current;
     if (!busy && on("texts-first")) reply(id, kind);
   }, delay);
 }
@@ -1586,6 +1625,7 @@ function drawInfo() {
     quick.append(button);
   };
   add("phone", "Call", () => $("call").click());
+  if (p.members) add("podium", "Meeting", () => planMeeting(p));
   add("search", "Search", () => openDrawer("find"));
   top.append(quick);
   const nodes = [top];
@@ -1697,6 +1737,7 @@ $("chat-menu").addEventListener("click", (event) => {
   openMenu(event.currentTarget, [
     [p.members ? "Group info" : "Contact info", () => openDrawer("info")],
     !p.members && ["Change voice", openVoice],
+    p.members && ["Start a discussion or meeting", () => planMeeting(p)],
     ["Close chat", closeChat],
     ...chatMenu(p),
   ]);
@@ -1722,6 +1763,7 @@ $("calls").addEventListener("shown", drawCalls);
 $("chats-menu").addEventListener("click", (event) =>
   openMenu(event.currentTarget, [
     ["New group", newGroup],
+    ["New discussion or meeting", () => planMeeting()],
     ["New contact", newPerson],
     ["Starred messages", () => go("starred")],
     ["Settings", () => go("settings")],
@@ -1742,6 +1784,7 @@ const groupEvents = {
   },
 };
 $("new-group").addEventListener("click", newGroup);
+$("new-meeting").addEventListener("click", () => planMeeting());
 
 async function loadPeople() {
   const cast = await (await fetch("/api/personalities")).json();
@@ -1830,7 +1873,7 @@ document.addEventListener("visibilitychange", () => {
 });
 // Your other device changed something, so the page is about to open again. Not in the middle of anything.
 document.addEventListener("before-news", (event) => {
-  const busy = Object.values(live).some((run) => run.typing || run.controller) || recording || editing || covered() || making.size || Object.values(live).some((run) => run.staged?.length);
+  const busy = Object.values(live).some((run) => run.typing || run.controller) || isRunning() || recording || editing || covered() || making.size || Object.values(live).some((run) => run.staged?.length);
   if (busy || ["person", "group", "profile"].includes(place())) return event.preventDefault();
   keepDraft();
   save();
@@ -2003,6 +2046,7 @@ export const chat = {
   // Stops a reply being typed, and any message they were about to send first.
   hush() {
     silence();
+    pause(current);
     stop(current);
     changed(current);
   },

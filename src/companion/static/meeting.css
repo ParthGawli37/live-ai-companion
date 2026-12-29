@@ -1,0 +1,44 @@
+/* Discussions, meetings and conferences: the bar above the chat and the page to start one. */
+
+#meeting-bar { z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.45rem 0.9rem 0.45rem 1rem; border-bottom: 1px solid var(--line); background: var(--bar); }
+.about-meeting { flex: 1 1 16rem; display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.2rem 0; border: 0; background: none; text-align: left; }
+.about-meeting > svg:first-child { color: var(--lamp); }
+.about-meeting > svg:last-child { width: 1rem; height: 1rem; color: var(--soft); }
+.about-meeting > svg.up { rotate: 180deg; }
+.about-meeting span { flex: 0 1 auto; min-width: 0; }
+.about-meeting strong { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.about-meeting small { display: block; color: var(--soft); font-size: 0.88rem; }
+#meeting-bar .acts { display: flex; gap: 0.4rem; }
+#meeting-bar .acts button { padding: 0.35rem 0.9rem; font-size: 0.9rem; }
+#meeting-bar ul { flex-basis: 100%; max-height: min(22rem, 42dvh); overflow-y: auto; }
+#meeting-bar li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.7rem; align-items: start; padding: 0.55rem 0; border-top: 1px solid var(--line); }
+#meeting-bar li .avatar { width: 2.1rem; height: 2.1rem; font-size: 0.9rem; }
+#meeting-bar li small { color: var(--soft); font-weight: 400; }
+#meeting-bar .thought { color: var(--soft); font-size: 0.9rem; font-style: italic; }
+.firm { display: flex; gap: 0.2rem; padding-top: 0.45rem; }
+.firm i { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--line); }
+.firm i.on { background: var(--lamp); }
+
+/* A talk, and the notes at the end. */
+.bubble.special { border-top: 3px solid var(--lamp); }
+.special-title { display: block; margin: 0.1rem 0 0.35rem; font-size: 1.05rem; }
+
+#meeting { width: min(31rem, calc(100vw - 1.5rem)); padding: 0; border: 0; border-radius: 1.2rem; background: var(--list); color: var(--ink); }
+#meeting-form { display: flex; flex-direction: column; max-height: min(46rem, calc(100dvh - 2rem)); }
+#meeting h2 { padding: 1.2rem 1.5rem 0.7rem; font-size: 1.2rem; font-weight: 600; }
+#meeting h3 { padding: 0.9rem 1.5rem 0.5rem; font-size: 0.93rem; font-weight: 600; }
+#meeting-kinds { display: grid; gap: 0.4rem; padding: 0 1.2rem; }
+#meeting-kinds label { display: flex; align-items: center; gap: 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 0.8rem; cursor: pointer; }
+#meeting-kinds label:has(:checked) { border-color: var(--lamp); background: var(--hover); }
+#meeting-kinds label:has(:focus-visible) { outline: 2px solid var(--lamp); }
+#meeting input:is([type="radio"], [type="checkbox"]:not([role])) { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--lamp); }
+#meeting-kinds small, #meeting-people small { display: block; color: var(--soft); font-size: 0.88rem; }
+#meeting .field { display: grid; gap: 0.35rem; margin: 0.9rem 1.5rem 0; font-size: 0.93rem; font-weight: 600; }
+#meeting .field :is(input, select) { width: 100%; padding: 0.65rem 0.9rem; border: 0; border-radius: 0.6rem; background: var(--field); font-weight: 400; }
+#meeting .switch { margin: 0.9rem 1.5rem 0; }
+#meeting footer { display: flex; align-items: center; gap: 0.5rem; padding: 0.8rem 1.2rem; border-top: 1px solid var(--line); }
+#meeting-hint { flex: 1; min-width: 0; color: var(--soft); font-size: 0.9rem; }
+
+@media (max-width: 44rem) {
+  .about-meeting { flex-basis: 100%; }
+}

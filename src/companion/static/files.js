@@ -121,15 +121,15 @@ export function passages(text, question, room) {
 }
 
 // The documents being talked about in a chat, newest first, cut to what fits.
-export async function documentsIn(log, question) {
-  const lately = log.slice(-LATELY).reverse().filter((m) => m.file?.id && ["document", "audio"].includes(m.file.kind));
+export async function documentsIn(log, question, { lately: messages = LATELY, room = ROOM } = {}) {
+  const lately = log.slice(-messages).reverse().filter((m) => m.file?.id && ["document", "audio"].includes(m.file.kind));
   const found = [];
-  let left = ROOM;
+  let left = room;
   for (const { file } of lately) {
     if (found.length === 2) break;
     const words = await store("readonly", "words", (list) => list.get(file.id)).catch(() => "");
     if (!words || found.some((one) => one.name === file.name)) continue;
-    const text = passages(words, question, found.length ? left : ROOM * 0.75);
+    const text = passages(words, question, found.length ? left : room * 0.75);
     found.push({ name: file.name.slice(0, 200), text });
     left -= text.length;
     if (left < 600) break;

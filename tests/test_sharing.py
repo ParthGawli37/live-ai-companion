@@ -297,7 +297,7 @@ def ask(page, **more):
 
 
 def test_people_know_what_they_can_send_and_what_you_shared(app):
-    services = Services("ok", "ok", "ok", "ok")
+    services = Services("ok", "ok", "ok", "ok", "ok")
     page = app(services)
     ask(page, share=True, files=[{"name": "rent.pdf", "text": "The deposit is 45000"}])
     system = services.asked[0]["messages"][0]["content"]
@@ -309,7 +309,7 @@ def test_people_know_what_they_can_send_and_what_you_shared(app):
     assert "[file name.ending]" in services.asked[2]["messages"][0]["content"]
     without = app(services, {"A_KEY": "a"})
     ask(without, share=True)
-    assert "can't send pictures yet" in services.asked[3]["messages"][0]["content"]
+    assert "can't send pictures yet" in services.asked[-1]["messages"][0]["content"]
 
 
 def test_a_meeting_can_use_a_shared_document(app):

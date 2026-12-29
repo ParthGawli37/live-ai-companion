@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, giveUpPlace, guess, isLimited, learn, noticed, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
+import { LEVELS, Marks, PARTS, bestOf, bondOf, forServer, forgetNote, forgetPlan, giveUpPlace, guess, isLimited, learn, noticed, ringAt, unlockAt, levelFor, readMarks, resetBond, scoreOf, titleOf, xpOf } from "../src/companion/static/bonds.js";
 
 const PENNY = { id: "penny", name: "Penny", inspired_by: "Penny", character_from: "The Big Bang Theory" };
 const MUSK = { id: "musk", name: "Musk", inspired_by: "Elon Musk" };
@@ -208,4 +208,21 @@ test("other words in brackets are shown", () => {
       assert.equal(marks.found.length, 0);
     }
   }
+});
+
+test("a plan belongs to whoever made it", () => {
+  const people = [{ id: "a", name: "Ann" }, { id: "z", name: "Zed" }];
+  const marks = new Marks();
+  marks.push("Ann: hi\n[plan Ann: ask about the exam]\n[plan Zed: none]\n[remember Zed: likes tea]");
+  marks.rest();
+  const read = readMarks(marks.found, people);
+  assert.equal(read.get("a").plan, "ask about the exam");
+  assert.equal(read.get("z").plan, undefined);
+  assert.deepEqual([read.get("a").facts, read.get("z").facts], [[], ["likes tea"]]);
+  learn("a", { ...read.get("a"), times: [], at: Date.now() });
+  assert.equal(forServer("a", []).plan, "ask about the exam");
+  learn("a", { times: [], at: Date.now() });
+  assert.equal(forServer("a", []).plan, "ask about the exam");
+  forgetPlan("a");
+  assert.equal(forServer("a", []).plan, undefined);
 });

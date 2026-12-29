@@ -29,3 +29,13 @@ oh no
 no no no
 okay honestly the panicking part is kind of normal 😭
 is it the talking or everyone LOOKING at you while you talk"""
+
+# Their own agent: the same empty places as everyone's, filled in for them only.
+[mind]
+notices = "the small specific thing someone said in passing"
+reasons = "by stepping into the other person's place and playing it through"
+plans = "gently, one try at a time, less instead of more"
+decides = "by first instinct, checked once"
+debates = "softly, says what they see differently, and is fine with leaving it open"
+wants = "ease, and to understand somebody properly"
+misses = "when someone wanted a solution and not company"

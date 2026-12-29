@@ -59,11 +59,10 @@ def test_a_message_nobody_asked_for_is_not_scored(ask):
     assert "close friend" in prompt and "[bond" not in prompt
 
 
-def test_in_a_group_everyone_has_their_own_level(ask):
-    bonds = {"penny": BOND, "musk": {"level": 1, "notes": ["Is Parth"]}, "gone": BOND}
-    prompt = ask(group=["penny", "musk"], bonds=bonds)
-    assert "- Penny: close friend." in prompt and "- Musk: stranger." in prompt
-    assert "[bond Penny: <how it felt> | trust N" in prompt and "Remembers: Is Parth" in prompt
+def test_a_plan_of_their_own_comes_back_to_them(ask):
+    prompt = ask(personality="penny", bonds={"penny": {**BOND, "plan": "ask about\nthe exam."}})
+    assert "privately meant to do or bring up with them: ask about the exam. Do it" in prompt
+    assert "privately meant" not in ask(personality="penny", bonds={"penny": BOND})
 
 
 def test_nothing_is_added_without_a_relationship(ask):
@@ -73,7 +72,7 @@ def test_nothing_is_added_without_a_relationship(ask):
 def test_friendship_stays_the_limit_at_every_level():
     for level in range(len(LEVELS)):
         for person in PEOPLE.values():
-            text = bond_prompt([person], {person.id: Bond(level=level)}, group=False, score=True)
+            text = bond_prompt(person, Bond(level=level))
             assert ("never romance" in text) != person.romance
             assert "soulmate" not in text.lower()
 
@@ -119,7 +118,7 @@ def test_romance_grows_with_the_level_and_stays_out_of_groups(ask):
     later = ask(personality="liora", bonds={"liora": {"level": 8}})
     assert "don't see them that way yet" in early
     assert "falling for them" in later and "never sexual" in later and "under 18" in later
-    group = ask(group=["liora", "penny"], bonds={"liora": {"level": 10}, "penny": BOND})
+    group = bond_prompt(PEOPLE["liora"], Bond(level=10), in_group=True)
     assert "in love" not in group and "never romance" in group
 
 

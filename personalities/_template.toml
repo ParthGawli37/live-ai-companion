@@ -48,3 +48,15 @@ speech = "Short description"
 # you = """
 # How they would answer
 # Each line is sent as its own message"""
+
+# Their own agent. This is the empty template everyone starts from, with a place for each part of
+# thinking. Fill in what you like, in a few words each, by removing the # in front. In the app, empty places of people you add are worked
+# out from the rest of this file.
+# [mind]
+# notices = "What catches their attention first"
+# reasons = "How they get from there to a view"
+# plans = "How they go about something that has to be done"
+# decides = "What tips it, and how fast"
+# debates = "How they argue, and what makes them give in"
+# wants = "What they are after"
+# misses = "Their blind spot"

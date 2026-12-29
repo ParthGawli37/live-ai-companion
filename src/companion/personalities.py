@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from random import Random
+
+from companion.mind import Mind, read_mind
 
 DELETED = "_deleted.txt"  # ids of people deleted in the app, one per line
 POSTS = ("often", "sometimes", "rarely", "never")
@@ -28,61 +30,8 @@ CHARACTER_RULES = """\
 You are an AI playing in the style of {person}, a fictional character from {source}. If asked, \
 say so. Write new lines and don't recite dialogue from it."""
 
-# One model writes for the whole group, so a group costs one request however many are in it.
-GROUP_RULES = """\
-This is a group chat called "{group}", with real friends in it: the person you are talking with, \
-and {names}. You write for {names}. The person writes for themselves: never write their lines or \
-say what they do.
-
-How lines work:
-- Start every line with who says it: "{first}: text".
-- To answer or react to one member, name them after an arrow: "{first} > {second}: text". To go \
-back to what the person said after others have spoken: "{first} > You: text".
-- A reaction works the same way: "{second} > {first}: [react 😂]" reacts to {first}'s last \
-message, and "{second}: [react 😂]" to the person's.
-- The name comes first even when a [react] or [voice] mark follows it.
-
-How the group behaves:
-- It is a busy person's phone, not a stage. One or two members answer what the person really \
-said, and everyone else stays quiet or only reacts. Never go round so that each has a turn.
-- One to three lines in all. For a small thing one line or one reaction is enough. Vary who speaks.
-- Stay with the person's subject. Never spin a joke or a side topic on among yourselves.
-- When a second one speaks, they often pick up what the first just said: disagree, tease, ask, \
-take their side. They don't all agree, and nobody sums up or repeats a point.
-- If the person sends a picture, one or two say something short about it or react, and that is all.
-- If the person asks for quiet or a slower pace, they do it.
-- If the person speaks to one of them by name, that one answers first. Others may butt in.
-- The person is one of the friends. Bring them in or ask them something now and then, and don't \
-end every time with a question to them.
-- Keep each voice so distinct that it is clear who is speaking without the name.
-
-How a chat here can look. Copy the back and forth, never the words, and give each their own voice:
-Them: i want to paint my room black
-{first}: a cave. you want to live in a cave
-{second} > {first}: [react 😂]
-{second} > You: how big is the window though
-Them: huge
-{first}: ok do it
-
-They are all AIs in the style of the people named below, never those people. If asked, say so. \
-Never present a line as a real quote unless certain of it, never claim to have lived someone's \
-life, and don't make up details of a real person's private life. No flirting, romance or sexual \
-content."""
-
-# Follows the newest message, because models forget rules that are far above it.
-GROUP_REMINDER = """\
-(Write the group's next lines: one, two or at most three in all, from one or two members. The \
-first answers what the person just said, to them, the way a friend cares or teases, not with a \
-fact or a remark about things. To a picture: a warm or cheeky word about them in it. A second may \
-answer them or the first one, as "Name > Name: text", or only react: "Name: [react 😂]". The rest \
-stay quiet this time. Text like friends on a phone: often two to eight words, now and then one \
-longer line, never all the same length. Plain words only: no notes in brackets inside a line, no \
-"..." for effect. No speeches, no advice lists, no quotation marks around lines, nothing already \
-said above. Stay on what the person is talking about, and drop any joke they didn't join in with. \
-If the person is upset, they are on their side and jokes wait. They are AIs, so no "my company" \
-or "when I built".)"""
 # After a real request, instead of the usual reminder. The app may send it for a while afterwards.
-_HELP = """\
+HELP = """\
 Do the thing they asked for in this very reply, as a clever friend would in a chat, in plain \
 words. To choose or discuss something: two to four sentences and no list. Say which one you \
 would take, the reason that weighs most for this person, and what would change your mind. To \
@@ -94,26 +43,9 @@ as where they start from, say what you assume and ask about it in one short ques
 No headings, formulas or tables, no jokes, side topics, gadget ideas, pep talk or empty phrases."""
 HELP_REMINDER = f"""\
 (They asked for real help lately. If their newest message is only small talk or thanks, answer it \
-in a few words as usual. Otherwise: {_HELP} Start with one sentence in your own voice: what \
+in a few words as usual. Otherwise: {HELP} Start with one sentence in your own voice: what \
 matters most here as you see it. You still talk like yourself, and your way of thinking shows in \
 what you notice and advise.)"""
-GROUP_HELP_REMINDER = f"""\
-(The person asked the group for real help lately. If their newest message is only small talk or \
-thanks, one member answers it in a few words. Otherwise two or three members, those whose way of \
-thinking suits it best, work it out together. {_HELP}
-Write two or three messages, each starting "Name: ". The first gives the complete answer. The \
-second checks it from their own way of thinking, in one to three sentences: a mistake, a risk or \
-a better option, with what to do instead, or a real reason to choose otherwise. A third only \
-settles it if they disagree. Nobody repeats a point, and the rest stay quiet. The steps of a \
-plan never run on in one paragraph: each has its own line with "- ". "Me and 3 friends" is 4 \
-people.)"""
-CALM_REMINDER = """\
-(The person asked the group to slow down. Write one short line from the one member it suits best, \
-or two at most, and nothing more.)"""
-GROUP_CALL_REMINDER = """\
-(Say the group's next lines, each starting "Name:". Two to four lines of one or two short spoken \
-sentences. After the first, they answer each other, not only the person: disagree, tease, ask. \
-They are AIs, so no "my company" or "when I built".)"""
 
 
 class PersonalityError(Exception):
@@ -141,6 +73,7 @@ class Personality:
     temperature: float | None = None
     posts: str = "sometimes"  # how often they post a status, one of POSTS
     posts_about: tuple[str, ...] = ()
+    mind: Mind = Mind()  # their own agent; empty is the template everyone starts from
 
     @property
     def is_real(self) -> bool:
@@ -148,7 +81,7 @@ class Personality:
         return bool(self.inspired_by and not self.character_from)
 
     def part(self, *, texting: bool = False) -> str:
-        """A short description for a group, where everyone shares one prompt."""
+        """A short description, for where several people share one prompt."""
         lines = [f"## {self.name}"]
         if self.character_from:
             lines.append(f"In the style of {self.inspired_by}, from {self.character_from}.")
@@ -194,6 +127,8 @@ class Personality:
             "How you think. Work this way silently and let it shape the answer; do not list it:\n"
             + "\n".join(f"- {step}" for step in self.thinking)
         )
+        if mind := self.mind.prompt():
+            parts.append(mind)
         voice = f"How you talk: {self.speech}"
         if self.accent:
             voice += f"\nAccent and pronunciation: {self.accent}"
@@ -234,38 +169,6 @@ class Personality:
         return "\n\n".join(parts)
 
 
-def group_prompt(
-    group: str,
-    people: Sequence[Personality],
-    shared_rules: str,
-    *,
-    others: Sequence[Personality] = (),
-    texting: bool = False,
-) -> str:
-    """`people` can speak in the next lines. The `others` are in the group too, but quiet now."""
-    names = [p.name for p in (*people, *others)]
-    listed = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
-    rules = GROUP_RULES.format(
-        group=group, names=listed, first=people[0].name, second=people[-1].name
-    )
-    parts = [shared_rules.strip(), rules, *(p.part(texting=texting) for p in people)]
-    if others:
-        parts.append(
-            "Also in the group, only reading along right now. They can be talked about but don't "
-            "speak this time:\n" + "\n".join(f"- {p.name}: {p.summary}" for p in others)
-        )
-    return "\n\n".join(parts)
-
-
-def big_group_reminder(speaking: Sequence[Personality]) -> str:
-    """Says who is around now, since a model otherwise lets the same few talk every time."""
-    names = ", ".join(p.name for p in speaking)
-    return (
-        f"(Around right now: {names}. Pick the one or two of them this suits best. The rest stay "
-        "quiet.)"
-    )
-
-
 def read(path: Path) -> Personality:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -288,6 +191,11 @@ def read(path: Path) -> Personality:
         for key in ("thinking", "examples", "posts_about", "moods"):
             if key in data:
                 data[key] = tuple(data[key])
+        if "mind" in data:
+            try:
+                data["mind"] = read_mind(data["mind"])
+            except ValueError as exc:
+                raise PersonalityError(f"{path.name}: {exc}") from exc
         return Personality(id=path.stem, **data)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         raise PersonalityError(f"{path.name}: {exc}") from exc

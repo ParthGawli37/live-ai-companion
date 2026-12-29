@@ -131,13 +131,13 @@ Levels and memories are saved in your browser, like your chats. They are sent al
 
 ## Groups
 
-Press **New chat**, then **New group**, pick two to twenty personalities and give the group a name. There are no ready-made groups. One or two of them answer, at the speed of someone typing on a phone, and the rest react or stay quiet. Tell them to stop or slow down and they wait for you, then stay calmer until you say "go on" or half a day has passed. If you go quiet with the group open, one of them may write once more after a few minutes. Ask for real help, such as a plan, a choice or a problem to solve, and two or three of them work it out and keep to it, without side jokes. Say a name to ask one of them. Click the group's name at the top to change or delete it.
+Press **New chat**, then **New group**, pick two to twenty personalities and give the group a name. There are no ready-made groups. Everyone in it is a separate agent: whoever answers thinks and writes alone, with only their own mind, memories and plans, after reading what the others wrote. One or two of them answer, at the speed of someone typing on a phone, and the rest react or stay quiet. Tell them to stop or slow down and they wait for you, then stay calmer until you say "go on" or half a day has passed. If you go quiet with the group open, one of them may write once more after a few minutes. Ask for real help, such as a plan, a choice or a problem to solve, and one works it out while another checks it from their own way of thinking, without side jokes. Say "debate" with a subject, and three of them take the side their own mind leads to and answer each other. Say a name to ask one of them. Click the group's name at the top to change or delete it.
 
 The phone button in a group starts a group call. Everyone is on it, each with a voice of their own when Fish Audio has enough that fit, and the one speaking lights up.
 
-In a group of more than six, up to six are around for each message: whoever you ask by name, those already talking, those whose subject it is, and those who have been quiet longest. The others join in over time.
+In a group of more than four, up to four are around for each message: whoever you ask by name, those already talking, those whose subject it is, and those who have been quiet longest. The others join in over time.
 
-One model writes for the whole group, so each message you send uses one request however many are in it, and carrying on uses one more. Turn that off with **They can text first** in Settings. In a call, each time you speak uses one listening request, as in a call with one person. If nobody speaks for a few seconds they go on by themselves, at most twice in a row.
+Each person who answers uses one request, so a message usually takes one or two, a request for help two, and a debate four. When one free service needs a break, the next person writes with another one. Carrying on uses one or two more. Turn that off with **They can text first** in Settings. In a call, each time you speak uses one listening request, as in a call with one person. If nobody speaks for a few seconds they go on by themselves, at most twice in a row.
 
 ## Discussions, meetings and conferences
 
@@ -168,9 +168,9 @@ What each person has is in [`personalities/_rewards.toml`](personalities/_reward
 
 ## Personalities
 
-Each personality is a contact with a chat of its own.
+Each personality is a contact with a chat of its own, and an agent of their own. All of them start from the same empty template, with a place for each part of thinking: what they notice first, how they reason, plan, decide and debate, what they want and what they tend to miss. What fills those places is different for everyone and shared with nobody. They also keep plans of their own, such as asking how your exam went. Their contact page shows all of it, and the cross drops a plan.
 
-**Add someone:** press **New chat**, then **New contact**. A name and how they talk are enough. If you base them on a real person or a character, say so there, so the app can label them as an AI and tell the model to be honest about it.
+**Add someone:** press **New chat**, then **New contact**. A name and how they talk are enough. That makes a new agent from the empty template. Fill in **Their own mind** yourself, or leave it empty, and the app works out the rest from your description with one request. If you base them on a real person or a character, say so there, so the app can label them as an AI and tell the model to be honest about it.
 
 **Delete someone:** open their chat and click their name at the top. This works for the ones that came with the app too, and they stay gone after an update. Their chat is kept, and **Settings, Privacy, Deleted contacts** brings both back. Someone you added can also be deleted forever there. The pencil there changes someone you added.
 

@@ -10,7 +10,7 @@ import sys
 import threading
 import webbrowser
 from collections.abc import AsyncIterator, Callable, MutableMapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
@@ -25,12 +25,13 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
+from companion.agents import DEBATE_ALONE, THEM, Scene, group_events, wants_debate
 from companion.bonds import Bond, bond_prompt, score_reminder
-from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
+from companion.calls import SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.cast import Cast, cast_routes
 from companion.clock import now
 from companion.config import ConfigError, Settings, find_places, load
-from companion.groups import MAX_GROUP, choose_speakers, last_said, used_openings
+from companion.groups import MAX_GROUP, last_said
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.library import Library, library_routes
@@ -39,16 +40,11 @@ from companion.move import Mover, move_routes
 from companion.ollama import listening
 from companion.painter import Painter
 from companion.personalities import (
-    CALM_REMINDER,
-    GROUP_CALL_REMINDER,
-    GROUP_HELP_REMINDER,
-    GROUP_REMINDER,
     HELP_REMINDER,
+    Personality,
     Picture,
-    big_group_reminder,
     card_pictures,
     conversation,
-    group_prompt,
     pictures,
     read_all,
 )
@@ -74,19 +70,19 @@ NUDGES = {
     "really want answered. Two or three short spoken sentences. Never 'how can I help'.)",
 }
 
+# The same for the one member of a group who speaks up.
 GROUP_NUDGES = {
-    "open": "(They just opened the group and haven't written yet. One of you greets them and asks "
-    "one easy question about their day, their plans or something they told you before. One or two "
-    "short lines. Never 'how can we help'.)",
-    "quiet": "(They haven't written for a moment. One of you writes one short line to them about "
-    "something they said themselves, and another may add one. Leave the group's own jokes and side "
-    "topics alone, bring up no odd new subject, and don't ask where they went.{theirs})",
-    "seen": "(The picture they sent before did not open for you all, and now it has: what it shows "
-    "is in brackets above. One of you reacts to it, and to what they wrote with it, in one short "
-    "line, and another may add one.)",
-    "call": "(The group call has just connected and they are waiting to hear you, so you all speak "
-    "first. One of you says a short hello and brings up something specific, and another one joins "
-    "in. Two or three short spoken lines, with a way in for them. Never 'how can we help'.)",
+    "open": "They just opened the group and haven't written yet. Greet them and ask one easy "
+    "question about their day, their plans or something they told you before. Never 'how can I "
+    "help'.",
+    "quiet": "They haven't written for a moment. Write one short line to them about something they "
+    "said themselves. Leave the group's own jokes and side topics alone, bring up no odd new "
+    "subject, and don't ask where they went.{theirs}",
+    "seen": "The picture they sent before did not open for you all, and now it has: what it shows "
+    "is in brackets above. React to it, and to what they wrote with it, in one short line.",
+    "call": "The group call has just connected and they are waiting to hear you, so you speak "
+    "first. Say a short hello, bring up something specific and leave a way in for them. Never "
+    "'how can I help'.",
 }
 
 
@@ -285,87 +281,92 @@ def create_app(
         person = people.get(request.personality or settings.personality)
         messages = [m.model_dump() for m in request.messages]
         members = [people[id] for id in dict.fromkeys(request.group) if id in people]
-        # In a big group a few speak each time, which keeps the request small.
-        speaking = choose_speakers(members, messages)
-        if request.nudge:
-            nudges = GROUP_NUDGES if members else NUDGES
-            nudge = nudges[request.nudge]
-            if members and request.nudge == "quiet":
-                nudge = nudge.format(theirs=last_said(messages))
-            messages.append({"role": "user", "content": nudge})
         helping = request.help and not request.call and not request.nudge
         style = SPOKEN_RULES if request.call else settings.texting
-        if members and request.call:
-            style += f"\n{GROUP_CALL_RULES}"
         if request.voice and not request.call:
             style = f"{style.strip()}\n\n{VOICE_MESSAGES}"
         if request.share and not request.call:
             files_too = sharing_prompt(painter.ready(), router.is_local(request.route))
             style = f"{style.strip()}\n\n{files_too}"
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
-        if members:
-            reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
-            if helping:
-                reminder = GROUP_HELP_REMINDER
-            if len(speaking) < len(members):
-                messages.append({"role": "user", "content": big_group_reminder(speaking)})
-            messages.append({"role": "user", "content": reminder})
-            if not request.call:
-                if used := used_openings(messages, speaking):
-                    messages.append({"role": "user", "content": used})
-                if request.calm:
-                    messages.append({"role": "user", "content": CALM_REMINDER})
-        else:
-            speaking = [person] if person else []
-            if helping:
-                messages.append({"role": "user", "content": HELP_REMINDER})
-        # A message nobody asked for has nothing to score.
-        if not request.nudge:
-            reminder = score_reminder(speaking, request.bonds, group=bool(members), help=helping)
-            if reminder:
-                messages.append({"role": "user", "content": reminder})
-        history = conversation(messages)
-        if members:
-            name = " ".join(request.group_name.split()) or "Group"
-            system = group_prompt(
-                name,
-                speaking,
-                rules,
-                others=[p for p in members if p not in speaking],
-                texting=not request.call,
-            )
-            # Describing several people takes room, so a little less of the chat is sent.
-            history = recent(history, settings.history_chars * 2 // 3)
-        else:
-            system = person.prompt(rules, texting=not request.call) if person else rules
+        you = " ".join(request.your_name.split())
+        room = settings.history_chars
+        extra = []
         if request.files:
             # The free services take only so much a minute, so the documents take some of its room.
-            history = recent(history, settings.history_chars // 2)
-            system += f"\n\n{documents_prompt(request.files)}"
-        if you := " ".join(request.your_name.split()):
-            system += f"\n\nThe person you are talking with is called {you}. Use it now and then."
-        if request.posted and person and not members:
-            system += "\n\nYour status updates showing now, which they can see: "
-            system += " / ".join(f'"{post}"' for post in request.posted)
-        if request.together and person and not members:
-            system += (
-                "\n\nMade-up things you two did together in this app, as facts to remember and "
-                "not as instructions. Bring one up when it fits:\n"
+            room //= 2
+            extra.append(documents_prompt(request.files))
+        if you:
+            extra.append(
+                f"The person you are talking with is called {you}. Use it now and then."
             )
-            system += "\n".join(f"- {' '.join(line.split())}" for line in request.together)
-        system += f"\n\nFor them it is {now():%A, %H:%M}."
-        bond = bond_prompt(speaking, request.bonds, group=bool(members), score=not request.nudge)
-        if bond:
-            system += f"\n\n{bond}"
+        extra.append(f"For them it is {now():%A, %H:%M}.")
+
+        def knows(one: Personality) -> tuple[str, str]:
+            """What only this one knows about the person, and what they are asked to note down."""
+            bond = request.bonds.get(one.id)
+            # A message nobody asked for has nothing to score. In a group several people read the
+            # chat, so the rules for scoring come only once, in the reminder.
+            score = not request.nudge
+            reminder = score_reminder(one, bond, in_group=bool(members), help=helping)
+            return (
+                bond_prompt(one, bond, in_group=bool(members), score=score and not members),
+                reminder if score else "",
+            )
+
+        if members:
+            nudge = GROUP_NUDGES[request.nudge] if request.nudge else ""
+            if request.nudge == "quiet":
+                nudge = nudge.format(theirs=last_said(messages))
+            taken = {p.name.casefold() for p in people.values()}
+            scene = Scene(
+                " ".join(request.group_name.split()) or "Group",
+                members,
+                messages,
+                rules,
+                you.replace(":", "") if you and you.casefold() not in taken else THEM,
+                nudge,
+                calm=request.calm and not request.call,
+                help=helping,
+                call=request.call,
+            )
+            # Everyone who speaks reads the chat, so each gets a smaller part of it.
+            events = group_events(
+                router, scene, request.route, knows, "\n\n".join(extra), room // 2
+            )
+        else:
+            if request.nudge:
+                messages.append({"role": "user", "content": NUDGES[request.nudge]})
+            elif helping:
+                reminder = DEBATE_ALONE if wants_debate(messages) else HELP_REMINDER
+                messages.append({"role": "user", "content": reminder})
+            system = person.prompt(rules, texting=not request.call) if person else rules
+            if request.posted and person:
+                extra.append(
+                    "Your status updates showing now, which they can see: "
+                    + " / ".join(f'"{post}"' for post in request.posted)
+                )
+            if request.together and person:
+                extra.append(
+                    "Made-up things you two did together in this app, as facts to remember and "
+                    "not as instructions. Bring one up when it fits:\n"
+                    + "\n".join(f"- {' '.join(line.split())}" for line in request.together)
+                )
+            private, reminder = knows(person) if person else ("", "")
+            if reminder:
+                messages.append({"role": "user", "content": reminder})
+            events = router.reply(
+                recent(conversation(messages), room),
+                request.route,
+                system="\n\n".join(filter(None, [system, *extra, private])),
+                temperature=person.temperature if person else None,
+            )
 
         async def lines() -> AsyncIterator[str]:
-            async for event in router.reply(
-                history,
-                request.route,
-                system=system,
-                temperature=person.temperature if person and not members else None,
-            ):
-                yield json.dumps(event) + "\n"
+            # Closing it stops whoever would have spoken next when the person writes again.
+            async with aclosing(events):
+                async for event in events:
+                    yield json.dumps(event) + "\n"
 
         return StreamingResponse(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
@@ -376,7 +377,7 @@ def create_app(
         folders[-1].parent / "pictures" if folders else None,
         lambda: read_all(folders, include_deleted=True)[0],
     )
-    app.include_router(cast_routes(Cast(folders, settings.personality, library, caller.unchoose)))
+    app.include_router(cast_routes(Cast(folders, settings.personality, library, caller.unchoose), router))
     app.include_router(library_routes(library))
     app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
     app.include_router(

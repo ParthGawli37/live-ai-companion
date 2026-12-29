@@ -1,7 +1,7 @@
-"""Who takes part in the next few lines of a big group.
+"""Who is around in a group for its next few lines. agents.py then decides who speaks.
 
-A group can have 20 members, but describing them all would use up the free models' limits, and in
-a real group only a few people answer each message. So a few are chosen each time: those spoken
+A group can have 20 members, but in a real group only a few people answer each message. So a few
+are chosen each time: those spoken
 to, those in the middle of talking, those whose subject it is, and those who have been quiet
 longest. That way everyone joins in over time.
 """
@@ -26,9 +26,27 @@ def _subjects(text: str) -> set[str]:
     return {word[:5] for word in re.findall(r"\w{4,}", text.lower())}
 
 
-def _names(text: str, person: Personality) -> bool:
+def names_in(text: str, person: Personality) -> bool:
     names = filter(None, (person.name, person.inspired_by))
     return any(re.search(rf"\b{re.escape(n)}\b", text, re.IGNORECASE) for n in names)
+
+
+def newest(messages: Sequence[Mapping[str, str]]) -> str:
+    """What the person wrote since anyone last answered."""
+    last = max((i for i, m in enumerate(messages) if m["role"] == "assistant"), default=-1)
+    return "\n".join(m["content"] for m in messages[last + 1 :])
+
+
+def fits(members: Sequence[Personality], text: str) -> dict[str, float]:
+    """How well a subject suits each of them, by id."""
+    about = {
+        p.id: _subjects(" ".join([p.summary, *p.thinking, *p.posts_about, p.mind.notices]))
+        for p in members
+    }
+    common = Counter(word for words in about.values() for word in words)
+    topic = _subjects(text)
+    # A word that suits few members says more than one that suits many.
+    return {id: sum(1 / common[w] for w in topic & words) for id, words in about.items()}
 
 
 def choose_speakers(
@@ -43,15 +61,13 @@ def choose_speakers(
     by_name = {p.name.lower(): p for p in members}
 
     said: list[tuple[str, str]] = []  # who said it, and to whom, by name in lower case
-    last_answer = -1
-    for i, message in enumerate(messages):
+    for message in messages:
         if message["role"] == "assistant":
-            last_answer = i
             said += [(by.lower(), to.lower()) for by, to in LINE.findall(message["content"])]
-    asked = "\n".join(m["content"] for m in messages[last_answer + 1 :])
+    asked = newest(messages)
     before = "\n".join(m["content"] for m in messages[-6:])
 
-    called = [p for p in members if _names(asked, p)]
+    called = [p for p in members if names_in(asked, p)]
     random.shuffle(called)
     recent = list(dict.fromkeys(by for by, _ in reversed(said) if by in by_name))
     # Someone another member spoke to who has not said anything since.
@@ -62,12 +78,8 @@ def choose_speakers(
         if spoken_to > spoke:
             waiting.append(name)
 
-    about = {p.id: _subjects(" ".join([p.summary, *p.thinking, *p.posts_about])) for p in members}
-    common = Counter(word for words in about.values() for word in words)
-    topic = _subjects(asked or before)
-    # A word that suits few members says more than one that suits many.
-    fits = {id: sum(1 / common[w] for w in topic & words) for id, words in about.items()}
-    keen = sorted((p for p in members if fits[p.id] >= 0.3), key=lambda p: -fits[p.id])
+    suits = fits(members, asked or before)
+    keen = sorted((p for p in members if suits[p.id] >= 0.3), key=lambda p: -suits[p.id])
 
     shuffled = random.sample(list(members), len(members))
     quiet_for = {name: i for i, name in enumerate(recent)}

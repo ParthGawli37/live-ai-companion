@@ -7,7 +7,6 @@ static/bonds.js reads that line.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -43,7 +42,7 @@ UNLOCKS = {
 }
 LEGENDARY = "Now and then set them one bold challenge made just for them."
 NOTES_SENT = 25
-NOTES_SENT_IN_GROUP = 6
+NOTES_SENT_IN_GROUP = 12
 
 RULES = """\
 Let this show in how you talk, in your own way. Low trust makes you careful and high trust open. \
@@ -75,7 +74,13 @@ respect -3 compatibility -1 affection -2] [bond just a hello | trust 0 respect 0
 affection 1] [bond opened up about a fear | trust 3 respect 1 compatibility 0 affection 2]
 - If they just told you something lasting about themselves that isn't remembered yet, above all \
 {notice}, add a line {memory}. Usually there is nothing to add. A nickname, hello or running joke \
-you two now share is worth such a line too. Never store passwords or card, account or ID numbers."""
+you two now share is worth such a line too. Never store passwords or card, account or ID numbers.
+- You also make plans of your own. If this gives you something to do, ask or bring up with them \
+later, add a line [plan one short intention]. It replaces your last plan. Usually there is none."""
+PLAN = (
+    "\nWhat you privately meant to do or bring up with them: {plan}. Do it when the moment is "
+    "right and let it go when it is settled. Don't announce it as a plan."
+)
 
 # Follows the newest message, because models forget rules that are far above it.
 REMINDER = """\
@@ -118,6 +123,7 @@ class Bond(BaseModel):
     respect: Score = 0
     compatibility: Score = 0
     affection: Score = 0
+    plan: Annotated[str, Field(max_length=300)] = ""  # what they mean to do next
     notes: Annotated[
         list[Annotated[str, StringConstraints(max_length=300)]], Field(max_length=60)
     ] = []
@@ -134,88 +140,54 @@ class Bond(BaseModel):
 
 
 def score_reminder(
-    people: Sequence[Personality],
-    bonds: Mapping[str, Bond],
-    *,
-    group: bool,
-    help: bool = False,
+    person: Personality, bond: Bond | None, *, in_group: bool = False, help: bool = False
 ) -> str:
-    known = [p for p in people if p.id in bonds]
-    if not known:
+    if not bond:
         return ""
-    if not group:
-        return REMINDER.format(
-            how="Give the help they asked for first."
-            if help
-            else "Reply as this chat calls for, usually in a few short lines.",
-            form=f"[bond {FORM}",
-            who=known[0].name,
-            memory="[remember one short fact].",
-        )
-    first, second = known[0].name, known[-1].name
+    if help:
+        how = "Give the help they asked for first."
+    elif in_group:
+        how = "Write your own message first."
+    else:
+        how = "Reply as this chat calls for, usually in a few short lines."
     return REMINDER.format(
-        # A group otherwise turns into one answer each to the person.
-        how="Write the group's helpful lines first, each starting with the name of who says it."
-        if help
-        else "Write the group's few lines first. One or two members answer what the person said, "
-        f'the rest stay quiet or only react, like "{second} > {first}: [react 😂]".',
-        form=f"[bond {known[0].name}: {FORM}, once for each member who spoke.",
-        who="that member",
-        memory="[remember one short fact].",
+        how=how, form=f"[bond {FORM}", who=person.name, memory="[remember one short fact]."
     )
 
 
 def bond_prompt(
-    people: Sequence[Personality], bonds: Mapping[str, Bond], *, group: bool, score: bool
+    person: Personality, bond: Bond | None, *, in_group: bool = False, score: bool = True
 ) -> str:
-    """The part of the prompt about the relationships, or nothing when none were sent."""
-    known = [(p, bonds[p.id]) for p in people if p.id in bonds]
-    if not known:
+    """The part of the prompt about the relationship, or nothing when none was sent."""
+    if not bond:
         return ""
-    if group:
-        lines = ["How well each of you knows the person, with scores out of 100:"]
-        for person, bond in known:
-            name, manner, _ = LEVELS[bond.level]
-            line = f"- {person.name}: {name.lower()}. {manner} Scores: {bond.scores()}."
-            if notes := bond.remembered(NOTES_SENT_IN_GROUP):
-                line += " Remembers: " + "; ".join(notes)
-            lines.append(line)
-        parts = ["\n".join(lines)]
-        first = known[0][0].name
-        form = (
-            f"[bond {first}: {FORM}\n"
-            "Add one such line for each of you who spoke, starting with that one's name. All of "
-            "them come together at the very end, after the last message."
-        )
-        who, memory = "that member", "[remember one short fact]"
-    else:
-        person, bond = known[0]
-        name, manner, _ = LEVELS[bond.level]
-        text = f"To you, the person you are talking with is: {name.lower()}. {manner}"
-        text += f"\nScores out of 100: {bond.scores()}."
-        if notes := bond.remembered(NOTES_SENT):
-            text += (
-                "\nWhat you remember about them (after 'You said' come their own words):\n"
-                + "\n".join(f"- {n}" for n in notes)
-            )
-        if unlocked := [rule for level, rule in UNLOCKS.items() if level <= bond.level]:
-            if person.is_real and bond.level == len(LEVELS) - 1:
-                unlocked.append(LEGENDARY)
-            text += "\nAt this level:\n" + "\n".join(f"- {rule}" for rule in unlocked)
-        parts = [text]
-        form = f"[bond {FORM}"
-        who, memory = person.name, "[remember one short fact]"
-    rules = RULES
-    romance = not group and known[0][0].romance
+    name, manner, notice = LEVELS[bond.level]
+    text = f"To you, the person you are talking with is: {name.lower()}. {manner}"
+    text += f"\nScores out of 100: {bond.scores()}."
+    if notes := bond.remembered(NOTES_SENT_IN_GROUP if in_group else NOTES_SENT):
+        text += "\nWhat you remember about them (after 'You said' come their own words):\n"
+        text += "\n".join(f"- {n}" for n in notes)
+    if plan := " ".join(bond.plan.split()):
+        text += PLAN.format(plan=plan.rstrip("."))
+    if unlocked := [rule for level, rule in UNLOCKS.items() if level <= bond.level]:
+        if person.is_real and bond.level == len(LEVELS) - 1:
+            unlocked.append(LEGENDARY)
+        text += "\nAt this level:\n" + "\n".join(f"- {rule}" for rule in unlocked)
+    romance = person.romance and not in_group
     if romance:
-        person, bond = known[0]
         stage = next(text for level, text in STAGES if bond.level >= level)
-        rules += "\n" + ROMANCE.format(name=person.name, age=person.age, stage=stage)
-    parts.append(rules if romance else f"{rules}\n{FRIENDS}")
+        limits = ROMANCE.format(name=person.name, age=person.age, stage=stage)
+    else:
+        limits = FRIENDS
+    parts = [text, f"{RULES}\n{limits}"]
     if score:
-        notice = LEVELS[max(bond.level for _, bond in known)][2]
-        warmth = "how fond of them you are" if romance else "warmth between friends"
         parts.append(
-            SCORING.format(form=form, who=who, memory=memory, notice=notice, affection=warmth)
+            SCORING.format(
+                form=f"[bond {FORM}",
+                who=person.name,
+                memory="[remember one short fact]",
+                notice=notice,
+                affection="how fond of them you are" if romance else "warmth between friends",
+            )
         )
     return "\n\n".join(parts)

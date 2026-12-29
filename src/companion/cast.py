@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from companion.bonds import top_level
 from companion.files import decode_picture, write
 from companion.library import Choice, Library
+from companion.mind import LONGEST, PLACES, Mind, enough, fill_prompt, read_filled
 from companion.personalities import (
     DELETED,
     Personality,
@@ -31,11 +32,13 @@ from companion.personalities import (
     pictures,
     read_all,
 )
+from companion.router import NoAnswer, Router
 
 # Names Windows does not allow for a file, whatever its ending.
 RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)")
 
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+Place = Annotated[str, StringConstraints(strip_whitespace=True, max_length=LONGEST)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 
 
@@ -59,6 +62,8 @@ class Draft(BaseModel):
     texting: Text = ""
     voice: Line = ""
     posts: Literal["often", "sometimes", "rarely", "never"] = "sometimes"
+    # Their agent. Without it, what is saved stays. Empty places are worked out afterwards.
+    mind: dict[Literal[tuple(PLACES)], Place] | None = None
     picture: str | None = None  # a new JPEG picture in base64, or "" to remove the present one
 
     @model_validator(mode="after")
@@ -85,6 +90,7 @@ class Draft(BaseModel):
             "texting": self.texting,
             "voice": self.voice,
             "posts": self.posts,
+            **({} if self.mind is None else {"mind": {k: v for k, v in self.mind.items() if v}}),
         }
 
 
@@ -99,7 +105,7 @@ def as_toml(fields: Mapping[str, object]) -> str:
         # JSON writes text and numbers the same way as TOML, except for one character.
         return json.dumps(item, ensure_ascii=False).replace("\x7f", "\\u007f")
 
-    lines = [f"{k} = {value(v)}\n" for k, v in fields.items() if v not in ("", None)]
+    lines = [f"{k} = {value(v)}\n" for k, v in fields.items() if v not in ("", None, {})]
     return "# Made in the app. You can also edit this file by hand.\n" + "".join(lines)
 
 
@@ -155,6 +161,7 @@ class Cast:
                 "guarded": p.guarded,
                 "own": self._is_own(p.id),
                 "posts": p.posts,
+                "mind": p.mind.filled(),
             }
 
         people = sorted(everybody.values(), key=lambda p: p.id != self._default)
@@ -163,6 +170,7 @@ class Cast:
             "personalities": [about(p) for p in people if p.id not in gone],
             "deleted": [about(p) for p in people if p.id in gone],
             "problems": problems,
+            "places": {name: label for name, (label, _) in PLACES.items()},
         }
 
     def details(self, id: str) -> dict:
@@ -182,6 +190,17 @@ class Cast:
         self._save(id, fields, draft.picture)
         if draft.picture is not None:
             self._library.choose(id, Choice(shown="", switch=False))
+
+    def agent(self, id: str) -> Personality:
+        """Someone the person added, to work out how they think."""
+        self._read_own(id)
+        found = read_all(self._folders, include_deleted=True)[0].get(id)
+        if not found:
+            raise HTTPException(409, f"{id}.toml has a mistake.")
+        return found
+
+    def set_mind(self, id: str, mind: Mind) -> None:
+        self._save(id, {**self._read_own(id), "mind": mind.filled()}, None)
 
     def original_picture(self, id: str) -> None:
         """Goes back to the picture they came with. The library keeps the user's pictures."""
@@ -280,7 +299,11 @@ def picture_link(id: str, picture: Picture | None) -> str | None:
     return f"/api/pictures/{quote(id)}?v={picture.path.stat().st_mtime_ns}"
 
 
-def cast_routes(cast: Cast) -> APIRouter:
+class Wanted(BaseModel):
+    route: str | None = None
+
+
+def cast_routes(cast: Cast, router: Router) -> APIRouter:
     """Changes use JSON, PUT or DELETE, which browsers do not let other websites send here."""
     api = APIRouter(prefix="/api/personalities")
     api.get("")(cast.everyone)
@@ -293,6 +316,21 @@ def cast_routes(cast: Cast) -> APIRouter:
     @api.post("", status_code=201)
     def add(draft: Draft) -> dict:
         return {"id": cast.add(draft)}
+
+    @api.post("/{id}/mind")
+    async def work_out(id: str, wanted: Wanted) -> dict:
+        """Fills the empty places of their template from the description, in one request."""
+        person = cast.agent(id)
+        if person.mind.empty:
+            ask = [{"role": "user", "content": fill_prompt(person)}]
+            system = "You write short, precise character notes."
+            try:
+                text = await router.answer(ask, wanted.route, system=system, good=enough(person))
+            except NoAnswer as exc:
+                raise HTTPException(503, str(exc)) from exc
+            # They may have been changed while the model was writing.
+            cast.set_mind(id, read_filled(text, cast.agent(id).mind))
+        return {"mind": cast.agent(id).mind.filled()}
 
     @api.put("/{id}", status_code=204)
     def change(id: str, draft: Draft) -> None:

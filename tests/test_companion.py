@@ -25,7 +25,6 @@ from companion.library import STAYS, Choice, Library, NewSaved
 from companion.personalities import (
     card_pictures,
     conversation,
-    group_prompt,
     pictures,
     read_all,
 )
@@ -641,54 +640,6 @@ def test_chosen_personality_reaches_the_model(tmp_path):
     assert "quiet" in sent[3]["messages"][-1]["content"]
 
 
-def test_a_group_answers_together_in_one_request(tmp_path):
-    for name in ("Zed", "Ann"):
-        (tmp_path / f"{name.lower()}.toml").write_text(GOOD.format(n=name) + "texting='caps'")
-    sent = []
-
-    def handle(request):
-        sent.append(json.loads(request.content))
-        return httpx.Response(200, text=sse("Zed: hi\nAnn: hey"))
-
-    real = httpx.AsyncClient
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(
-            "companion.server.httpx.AsyncClient",
-            lambda **kw: real(transport=httpx.MockTransport(handle)),
-        )
-        app = create_app(Settings((route("a"),), "shared"), ENV, (tmp_path,))
-    group = {"group": ["zed", "ann", "gone"], "group_name": "The\nGang"}
-    with TestClient(app, base_url="http://127.0.0.1") as client:
-        client.post("/api/chat", json={"messages": HI, **group})
-        client.post("/api/chat", json={"messages": [], "nudge": "open", **group})
-        client.post("/api/chat", json={"messages": HI, "call": True, **group})
-        last = {"role": "assistant", "content": "Zed: actually, i know\nAnn: [voice] hm"}
-        said = [*HI, last, *HI]
-        client.post("/api/chat", json={"messages": said, "calm": True, **group})
-        client.post("/api/chat", json={"messages": HI, "help": True, **group})
-        client.post("/api/chat", json={"messages": HI, "help": True, "personality": "zed"})
-        too_many = client.post("/api/chat", json={"messages": HI, "group": ["zed"] * 21})
-    assert len(sent) == 6
-    typed, nudged, spoken, calm, helped, alone = (body["messages"] for body in sent)
-    assert typed[0]["content"].startswith("shared")
-    for part in ('"The Gang"', "Zed and Ann", "## Zed", "## Ann", "caps"):
-        assert part in typed[0]["content"]
-    assert "opened the group" in nudged[-1]["content"]
-    # The newest message ends with what models otherwise forget: only a few answer.
-    assert typed[-1]["content"].startswith("hi\n")
-    assert "at most three" in typed[-1]["content"]
-    assert "slow down" not in typed[-1]["content"]
-    assert "real help" not in typed[-1]["content"]
-    assert "work it out together" in helped[-1]["content"]
-    assert "at most three" not in helped[-1]["content"]
-    assert "real help" in alone[-1]["content"]
-    assert "slow down" in calm[-1]["content"]
-    assert 'Zed: "actually, i"' in calm[-1]["content"]
-    assert "group call" in spoken[0]["content"]
-    assert "caps" not in spoken[0]["content"]
-    assert too_many.status_code == 422
-
-
 def test_statuses_differ_by_person_and_real_people_get_no_made_up_news():
     people, _ = read_all([ROOT / "personalities"])
     assert {p.posts for p in people.values()} == {"often", "sometimes", "rarely"}
@@ -763,15 +714,6 @@ def test_a_big_group_takes_turns():
         seen.update(now)
         chat.append(("assistant", "\n".join(f"{name}: hey" for name in now[:3])))
     assert seen == {p.name for p in members}
-
-
-def test_shipped_groups_leave_room_for_the_chat():
-    people, _ = read_all([ROOT / "personalities"])
-    longest = sorted(people.values(), key=lambda p: -len(p.part(texting=True)))[:20]
-    settings = load(ROOT / "config.toml")
-    rules = settings.system_prompt + settings.texting
-    # About 4 characters a token. Groq's free limit is 8000 tokens a minute.
-    assert len(group_prompt("G", longest[:6], rules, others=longest[6:], texting=True)) < 14_000
 
 
 def test_install_writes_the_command_for_windows(tmp_path):

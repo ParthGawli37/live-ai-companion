@@ -6,6 +6,7 @@ import { pickPicture } from "./picture.js";
 const $ = (id) => document.getElementById(id);
 const form = $("person-form");
 const field = form.elements;
+const PLACES = ["notices", "reasons", "plans", "decides", "debates", "wants", "misses"]; // as in mind.py
 const SIDE = 400; // pictures are saved as squares of this many pixels
 
 let editing = null;
@@ -65,6 +66,7 @@ export async function editPerson(person, on) {
       for (const name of ["name", "summary", "inspired_by", "character_from", "speech", "accent", "texting"]) {
         field[name].value = saved[name] ?? "";
       }
+      for (const place of PLACES) field[place].value = saved.mind?.[place] ?? "";
       field.posts.value = saved.posts ?? "sometimes";
       field.thinking.value = (saved.thinking ?? []).join("\n");
       field.based_on.value = saved.character_from ? "character" : saved.inspired_by ? "person" : "nobody";
@@ -131,7 +133,7 @@ $("person-research").addEventListener("click", async () => {
       if (profile[key] !== undefined && field[key]) field[key].value = profile[key] ?? "";
     }
     field.based_on.value = "character";
-    field.thinking.value = Array.isArray(profile.thinking) ? profile.thinking.join("\\n") : "";
+    field.thinking.value = Array.isArray(profile.thinking) ? profile.thinking.join("\n") : "";
     field.sound.value = profile.voice || "";
     drawBasis();
     drawPicture();
@@ -168,6 +170,7 @@ form.addEventListener("submit", async (event) => {
     draft[name] = text(name);
   }
   draft.thinking = text("thinking").split("\n").filter((line) => line.trim());
+  draft.mind = Object.fromEntries(PLACES.map((place) => [place, text(place)]));
   if (picture !== null) draft.picture = picture.split(",")[1] ?? "";
   $("person-save").disabled = true;
   try {

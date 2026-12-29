@@ -91,3 +91,10 @@
   to { opacity: 0; transform: rotate(var(--turn)) translateY(calc(-2.5rem - var(--far))) rotate(200deg); }
 }
 .rewards:empty { display: none; }
+
+/* How someone thinks, on the same page. */
+.mind dl { display: grid; gap: 0.6rem; margin: 0; }
+.mind dt { color: var(--soft); font-size: 0.82rem; }
+.mind dd { margin: 0; overflow-wrap: anywhere; }
+.mind .remembered { margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.mind .small { margin-top: 0.7rem; color: var(--soft); font-size: 0.82rem; }

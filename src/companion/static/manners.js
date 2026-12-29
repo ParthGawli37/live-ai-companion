@@ -70,8 +70,9 @@ export function most({ calm = false, nudge = null, photo = false, help = false, 
 
 export const HELPS_FOR = 30 * 60_000; // how long after a request the answers may still belong to it
 
-const WORK = "plan|schedule|organi[sz]e|decide|choose|pick|discuss|compare|solve|fix|build|prepare|write|draft|improve|review|explain|teach|learn|figure out|work out|brainstorm|calculate|design|budget|summari[sz]e|suggest|recommend|list|find|debug|translate|research";
+const WORK = "plan|schedule|organi[sz]e|decide|choose|pick|discuss|debate|argue|compare|solve|fix|build|prepare|write|draft|improve|review|explain|teach|learn|figure out|work out|brainstorm|calculate|design|budget|summari[sz]e|suggest|recommend|list|find|debug|translate|research";
 const HELP = [
+  /(?<!(?:don['’]t|stop|no) )\b(?:debat(?:e|ing)|both sides|for and against|devil['’]?s advocate|bahas karo)\b/i,
   /\b(?:help (?:me|us)|need (?:your |some |a )?(?:help|advice|suggestions?|ideas?)|any (?:ideas|advice|suggestions|tips)|advise me|give (?:me|us) (?:some |a |an |your )?(?:plan|advice|ideas?|suggestions?|tips|steps|list|schedule|opinion)|pros and cons|step by step)\b/i,
   new RegExp(`\\b(?:can|could|will|would) (?:you|u|someone|anyone|we)(?: guys| all| please| pls)* (?:${WORK})\\b`, "i"),
   new RegExp(`\\b(?:let['’]?s|lets|we (?:need|have) to|i (?:need|have|want) to|i(?:['’]m| am) trying to|please|pls|plz) (?:${WORK})\\b`, "i"),

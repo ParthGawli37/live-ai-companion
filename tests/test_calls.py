@@ -589,8 +589,9 @@ def test_the_personality_starts_the_call(call, tmp_path):
     page, sent = call({"/v1/chat/completions": lambda r: httpx.Response(200, text=done)})
     body = {"messages": [], "call": True, "nudge": "call", "bonds": {"zed": {"level": 2}}}
     for who in ({"personality": "zed"}, {"group": ["zed", "ann"]}):
+        before = len(sent)
         assert page.post("/api/chat", json={**body, **who}).status_code == 200
-        told = json.loads(sent[-1].content)["messages"][-1]["content"]
+        told = json.loads(sent[before].content)["messages"][-1]["content"]
         assert "call has just connected" in told and "speak first" in told
         assert "score" not in told  # they have not said anything yet
 

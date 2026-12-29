@@ -4,7 +4,8 @@
 // bonds.py, so keeping track costs no extra request:
 //   [bond how it felt | trust 1 respect 0 compatibility 2 affection -1]
 //   [remember They have a sister called Mia]
-// In a group the first kind starts with a name, and everyone who spoke remembers the second. When a model leaves the line out, `guess` reads your
+//   [plan ask how the interview went]
+// In a group each starts with the name of whose it is, because nobody shares them. When a model leaves the line out, `guess` reads your
 // message with a few simple rules on this computer instead.
 
 export const PARTS = [
@@ -75,10 +76,11 @@ const MOST_NOTES = 40;
 const MOST_MOMENTS = 300;
 const PAUSE = 60 * 60 * 1000; // a conversation is over after an hour of silence
 const LONGEST_NOTE = 160;
+const PLAN_LASTS = 14 * 86_400_000; // after two weeks the moment has passed
 
 // ---- Hidden lines in a reply ----
 
-const OPENING = /^\[\s*(bond|remember)\b/i;
+const OPENING = /^\[\s*(bond|remember|plan)\b/i;
 const SCORED = /\|\s*(?:trust|respect|compatibility|affection)\s*[:=]?\s*[-+−–]?\d/i; // some models leave out the word "bond"
 
 // Takes the hidden lines out of text that is still arriving, before any of it is shown or spoken.
@@ -150,6 +152,14 @@ export function readMarks(found, people) {
       return start.startsWith(name) && !/^[\p{L}\p{N}]/u.test(start.slice(name.length));
     });
   for (const { kind, body, before } of found) {
+    if (kind === "plan") {
+      const person = named(body) ?? named(before) ?? alone;
+      const plan = body.replace(/^[\s:]+/, "");
+      const own = person && named(body) ? plan.slice(person.name.length).replace(/^[\s:]+/, "") : plan;
+      // Some models copy the words of the form, or say that there is none.
+      if (person && own && !/^(?:<|one short intention|none\b|nothing\b|no plan\b)/i.test(own)) entryOf(person).plan = own.slice(0, LONGEST_NOTE);
+      continue;
+    }
     if (kind === "remember") {
       // The name in front of "Mia: likes tea" says who is meant, which is no part of the fact.
       const fact = body.replace(/^[\s:]*(?:\p{Lu}[\p{L}'’ ]{0,30}:\s*)?/u, "").trim().slice(0, LONGEST_NOTE);
@@ -271,7 +281,7 @@ const FALLBACK = {
 };
 
 // Updates a relationship after a reply. Returns the new level when it changed, or null.
-export function learn(id, { change, why = "", facts = [], said = "", times, person = {}, full = false, at = Date.now() }) {
+export function learn(id, { change, why = "", facts = [], plan = "", said = "", times, person = {}, full = false, at = Date.now() }) {
   const bond = (bonds[id] ??= fresh(times));
   const plainly = guess(said);
   // Small models can miss an insult, and praise from a model never makes up for one.
@@ -305,6 +315,7 @@ export function learn(id, { change, why = "", facts = [], said = "", times, pers
     raise("familiarity", 3);
   }
   bond.notes.splice(0, bond.notes.length - MOST_NOTES);
+  if (plan) bond.plan = { at, text: plan };
   const moved = Object.fromEntries(PARTS.map(([part]) => [part, bond.parts[part] - before[part]]));
   const by = scoreOf(bond) - scoreBefore;
   bond.last = { at, by, parts: moved };
@@ -325,6 +336,11 @@ export function learn(id, { change, why = "", facts = [], said = "", times, pers
 export function forgetNote(id, note) {
   const notes = bonds[id]?.notes ?? [];
   if (notes.includes(note)) notes.splice(notes.indexOf(note), 1);
+  save();
+}
+
+export function forgetPlan(id) {
+  delete bonds[id]?.plan;
   save();
 }
 
@@ -355,7 +371,8 @@ export const bestOf = (id, times) => {
 
 // What the server needs to know to answer in character.
 export function forServer(id, times) {
-  const { parts, level, notes } = bondOf(id, times);
+  const { parts, level, notes, plan } = bondOf(id, times);
   const scores = Object.fromEntries(PARTS.map(([part]) => [part, Math.round(parts[part])]));
-  return { ...scores, level, notes: notes.map((note) => note.text) };
+  const mind = plan && Date.now() - plan.at < PLAN_LASTS ? { plan: plan.text } : {};
+  return { ...scores, level, notes: notes.map((note) => note.text), ...mind };
 }

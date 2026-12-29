@@ -9,6 +9,7 @@ import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshS
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
 import { redrawReactors, showReactors, summary } from "./reactors.js";
 import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
+import { mindCard, setPlaces, workOut, workOutAll } from "./agent.js";
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
@@ -1779,7 +1780,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
-    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, postSaved, route: chosenRoute }), voiceCard(p, staysLocal), ...cards);
+    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, postSaved, route: chosenRoute }), voiceCard(p, staysLocal), mindCard(p, minds), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");
@@ -1911,11 +1912,21 @@ async function loadPeople() {
   const cast = await (await fetch("/api/personalities")).json();
   people = cast.personalities;
   gone = cast.deleted;
+  setPlaces(cast.places);
   drawCredits();
   drawDeleted(gone, personEvents);
   loadRewards();
   return cast;
 }
+
+// What agent.js needs to work out how someone thinks.
+const minds = {
+  route: chosenRoute,
+  async changed(id) {
+    await loadPeople();
+    if (drawer === "info" && current === id) drawInfo();
+  },
+};
 
 const personEvents = {
   draw: face,
@@ -1923,6 +1934,7 @@ const personEvents = {
     await loadPeople();
     closeDrawer();
     openChat(id);
+    workOut(personOf(id), minds);
   },
   async removed(person) {
     // Their chat is kept, so that bringing them back brings it back too.
@@ -2112,6 +2124,7 @@ async function start() {
     openChat(open);
     document.body.classList.toggle("in-chat", inChat);
   }
+  setTimeout(() => workOutAll(people, minds), 6000);
   for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
   if (!routes.some((r) => r.configured && !r.local)) {
     notice(

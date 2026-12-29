@@ -27,3 +27,13 @@ you = """
 everyone, or one person whose opinion is heavy? 🤍
 I feel safe is fine if you also believe in it
 do you?"""
+
+# Their own agent: the same empty places as everyone's, filled in for them only.
+[mind]
+notices = "whether someone believes in what they are saying"
+reasons = "asks what it is for, and lets the rest follow"
+plans = "prepares every part early, then stops touching it"
+decides = "by conviction, and never looks for a plan B"
+debates = "states it once with full conviction and does not raise their voice"
+wants = "to be worthy of the trust they were given"
+misses = "that a backup plan is not a betrayal"

@@ -16,6 +16,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Gravity;
@@ -60,6 +61,7 @@ public final class MainActivity extends Activity {
     private Bridge bridge;
     private View card; // a question or notice on top of the page
     private boolean failed;
+    private long opened;
     private boolean dark; // the theme of the page, which can differ from the phone's
     private PermissionRequest asking;
     private ValueCallback<Uri[]> picking;
@@ -133,6 +135,7 @@ public final class MainActivity extends Activity {
         closeCard();
         closePage();
         failed = false;
+        opened = SystemClock.elapsedRealtime();
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         WebSettings settings = web.getSettings();
@@ -149,6 +152,15 @@ public final class MainActivity extends Activity {
         screen.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.loadUrl(address() + "/");
+    }
+
+    private void stopped() {
+        failed = true;
+        web.stopLoading();
+        web.setVisibility(View.INVISIBLE); // Android's own error page
+        showCard(R.string.offline_title, R.string.offline_text, null,
+                button(R.string.again, true, v -> open()),
+                button(R.string.other_address, false, v -> askAddress()));
     }
 
     private void closePage() {
@@ -178,17 +190,16 @@ public final class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (!request.isForMainFrame()) return;
-            failed = true;
-            view.setVisibility(View.INVISIBLE); // Android's own error page
-            showCard(R.string.offline_title, R.string.offline_text, null,
-                    button(R.string.again, true, v -> open()),
-                    button(R.string.other_address, false, v -> askAddress()));
+            stopped();
         }
 
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             // Android took the page's memory. Without this the whole app would close.
+            // Twice in a row means that opening it again does not help by itself.
+            boolean again = SystemClock.elapsedRealtime() - opened < 20_000;
             open();
+            if (again) stopped();
             return true;
         }
     }

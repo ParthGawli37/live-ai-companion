@@ -119,6 +119,20 @@ In a group of more than six, up to six are around for each message: whoever you 
 
 One model writes for the whole group, so each message you send uses one request however many are in it, and carrying on uses one more. Turn that off with **They can text first** in Settings. In a call, each time you speak uses one listening request, as in a call with one person. If nobody speaks for a few seconds they go on by themselves, at most twice in a row.
 
+## Discussions, meetings and conferences
+
+Press **New chat**, then **New discussion, meeting or conference**, or start one from the menu of a group you already have. Give it a topic and pick two to eight people.
+
+- **Discussion**: everyone argues freely. After twelve turns without you they wait for you to say something or press **Continue**.
+- **Meeting**: someone leads it towards your goal. Near the end the lead proposes a plan and everyone says whether they are in. **Decide now** gets there sooner.
+- **Conference**: a host opens it, then each speaker gives a short talk, answers a question from the audience, and has twenty seconds for yours.
+
+Write or send a voice message at any time. Whoever you name answers first, and nothing new appears while you type. Each one ends with notes in the chat, such as the decisions and who does what, and the group remembers them afterwards.
+
+Every turn is written by one character alone, with only their own personality, opinion and private thoughts. They work out where they stand before it starts, and say after each turn whether they changed their mind. How much they care, how firm they are and whom they clash with decides who speaks next. Press the bar above the chat to see what everyone thinks. What someone based on a real person argues is the AI's guess, not that person's view.
+
+This uses one request for each turn and two more for the preparation and the notes. When the free services need a break, it waits and goes on by itself. It stops while the page is out of sight. With **Say it out loud**, turns are also spoken as voice messages.
+
 ## Rewards
 
 Each new level with someone brings two rewards. A button in the chat opens them, and everything is kept under **Rewards** in the bar on the left, also if the level drops or you reset the relationship.

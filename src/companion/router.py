@@ -87,6 +87,7 @@ class Router:
         *,
         system: str | None = None,
         temperature: float | None = None,
+        max_tokens: int | None = None,
     ) -> AsyncIterator[Event]:
         """Yields events: `switch` (moving on), `start`, `token`, then `done` or `error`."""
         started = self._clock()
@@ -110,7 +111,7 @@ class Router:
                 route.api_key(self._env),
                 prompt,
                 temperature=self._settings.temperature if temperature is None else temperature,
-                max_tokens=self._settings.max_tokens,
+                max_tokens=max_tokens or self._settings.max_tokens,
             )
             try:
                 async with aclosing(stream):

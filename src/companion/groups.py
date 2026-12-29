@@ -16,7 +16,7 @@ from random import Random
 from companion.personalities import Personality
 
 MAX_GROUP = 20  # the same limit as in static/groups.js
-MAX_SPEAKING = 6
+MAX_SPEAKING = 4
 
 LINE = re.compile(r"^([^:\n>]{1,60}?)(?:\s*>\s*([^:\n]{1,60}?))?:\s", re.MULTILINE)
 
@@ -84,3 +84,30 @@ def choose_speakers(
         chosen.update(dict.fromkeys(p.id for p in group))
     people = {p.id: p for p in members}
     return [people[id] for id in list(chosen)[:MAX_SPEAKING]]
+
+
+def used_openings(messages: Sequence[Mapping[str, str]], people: Sequence[Personality]) -> str:
+    """Asks for another start than each person's last messages had. Models fall into a habit."""
+    lines: dict[str, list[str]] = {}
+    for message in messages:
+        if message["role"] == "assistant":
+            for line in message["content"].splitlines():
+                if match := LINE.match(line):
+                    lines.setdefault(match[1].strip().lower(), []).append(line[match.end() :])
+    used = []
+    for person in people:
+        starts = [" ".join(text.split()[:2]) for text in lines.get(person.name.lower(), [])[-3:]]
+        starts = [s for s in dict.fromkeys(starts) if s and not s.startswith("[")]
+        if starts:
+            used.append(f"{person.name}: " + ", ".join(f'"{s}"' for s in starts))
+    if not used:
+        return ""
+    return "(Nobody starts the way they did before. Already used: " + "; ".join(used) + ".)"
+
+
+def last_said(messages: Sequence[Mapping[str, str]]) -> str:
+    """What the person wrote last, for when the group writes unprompted. It drifts off otherwise."""
+    theirs = [" ".join(m["content"].split())[:200] for m in messages if m["role"] == "user"][-3:]
+    if not theirs:
+        return ""
+    return " What they last wrote: " + "; ".join(f'"{text}"' for text in theirs) + "."

@@ -652,16 +652,22 @@ def test_a_group_answers_together_in_one_request(tmp_path):
         client.post("/api/chat", json={"messages": HI, **group})
         client.post("/api/chat", json={"messages": [], "nudge": "open", **group})
         client.post("/api/chat", json={"messages": HI, "call": True, **group})
+        last = {"role": "assistant", "content": "Zed: actually, i know\nAnn: [voice] hm"}
+        said = [*HI, last, *HI]
+        client.post("/api/chat", json={"messages": said, "calm": True, **group})
         too_many = client.post("/api/chat", json={"messages": HI, "group": ["zed"] * 21})
-    assert len(sent) == 3
-    typed, nudged, spoken = (body["messages"] for body in sent)
+    assert len(sent) == 4
+    typed, nudged, spoken, calm = (body["messages"] for body in sent)
     assert typed[0]["content"].startswith("shared")
     for part in ('"The Gang"', "Zed and Ann", "## Zed", "## Ann", "caps"):
         assert part in typed[0]["content"]
     assert "opened the group" in nudged[-1]["content"]
-    # The newest message ends with what models otherwise forget: talk to each other.
+    # The newest message ends with what models otherwise forget: only a few answer.
     assert typed[-1]["content"].startswith("hi\n")
-    assert "answer each other" in typed[-1]["content"]
+    assert "at most three" in typed[-1]["content"]
+    assert "slow down" not in typed[-1]["content"]
+    assert "slow down" in calm[-1]["content"]
+    assert 'Zed: "actually, i"' in calm[-1]["content"]
     assert "group call" in spoken[0]["content"]
     assert "caps" not in spoken[0]["content"]
     assert too_many.status_code == 422
@@ -722,7 +728,7 @@ def test_a_big_group_takes_turns():
         chat = [{"role": role, "content": text} for role, text in messages]
         return [p.name for p in choose_speakers(members, chat, Random(seed))]
 
-    small = members[:6]
+    small = members[:4]
     assert choose_speakers(small, [{"role": "user", "content": "hi"}]) == small
 
     asked = [members[12].name, members[17].name]
@@ -731,7 +737,7 @@ def test_a_big_group_takes_turns():
     a, b = (p.name for p in members[3:5])
     after = chosen(("user", "hi"), ("assistant", f"{a}: hey\n{a} > {b}: you?"), ("user", "lol"))
     assert {a, b} <= set(after)
-    assert len(after) == len(set(after)) == 6
+    assert len(after) == len(set(after)) == 4
 
     # Whatever is said, everyone gets a turn before long.
     chat, seen = [], set()

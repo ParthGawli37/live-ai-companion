@@ -30,7 +30,7 @@ from companion.calls import GROUP_CALL_RULES, SPOKEN_RULES, VOICE_MESSAGES, Call
 from companion.cast import Cast, cast_routes
 from companion.clock import now
 from companion.config import ConfigError, Settings, find_places, load
-from companion.groups import MAX_GROUP, choose_speakers
+from companion.groups import MAX_GROUP, choose_speakers, last_said, used_openings
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.library import Library, library_routes
@@ -39,6 +39,7 @@ from companion.move import Mover, move_routes
 from companion.ollama import listening
 from companion.painter import Painter
 from companion.personalities import (
+    CALM_REMINDER,
     GROUP_CALL_REMINDER,
     GROUP_REMINDER,
     Picture,
@@ -69,12 +70,12 @@ NUDGES = {
 }
 
 GROUP_NUDGES = {
-    "open": "(They just opened the group and haven't written yet. One of you says something "
-    "specific, as friends do, and another answers them. Two to four short lines. Never 'how can we "
-    "help'.)",
-    "quiet": "(They haven't written for a moment, so carry on among yourselves: two to five short "
-    "new lines. Answer the last thing a member said, or take it somewhere new. "
-    "Don't ask where they went, and leave them an easy way back in.)",
+    "open": "(They just opened the group and haven't written yet. One of you greets them and asks "
+    "one easy question about their day, their plans or something they told you before. One or two "
+    "short lines. Never 'how can we help'.)",
+    "quiet": "(They haven't written for a moment. One of you writes one short line to them about "
+    "something they said themselves, and another may add one. Leave the group's own jokes and side "
+    "topics alone, bring up no odd new subject, and don't ask where they went.{theirs})",
     "call": "(The group call has just connected and they are waiting to hear you, so you all speak "
     "first. One of you says a short hello and brings up something specific, and another one joins "
     "in. Two or three short spoken lines, with a way in for them. Never 'how can we help'.)",
@@ -113,6 +114,7 @@ class ChatRequest(BaseModel):
         list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=12)
     ] = []
     nudge: Literal["open", "quiet", "call"] | None = None
+    calm: bool = False  # the person asked the group to talk less
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
     share: bool = False  # the reply may include pictures and documents
@@ -277,7 +279,10 @@ def create_app(
         speaking = choose_speakers(members, messages)
         if request.nudge:
             nudges = GROUP_NUDGES if members else NUDGES
-            messages.append({"role": "user", "content": nudges[request.nudge]})
+            nudge = nudges[request.nudge]
+            if members and request.nudge == "quiet":
+                nudge = nudge.format(theirs=last_said(messages))
+            messages.append({"role": "user", "content": nudge})
         style = SPOKEN_RULES if request.call else settings.texting
         if members and request.call:
             style += f"\n{GROUP_CALL_RULES}"
@@ -292,6 +297,11 @@ def create_app(
             if len(speaking) < len(members):
                 messages.append({"role": "user", "content": big_group_reminder(speaking)})
             messages.append({"role": "user", "content": reminder})
+            if not request.call:
+                if used := used_openings(messages, speaking):
+                    messages.append({"role": "user", "content": used})
+                if request.calm:
+                    messages.append({"role": "user", "content": CALM_REMINDER})
         else:
             speaking = [person] if person else []
         # A message nobody asked for has nothing to score.

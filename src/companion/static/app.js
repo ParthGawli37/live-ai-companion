@@ -5,6 +5,7 @@ import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail } f
 import { documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
+import { CALM_FOR, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactionRow, reactionsOn, signs, toHistory, trim, unsend } from "./messages.js";
 import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
@@ -40,14 +41,14 @@ const making = new Set(); // messages whose picture or document is being made no
 // ---- Saved chats ----
 // Each chat is { log: [{ role, text, at, reaction, voice, by, to, quote }], unread } and, when they apply,
 // `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
-// (listed though empty).
+// (listed though empty). `calm` is until when a group talks less, because you told them to slow down.
 // In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
 // A message with a picture or document has it in `file`; files.js says what that is.
 // A message that answers a status update has what it said in `status`. messages.js says what else can be on one.
 
 function load() {
   try {
-    return JSON.parse(localStorage.getItem("chats")) ?? {};
+    return tidyChats(JSON.parse(localStorage.getItem("chats")) ?? {});
   } catch {
     return {};
   }
@@ -155,6 +156,12 @@ function doing(id) {
   return live[id].typing === true ? what : `${nameOf(live[id].typing)} is ${what}`;
 }
 
+// In a group nobody shows as typing until it is known who.
+const isDoing = (id) => {
+  const run = live[id];
+  return Boolean(run?.typing && (run.typing !== true || run.recording || run.opening || !contactOf(id)?.members));
+};
+
 const unreadOf = (id) => chats[id]?.unread || (chats[id]?.marked ? 1 : 0);
 const when = (at) => (day(at) === "Today" ? clock(at) : day(at));
 
@@ -176,7 +183,7 @@ function lastLine(p) {
   const line = el("span", "last");
   const saved = chats[p.id];
   const last = saved?.log.at(-1);
-  if (live[p.id]?.typing) {
+  if (isDoing(p.id)) {
     line.classList.add("busy");
     line.append(doing(p.id));
   } else if (saved?.draft && p.id !== current) {
@@ -723,7 +730,7 @@ function drawChat() {
     nodes.push(bubble(message, previous, i));
   });
   const run = live[current];
-  if (run?.typing) {
+  if (isDoing(current)) {
     const dots = el("div", "bubble theirs first typing");
     if (personOf(run.typing)) dots.append(speaker(run.typing)[0]);
     dots.append(el("i"), el("i"), el("i"));
@@ -754,7 +761,7 @@ function describe(p) {
 
 function drawStatus() {
   if (!current) return;
-  const busy = Boolean(live[current]?.typing);
+  const busy = isDoing(current);
   const p = contactOf(current);
   const level = p.members ? 0 : levelWith(p.id);
   $("status").textContent = busy ? doing(current) : describe(p);
@@ -939,9 +946,24 @@ function answerSoon(id) {
   runOf(id).timer = setTimeout(() => {
     const stillTyping = id === current && input.value.trim() && Date.now() - lastKey < 2000;
     if (stillTyping) answerSoon(id);
-    else if (inMeeting(id)) youSaid(id);
+    else if (inMeeting(id)) {
+      if (asksToStop(chatOf(id).log.at(-1)?.text, membersOf(id).map((p) => p.name))) pause(id);
+      else youSaid(id);
+    }
     else reply(id);
   }, 500);
+}
+
+// You told a group to stop. One of them gives a thumbs up, and then they wait for you.
+function calmDown(id) {
+  const chat = chatOf(id);
+  const by = chat.log.findLast((m) => m.role === "assistant" && m.by)?.by;
+  const asked = chat.log.findLast((m) => m.role === "user" && !m.deleted);
+  if (asked && by) asked.reaction = "👍";
+  chat.calm = Date.now() + CALM_FOR;
+  stop(id);
+  save();
+  changed(id);
 }
 
 // The model marks an emoji reaction to the last message as [react 😂].
@@ -1049,7 +1071,11 @@ async function reply(id, nudge = null) {
   changed(id);
 
   const spoke = new Set();
+  const startedAt = Date.now();
   let shownAt = 0;
+  let sent = 0;
+  let limit = Infinity; // how many messages this answer may have
+  let calm = false;
   let voiceNext = null; // the turn where [voice] came alone, so its words are on the next line
   let pictureNext = null; // the same for [picture]
   let files = 0; // sent in this reply
@@ -1085,7 +1111,13 @@ async function reply(id, nudge = null) {
     if (text && pictureNext && pictureNext.by === by) shared ??= { ...takeShared("[picture]"), about: text };
     pictureNext = null;
     if (shared) text = "";
-    const marked = takeVoice(text);
+    let marked = takeVoice(text);
+    if (sent >= limit) return;
+    if (marked) marked = tidy(marked, { voice: true });
+    else if (marked === null) text = tidy(text, { voice: Boolean(voiceNext) && voiceNext.by === by });
+    if (members && text && marked === null) {
+      text = freshStart(text, chat.log.filter((m) => m.by === by && m.text).slice(-3).map((m) => m.text));
+    }
     if (marked === "") {
       voiceNext = turn;
       return;
@@ -1103,14 +1135,28 @@ async function reply(id, nudge = null) {
     }
     voiceNext = null;
     if (text || shared) {
-      // The first message lands at once. Later ones take roughly as long as typing them quickly.
-      const pause = shownAt && !voice ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
+      // With one person the first message lands at once, and later ones take roughly as long as
+      // typing them quickly. In a group there is also time to read the message before.
+      const words = text || shared.about;
+      const past = Date.now() - (shownAt || startedAt);
+      let pause = shownAt && !voice ? Math.min(2200, 350 + 28 * text.length) - past : 0;
+      if (members) {
+        const last = shownAt ? chat.log.at(-1) : null;
+        pause = gap(last && (last.text || "a picture to look at"), words, calm) - past;
+        const quiet = pause - typingFor(words);
+        if (quiet > 0) {
+          await sleep(quiet);
+          if (controller.signal.aborted) return;
+          pause -= quiet;
+        }
+      }
       if (pause > 0) {
         showWho(by);
         await sleep(pause);
       }
       if (controller.signal.aborted) return;
       shownAt = Date.now();
+      sent += 1;
       // An answer to the message right above needs no quote.
       const quote = to && answered && answered !== chat.log.at(-1) && {
         by: answered.by,
@@ -1135,9 +1181,19 @@ async function reply(id, nudge = null) {
   const marks = new Marks();
   let said = "";
   let problem = "";
+  let photo = false;
   try {
     await hear(id, controller.signal);
     said = newWords(id);
+    if (members) {
+      const asked = waiting(id).filter((m) => !m.deleted);
+      const last = asked.at(-1);
+      if (!nudge && last && !last.file && !last.forwarded && asksToStop(last.text, membersOf(id).map((p) => p.name))) return calmDown(id);
+      if (asksToGoOn(last?.text)) delete chat.calm;
+      calm = chat.calm > Date.now();
+      photo = asked.some((m) => m.file);
+      limit = most({ calm, nudge, photo, said });
+    }
     const files = await documentsIn(chat.log, said);
     const response = await fetch("/api/chat", {
       method: "POST",
@@ -1147,6 +1203,7 @@ async function reply(id, nudge = null) {
         route: chosenRoute(),
         ...answering(id),
         nudge,
+        calm,
         voice: !staysLocal(),
         share: true,
         files,
@@ -1185,8 +1242,8 @@ async function reply(id, nudge = null) {
   if (!nudge && !problem) settle(id, marks.found, spoke, said);
   changed(id);
   if (!nudge && !problem) {
-    // Friends in a group soon carry on without you. One person waits longer.
-    textFirst(id, "quiet", members ? 20_000 + Math.random() * 25_000 : 100_000 + Math.random() * 120_000);
+    // Now and then they carry on without you, but not when you want it calm or just showed something.
+    if (!calm && !photo) textFirst(id, "quiet", 100_000 + Math.random() * 120_000);
   }
 }
 

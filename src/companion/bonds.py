@@ -147,8 +147,8 @@ def score_reminder(people: Sequence[Personality], bonds: Mapping[str, Bond], *, 
     first, second = known[0].name, known[-1].name
     return REMINDER.format(
         # A group otherwise turns into one answer each to the person.
-        how="Write the group's lines first. Only one or two answer the person, and the rest answer "
-        f'each other, like "{second} > {first}: ..." and then "{first} > {second}: ...".',
+        how="Write the group's few lines first. One or two members answer what the person said, "
+        f'the rest stay quiet or only react, like "{second} > {first}: [react 😂]".',
         form=f"[bond {known[0].name}: {FORM}, once for each member who spoke.",
         who="that member",
         memory="[remember one short fact].",

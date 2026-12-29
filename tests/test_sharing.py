@@ -300,3 +300,68 @@ def test_a_meeting_can_use_a_shared_document(app):
     said = app(services).post("/api/meeting/turn", json=turn)
     assert said.json()["text"] == "Then we ask for it back."
     assert "The deposit is 45000" in services.asked[0]["messages"][0]["content"]
+
+
+def stream(text):
+    data = json.dumps({"choices": [{"delta": {"content": text}}]})
+    return httpx.Response(200, text=f"data: {data}\n\ndata: [DONE]\n\n")
+
+
+def looking(monkeypatch, *replies):
+    """Asks two services in turn what a picture shows."""
+    asked = []
+
+    def services(request):
+        asked.append(request.url.host)
+        reply = replies[len(asked) - 1]
+        return reply if isinstance(reply, httpx.Response) else stream(reply)
+
+    monkeypatch.setattr(
+        "companion.server.httpx.AsyncClient",
+        lambda **kwargs: REAL(transport=httpx.MockTransport(services), **kwargs),
+    )
+    routes = [
+        Route(id=i, label=i, base_url=f"http://{i}.test/v1", model="m", picture_model="sees",
+              key_env="A_KEY") for i in ("a", "b")
+    ]  # fmt: skip
+    page = TestClient(
+        create_app(Settings(tuple(routes), "be kind"), dict(KEYS), PEOPLE),
+        base_url="http://127.0.0.1",
+    )
+    answer = page.post("/api/see", content=JPEG, headers={"content-type": "image/jpeg"})
+    return answer, asked
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "I'm sorry, but I can't help with identifying people in this image.",
+        "I cannot see any image. Please upload it again.",
+        "I don't see a picture attached.",
+        "Unfortunately, I am unable to view images.",
+        "  ",
+        httpx.Response(429),
+    ],
+)
+def test_a_model_that_does_not_look_is_followed_by_the_next(monkeypatch, first):
+    answer, asked = looking(monkeypatch, first, "Someone smiling, in a blue shirt.")
+    assert answer.json() == {"seen": "Someone smiling, in a blue shirt."}
+    assert asked == ["a.test", "b.test"]
+
+
+@pytest.mark.parametrize(
+    "seen",
+    [
+        "A selfie of someone smiling at the camera. I can't tell where it is.",
+        "I see a dog on a beach.",
+        "A sign that says 'Sorry, we cannot help you'.",
+    ],
+)
+def test_a_real_description_is_kept(monkeypatch, seen):
+    answer, asked = looking(monkeypatch, seen)
+    assert answer.json() == {"seen": seen} and len(asked) == 1
+
+
+def test_a_picture_nobody_can_describe_has_a_reason(monkeypatch):
+    answer, asked = looking(monkeypatch, "I can't see the image.", "I can't view pictures.")
+    assert answer.status_code == 502 and answer.json()["reason"] and len(asked) == 2

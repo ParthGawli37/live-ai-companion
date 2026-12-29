@@ -5,7 +5,7 @@
 //   kind: "picture", "video", "audio" or "document"
 //   width, height: of a picture
 //   seen: what a picture shows, in words, so that every model can talk about it
-//   unread: why they could not look at it or read it
+//   unread: why they could not look at it or read it, and `tries` how often that was
 //   about: what someone wanted to send, when they made it. Without an `id` it is not there (yet), and
 //   `failed` says why.
 // The file itself is kept in the browser's IndexedDB under `id`, and the words of a document next to it.
@@ -75,8 +75,10 @@ export function fileForModel({ role, text, file }) {
   }
   const what = kind === "picture" ? "a picture" : `${kind === "document" ? "the document" : `the ${kind} file`} "${name}"`;
   let note = `I sent ${what}`;
-  if (unread) note += `, but you could not open it: ${unread}`;
-  else if (kind === "picture" && seen) note += `. It shows: ${seen}`;
+  // Without this they make up what it shows. The reason is for you, on the message.
+  if (kind === "picture" && !seen) note += ", but it did not open for you. You have not seen it and don't know what it shows: say so, never guess";
+  else if (unread) note += `, but you could not open it: ${unread}`;
+  else if (kind === "picture") note += `. It shows: ${seen}`;
   else if (kind === "video") note += `. You can only see its name`;
   return `(${note})${text ? ` ${text}` : ""}`;
 }
@@ -248,7 +250,9 @@ async function painted(blob) {
 // Turns a chosen file into { blob, file }. Throws with a reason to show.
 export async function prepare(chosen) {
   const name = chosen.name || "file";
-  if (/^image\//.test(chosen.type) && !/svg/.test(chosen.type)) {
+  // Some phones do not say what type a file is.
+  const image = chosen.type ? /^image\//.test(chosen.type) : /^(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/.test(endingOf(name));
+  if (image && !/svg/.test(chosen.type)) {
     try {
       const { blob, width, height } = await painted(chosen);
       const file = { name: name.replace(/\.[^.]*$/, "") + ".jpg", type: blob.type, size: blob.size, kind: "picture", width, height };
@@ -296,6 +300,14 @@ export async function readWords(file, route, signal) {
   return words;
 }
 
+// The files to look at before they answer: what came since their last reply, and pictures from shortly
+// before that they still have not seen, because it failed or was interrupted. Those get two more tries.
+export function toTakeIn(log) {
+  const since = log.findLastIndex((m) => m.role === "assistant") + 1;
+  return log.filter(({ role, file }, i) => file?.id && (i >= since ||
+    (i >= log.length - LATELY * 2 && role === "user" && file.kind === "picture" && !file.seen && (file.tries ?? 0) < 3)));
+}
+
 // Has a file you sent looked at or read before they answer. What goes wrong is kept in `unread`, so
 // that they can say so. `local` means that nothing may leave this computer.
 export async function takeIn(message, { route, local, signal }) {
@@ -309,6 +321,7 @@ export async function takeIn(message, { route, local, signal }) {
       const asked = new URLSearchParams({ note: text.slice(0, 500), ...(route && { route }) });
       const response = await fetch(`/api/see?${asked}`, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob, signal });
       file.seen = (await answerOf(response)).seen.slice(0, 2500);
+      delete file.tries;
     } else if (file.kind === "audio" && local) {
       throw new Error("Only online services can listen to sound.");
     } else if (file.kind !== "video") {
@@ -317,6 +330,7 @@ export async function takeIn(message, { route, local, signal }) {
     }
   } catch (error) {
     if (signal?.aborted) throw error;
+    file.tries = (file.tries ?? 0) + 1;
     file.unread = error instanceof TypeError ? "there was no connection" : error.message;
   }
 }

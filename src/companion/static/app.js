@@ -1,8 +1,8 @@
 import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
-import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail } from "./file-view.js";
-import { documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared } from "./files.js";
+import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail, unseen } from "./file-view.js";
+import { documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
 import { CALM_FOR, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
@@ -416,6 +416,9 @@ function bubble(message, previous, index) {
   } else if (message.file) {
     const chat = current;
     node.append(fileBubble(message, { busy: making.has(message), again: () => make(chat, message) }));
+    if (message.role === "user" && message.file.kind === "picture" && message.file.unread) {
+      node.append(unseen(message.file, making.has(message), () => lookAgain(chat, message)));
+    }
     if (message.text) {
       const caption = el("span", "caption");
       format(message.text, caption);
@@ -974,15 +977,14 @@ async function hear(id, signal) {
   const chat = chatOf(id);
   const run = runOf(id);
   const since = chat.log.findLastIndex((m) => m.role === "assistant") + 1;
+  for (const message of toTakeIn(chat.log)) {
+    run.opening = true;
+    changed(id);
+    await takeIn(message, { route: chosenRoute(), local: staysLocal(), signal });
+    run.opening = false;
+    changed(id);
+  }
   for (const message of chat.log.slice(since)) {
-    if (message.file?.id) {
-      run.opening = true;
-      changed(id);
-      await takeIn(message, { route: chosenRoute(), local: staysLocal(), signal });
-      run.opening = false;
-      changed(id);
-      continue;
-    }
     if (!message.voice || message.text) continue;
     try {
       message.text = await transcribe(message.voice, signal);
@@ -992,6 +994,18 @@ async function hear(id, signal) {
     }
   }
   save();
+}
+
+// Looks once more at a picture that they could not see.
+async function lookAgain(id, message) {
+  if (making.has(message)) return;
+  making.add(message);
+  changed(id);
+  await takeIn(message, { route: chosenRoute(), local: staysLocal() });
+  making.delete(message);
+  toast(message.file.unread ? "They still can't see it" : "They can see it now. Ask them about it.");
+  save();
+  changed(id);
 }
 
 const MOST_FILES = 3; // in one reply, as each one takes a request or two

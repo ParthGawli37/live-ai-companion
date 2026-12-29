@@ -53,6 +53,7 @@ most_mb = 4
 # Keys come from .env, then the ones saved in Sentinel (sentinel_key), then environment variables.
 # `picture_model` is the model there that looks at pictures you send, if it is another one.
 # Free limits and model names change often. These were checked on 24 December 2026.
+# NVIDIA's picture model: 29 December 2026.
 
 [[routes]]
 id = "groq"
@@ -86,6 +87,8 @@ key_env = "NVIDIA_API_KEY"
 sentinel_key = "nim"
 first_token_timeout = 8
 extra = { chat_template_kwargs = { enable_thinking = false } }
+picture_model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+picture_extra = { chat_template_kwargs = { enable_thinking = false } }
 
 [[routes]]
 id = "openrouter"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fileForModel, fileLine, kindOf, passages, sizeOf, splitShared, takeShared } from "../src/companion/static/files.js";
+import { fileForModel, fileLine, kindOf, passages, sizeOf, splitShared, takeShared, toTakeIn } from "../src/companion/static/files.js";
 import { copyOf, unsend } from "../src/companion/static/messages.js";
 import { forModel, preview } from "../src/companion/static/voice.js";
 
@@ -61,4 +61,24 @@ test("a long document is cut to its start and what the question is about", () =>
   const all = passages(text, "", 3000); // a summary needs pieces from the end too
   assert.ok(all.length <= 3000);
   assert.match(all, /Line 2\d\d /);
+});
+
+test("a picture nobody has seen is never something to guess about", () => {
+  for (const file of [{ kind: "picture", name: "a.jpg" }, { kind: "picture", name: "a.jpg", unread: "Groq: free limit reached." }]) {
+    const read = forModel({ role: "user", text: "me", file });
+    assert.match(read, /You have not seen it .*never guess\) me$/);
+    assert.doesNotMatch(read, /Groq/);
+  }
+});
+
+test("a picture that was not seen is looked at again, but not forever", () => {
+  const photo = (more) => ({ role: "user", text: "", file: { id: "1", kind: "picture", ...more } });
+  const reply = { role: "assistant", text: "nice" };
+  const interrupted = photo();
+  assert.deepEqual(toTakeIn([interrupted, reply, { role: "user", text: "well?" }]), [interrupted]);
+  assert.equal(toTakeIn([photo({ unread: "x", tries: 1 }), reply]).length, 1);
+  assert.equal(toTakeIn([photo({ unread: "x", tries: 3 }), reply]).length, 0);
+  assert.equal(toTakeIn([photo({ seen: "A dog." }), reply]).length, 0);
+  assert.equal(toTakeIn([photo(), ...Array(30).fill(reply)]).length, 0);
+  assert.equal(toTakeIn([reply, photo({ unread: "x", tries: 9 })]).length, 1);
 });

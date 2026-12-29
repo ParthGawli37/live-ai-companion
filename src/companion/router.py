@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Collection, Mapping
 from contextlib import aclosing
 from dataclasses import replace
 from typing import Any
@@ -99,11 +99,13 @@ class Router:
         max_tokens: int | None = None,
         patience: float = 1,
         picture: str | None = None,
+        skip: Collection[str] = (),
     ) -> AsyncIterator[Event]:
         """Yields events: `switch` (moving on), `start`, `token`, then `done` or `error`.
 
         `picture` is a data address to look at with the last message. Only routes that can see are
         asked then. `patience` stretches how long a route may take to start.
+        Routes whose id is in `skip` are left out.
         """
         started = self._clock()
         prompt = [
@@ -128,6 +130,8 @@ class Router:
                     model=route.picture_model,
                     extra=route.picture_extra,
                 )
+            if route.id in skip:
+                continue
             # A route the person picked by hand is always tried, even if it failed recently.
             by_hand = route.id.removesuffix(":pictures") == choice
             if not by_hand and (reason := self._rest_reason(route)):
@@ -195,12 +199,31 @@ class Router:
             )
         yield {"type": "error", "message": message}
 
-    async def answer(self, messages: list[Message], choice: str | None = None, **how: Any) -> str:
-        """The whole reply at once. Raises NoAnswer with the reason when there is none."""
-        said = []
-        async for event in self.reply(messages, choice, **how):
-            if event["type"] == "error":
-                raise NoAnswer(event["message"])
-            if event["type"] == "token":
-                said.append(event["text"])
-        return "".join(said).strip()
+    async def answer(
+        self,
+        messages: list[Message],
+        choice: str | None = None,
+        *,
+        good: Callable[[str], bool] | None = None,
+        **how: Any,
+    ) -> str:
+        """The whole reply at once. Raises NoAnswer with the reason when there is none.
+
+        With `good`, a route that stops part-way or whose reply is not good is left for the next.
+        """
+        skip: set[str] = set()
+        while True:
+            said, route, problem = [], None, ""
+            async for event in self.reply(messages, choice, skip=skip, **how):
+                if event["type"] == "error":
+                    problem = event["message"]
+                elif event["type"] == "start":
+                    route = event["route"]
+                elif event["type"] == "token":
+                    said.append(event["text"])
+            text = "".join(said).strip()
+            if not problem and (good is None or good(text)):
+                return text
+            if good is None or route is None:
+                raise NoAnswer("Nothing gave a usable answer." if skip else problem)
+            skip.add(route)

@@ -80,6 +80,19 @@ export function fileBubble(message, { busy, again }) {
   return button;
 }
 
+// Under a picture of yours that they could not look at: why, and a button to try again.
+export function unseen(file, busy, again) {
+  const node = el("div", "unseen");
+  const words = el("span", "file-words");
+  words.append(el("strong", "", "They can't see this picture"), el("small", "", file.unread));
+  const retry = el("button", "plain", busy ? "Trying…" : "Try again");
+  retry.type = "button";
+  retry.disabled = busy;
+  retry.addEventListener("click", again);
+  node.append(words, retry);
+  return node;
+}
+
 export async function saveFile(file) {
   const address = await addressOf(file).catch(() => null);
   if (!address) return toast("That file is not on this device yet. Try again when both devices are online.");

@@ -338,3 +338,12 @@ def test_shared_files_are_kept_and_only_download(empty, tmp_path):
     assert answer.headers["content-disposition"] == "attachment"
     assert client.delete(f"/api/files/{SHARED}").status_code == 204
     assert client.get(f"/api/files/{SHARED}").status_code == 404
+
+
+@needs_db
+def test_a_photo_from_the_phone_reaches_the_look(empty, tmp_path):
+    """Without a key for a service it says why. The door must let the picture itself through."""
+    page = signed_in(tmp_path)
+    photo = {"content": b"\xff\xd8\xff" + b"0" * 900_000, "headers": {"content-type": "image/jpeg"}}
+    answer = page.post("/api/see", **photo)
+    assert answer.status_code == 502 and "pictures" in answer.json()["reason"]

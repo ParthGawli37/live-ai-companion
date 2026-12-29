@@ -1,7 +1,7 @@
 // Run with `node --test tests/call.test.mjs`. pytest runs it too when Node is installed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { captions, edges, naturalSeconds, playSpeed, soFar, takeSentences } from "../src/companion/static/speech.js";
+import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, takeSentences } from "../src/companion/static/speech.js";
 import { Turns } from "../src/companion/static/turns.js";
 import { TurnDetector, wav } from "../src/companion/static/vad.js";
 
@@ -130,4 +130,30 @@ test("a voice in a hurry is slowed to how fast people talk", () => {
 test("silence around the words does not count as talking", () => {
   const sound = new Float32Array(1000).fill(0.5, 200, 700);
   assert.deepEqual(edges(sound, 1000), [0.2, 0.7]);
+});
+
+test("a voice that fails for a moment is asked for again", async () => {
+  const answers = [];
+  globalThis.fetch = async () => {
+    const answer = answers.shift();
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  const no = (lasting) => Response.json({ reason: "no", lasting }, { status: 502 });
+  const yes = () => new Response("sound", { headers: { "X-Pace": "1.05" } });
+
+  answers.push(new TypeError("Failed to fetch"), no(false), yes());
+  assert.equal((await getSpeech("hi", "zed", { waits: [1, 1] })).pace, 1.05);
+
+  answers.push(no(true), yes());
+  await assert.rejects(getSpeech("hi", "zed", { waits: [1, 1] }), { message: "no", lasting: true });
+  assert.equal(answers.length, 1); // a missing key does not come back by itself
+
+  answers.unshift(new TypeError("Failed to fetch"));
+  await assert.rejects(getSpeech("hi", "zed"), { message: "The connection was lost" });
+
+  globalThis.fetch = (_, { signal }) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)));
+  const awake = setInterval(() => {}, 100); // Node would stop before the time is up
+  await assert.rejects(getSpeech("hi", "zed", { limit: 5 }), { message: "The voice took too long" });
+  clearInterval(awake);
 });

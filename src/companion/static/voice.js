@@ -2,11 +2,12 @@
 //
 // A voice message is a normal message with `voice: { id, seconds, bars }` added. Its `text` is what
 // was said. The sound itself is kept in the browser's IndexedDB under `id`, because it is too big
-// for the storage the chats use. `voice.builtIn` marks one that this computer's own voice reads
-// out when it is played, because Fish Audio could not make it.
+// for the storage the chats use. `voice.builtIn` says why one has no sound: Fish Audio could not make
+// it yet. The page gets it later (see `isMissing`). With `voice.lasting` that won't help, for example
+// because there is no key, and this computer's own voice reads it out.
 import { fileForModel, fileLine } from "./files.js";
 import { el, plain } from "./format.js";
-import { captions, edges, naturalSeconds, playSpeed, spoken } from "./speech.js";
+import { captions, edges, getSpeech, naturalSeconds, playSpeed, spoken } from "./speech.js";
 import { openStore } from "./store.js";
 
 const BARS = 36;
@@ -131,23 +132,34 @@ export async function forget(messages) {
 
 // ---- Making and hearing ----
 
-// Has a personality say something. Falls back to this computer's voice, so it always works.
+const WAITS = [1500, 5000]; // before the second and third try
+let line = Promise.resolve(); // one at a time, because Fish Audio refuses many at once
+
+// Has a personality say something. Always gives a voice, but its sound may be missing.
 export async function makeVoice(text, personality, signal) {
   const words = spoken(text).slice(0, 2000);
   try {
-    const response = await fetch("/api/speak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: words, personality }),
-      signal,
-    });
-    if (!response.ok) throw new Error((await response.json()).reason);
-    return await keep(await response.blob(), { text: words, pace: Number(response.headers.get("X-Pace")) || 1 });
+    const turn = line.then(() => (signal?.throwIfAborted(), getSpeech(words, personality, { signal, waits: WAITS })));
+    line = turn.catch(() => {});
+    const { blob, pace } = await turn;
+    return await keep(blob, { text: words, pace });
   } catch (error) {
     if (signal?.aborted) throw error;
     const seconds = Math.max(1, captions(text).split(" ").length / 2.6);
-    return { id: crypto.randomUUID(), seconds, bars: [], builtIn: error.message };
+    return { id: crypto.randomUUID(), seconds, bars: [], builtIn: error.message, ...(error.lasting && { lasting: true }) };
   }
+}
+
+// Whether a message still has to get its sound.
+export const isMissing = ({ role, voice, text, deleted }) =>
+  Boolean(role === "assistant" && voice?.builtIn && !voice.lasting && text && !deleted);
+
+// Gets the sound a message is missing. Returns whether it has it now.
+export async function complete(message, personality) {
+  const before = message.voice;
+  const voice = await makeVoice(message.text, personality);
+  if (message.voice === before && playing?.id !== before.id) message.voice = voice;
+  return !message.voice.builtIn;
 }
 
 // What was said in a recorded message, or "" if no words could be made out.
@@ -194,6 +206,7 @@ async function play(message, from = 0) {
   const mine = (playing = { id: voice.id, part: from, stop() {} });
   draw(voice.id);
   const done = () => playing === mine && silence();
+  if (isMissing(message)) return done(); // its words are shown instead
   const blob = voice.builtIn ? null : await soundOf(voice.id).catch(() => null);
   if (playing !== mine) return;
   if (blob) {
@@ -240,15 +253,23 @@ function icon(path) {
   return holder.firstChild;
 }
 
-// The player that goes inside a message bubble.
-export function voiceBubble(message) {
+// The player that goes inside a message bubble. `again` gets a missing sound and returns whether
+// that worked.
+export function voiceBubble(message, again) {
+  const missing = isMissing(message);
   const { voice, text } = message;
   const node = el("div", "voice");
   node.dataset.voice = voice.id;
   const button = el("button", "play");
   button.type = "button";
   button.append(icon("M8 5v14l11-7z"), icon("M7 5v14M17 5v14"));
-  button.addEventListener("click", () => (playing?.id === voice.id ? silence() : play(message)));
+  button.addEventListener("click", async () => {
+    if (playing?.id === voice.id) return silence();
+    if (!missing || !again) return play(message);
+    button.disabled = true;
+    node.querySelector(".computer-voice").textContent = "Getting the voice…";
+    if (await again()) play(message);
+  });
   const bars = el("span", "bars");
   for (const height of voice.bars.length ? voice.bars : Array(BARS).fill(3)) {
     const bar = el("i");
@@ -264,7 +285,7 @@ export function voiceBubble(message) {
   node.append(button, bars, el("span", "length", length(lasts(message))));
   if (text) {
     const words = el("p", "words", captions(text));
-    words.hidden = !opened.has(voice.id);
+    words.hidden = !missing && !opened.has(voice.id);
     const toggle = el("button", "show-words", words.hidden ? "Show text" : "Hide text");
     toggle.type = "button";
     toggle.addEventListener("click", () => {
@@ -276,9 +297,9 @@ export function voiceBubble(message) {
     node.append(toggle, words);
   }
   if (voice.builtIn) {
-    const label = el("span", "computer-voice", "Computer voice");
-    label.title = voice.builtIn;
-    node.append(label);
+    const why = /fetch|network/i.test(voice.builtIn) ? "the connection was lost" : voice.builtIn.replace(/\.$/, ""); // the browser words it oddly
+    const label = missing ? `Their voice is missing: ${why}. Tap play to try again.` : `Computer voice: ${why}.`;
+    node.append(el("span", "computer-voice", label));
   }
   const holder = el("div");
   holder.append(node);

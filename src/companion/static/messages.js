@@ -93,9 +93,10 @@ export function unsend(message) {
 }
 
 // What a forwarded copy keeps. Your own words are not marked as someone else's.
-export const copyOf = ({ role, text, voice, forwarded }) => ({
+export const copyOf = ({ role, text, voice, file, forwarded }) => ({
   text,
   ...(voice && { voice: { ...voice } }),
+  ...(file && { file: { ...file } }),
   ...((role === "assistant" || forwarded) && { forwarded: true }),
 });
 

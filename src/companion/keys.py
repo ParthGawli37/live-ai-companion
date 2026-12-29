@@ -13,6 +13,16 @@ FISH = "FISH_API_KEY"
 # Used by calls whatever the routes are: label, variable name, name in Sentinel.
 CALL_KEYS = (("Groq", "GROQ_API_KEY", "groq"), ("Fish Audio", FISH, None))
 
+# Used to make pictures.
+CLOUDFLARE_ACCOUNT = "CLOUDFLARE_ACCOUNT_ID"
+CLOUDFLARE_TOKEN = "CLOUDFLARE_API_TOKEN"
+NVIDIA = "NVIDIA_API_KEY"  # comes with the routes
+PICTURE_KEYS = (
+    ("Cloudflare account", CLOUDFLARE_ACCOUNT, None),
+    ("Cloudflare", CLOUDFLARE_TOKEN, None),
+)
+SAVED_IN_APP = {FISH, CLOUDFLARE_ACCOUNT, CLOUDFLARE_TOKEN}
+
 
 def from_sentinel(name: str) -> str | None:
     """A key saved with `sentinel keys set`, from Windows Credential Manager."""
@@ -59,17 +69,17 @@ def gather(
     """Returns the keys by variable name, and where each one came from.
 
     The companion's own .env wins. After that the order matches Sentinel's: its saved keys, then
-    Windows environment variables. A Fish Audio key saved in Settings comes right after .env.
+    Windows environment variables. A key saved in the app's Settings comes right after .env.
     """
     keys: dict[str, str] = {}
     sources: dict[str, str] = {}
     wanted = [(r.label, r.key_env, r.sentinel_key) for r in settings.routes if r.key_env]
-    for label, key_env, saved_as in (*wanted, *CALL_KEYS):
+    for label, key_env, saved_as in (*wanted, *CALL_KEYS, *PICTURE_KEYS):
         if key_env in keys:
             continue
         places = (
             (".env", lambda name=key_env: dotenv.get(name)),
-            ("app", lambda name=key_env: from_app(name) if name == FISH else None),
+            ("app", lambda name=key_env: from_app(name) if name in SAVED_IN_APP else None),
             ("Sentinel", lambda name=saved_as: sentinel(name) if name else None),
             ("environment variable", lambda name=key_env: environ.get(name)),
         )

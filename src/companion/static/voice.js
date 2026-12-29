@@ -4,8 +4,10 @@
 // was said. The sound itself is kept in the browser's IndexedDB under `id`, because it is too big
 // for the storage the chats use. `voice.builtIn` marks one that this computer's own voice reads
 // out when it is played, because Fish Audio could not make it.
+import { fileForModel, fileLine } from "./files.js";
 import { el, plain } from "./format.js";
 import { captions, spoken } from "./speech.js";
+import { openStore } from "./store.js";
 
 const BARS = 36;
 const LONGEST = 5 * 60; // seconds
@@ -19,11 +21,17 @@ export function takeVoice(line) {
 }
 
 // The message as the model reads it.
-export const forModel = ({ text, voice }) =>
-  voice ? `[voice] ${text || "(You could not make out the words.)"}` : text;
+export function forModel(message) {
+  if (message.file) return fileForModel(message);
+  return message.voice ? `[voice] ${message.text || "(You could not make out the words.)"}` : message.text;
+}
 
-export const preview = ({ text, voice, deleted }) =>
-  deleted ? "You deleted this message" : voice ? `🎤 Voice message (${length(voice.seconds)})` : plain(text);
+export function preview(message) {
+  if (message.deleted) return "You deleted this message";
+  if (message.voice) return `🎤 Voice message (${length(message.voice.seconds)})`;
+  const text = plain(message.text);
+  return message.file ? fileLine({ ...message, text }) : text;
+}
 
 export function length(seconds) {
   const whole = Math.round(seconds);
@@ -43,25 +51,8 @@ export function loudnessBars(samples, count = BARS) {
 
 // ---- Saved sound ----
 
-let opening;
-
-function sounds(mode, act) {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("voice", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("sounds");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return opening.then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        const change = db.transaction("sounds", mode);
-        const request = act(change.objectStore("sounds"));
-        change.oncomplete = () => resolve(request?.result);
-        change.onerror = change.onabort = () => reject(change.error);
-      }),
-  );
-}
+const store = openStore("voice", ["sounds"]);
+const sounds = (mode, act) => store(mode, "sounds", act);
 
 // The online TalkVerse keeps the sounds too, so that your other devices can play them.
 const online = () => Boolean(globalThis.document?.documentElement.dataset.online);

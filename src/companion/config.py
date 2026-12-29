@@ -26,6 +26,8 @@ class Route:
     local: bool = False
     first_token_timeout: float = 10.0
     extra: dict[str, Any] = field(default_factory=dict)
+    picture_model: str | None = None  # the model there that can look at pictures
+    picture_extra: dict[str, Any] = field(default_factory=dict)
 
     def api_key(self, env: Mapping[str, str]) -> str | None:
         return (env.get(self.key_env) or "").strip() or None if self.key_env else None
@@ -45,6 +47,15 @@ class Voice:
 
 
 @dataclass(frozen=True)
+class Files:
+    """Settings for the pictures and documents in chats."""
+
+    cloudflare_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
+    nvidia_model: str = "black-forest-labs/flux-3-image-klein"
+    most_mb: int = 4  # the largest file that can be shared; Vercel takes 4.5 in one request
+
+
+@dataclass(frozen=True)
 class Settings:
     routes: tuple[Route, ...]
     system_prompt: str
@@ -54,6 +65,7 @@ class Settings:
     max_tokens: int = 1024
     history_chars: int = 12000
     voice: Voice = Voice()
+    files: Files = Files()
 
 
 @dataclass(frozen=True)
@@ -94,7 +106,10 @@ def load(path: Path) -> Settings:
     try:
         routes = tuple(Route(**r) for r in data.get("routes", []))
         settings = Settings(
-            routes=routes, voice=Voice(**data.get("voice", {})), **data.get("chat", {})
+            routes=routes,
+            voice=Voice(**data.get("voice", {})),
+            files=Files(**data.get("files", {})),
+            **data.get("chat", {}),
         )
     except TypeError as exc:
         raise ConfigError(f"{path} has a missing or misspelled setting: {exc}") from exc

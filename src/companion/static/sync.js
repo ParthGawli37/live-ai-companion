@@ -296,10 +296,12 @@ export async function signOut() {
   frozen = true;
   localStorage.clear();
   sessionStorage.clear();
-  await new Promise((done) => {
-    const gone = indexedDB.deleteDatabase("voice");
-    gone.onsuccess = gone.onerror = gone.onblocked = done;
-  });
+  for (const name of ["voice", "files"]) {
+    await new Promise((done) => {
+      const gone = indexedDB.deleteDatabase(name);
+      gone.onsuccess = gone.onerror = gone.onblocked = done;
+    });
+  }
   for (const name of (await globalThis.caches?.keys()) ?? []) await caches.delete(name);
   location.replace("/login");
 }

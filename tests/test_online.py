@@ -21,6 +21,7 @@ from companion.vault import Vault  # noqa: E402
 DB = os.environ.get("TALKVERSE_TEST_DB")
 SECRET = "correct horse battery"
 JPEG = b"\xff\xd8\xff" + b"0" * 50
+SHARED = "0b0f7a52-6d6a-4c43-9d0b-3c1d5a1f7e10"
 needs_db = pytest.mark.skipif(not DB, reason="TALKVERSE_TEST_DB is not set")
 
 
@@ -314,3 +315,19 @@ def test_an_old_login_is_renewed_but_not_while_signing_out(empty, tmp_path):
     client.cookies.set(COOKIE, old)
     assert "Max-Age=0" in client.post("/api/logout").headers["set-cookie"]
     assert len(client.post("/api/logout").headers.get_list("set-cookie")) <= 1
+
+
+@needs_db
+def test_shared_files_are_kept_and_only_download(empty, tmp_path):
+    client = signed_in(tmp_path)
+    page = b"<script>alert(1)</script>" + b"0" * 4_000_000
+    assert client.put(f"/api/files/{SHARED}", content=page).status_code == 204
+    assert client.put(f"/api/files/{SHARED}", content=b"0" * 4_300_000).status_code == 413
+    answer = serve(tmp_path).get(f"/api/files/{SHARED}")
+    assert answer.status_code == 401
+    answer = client.get(f"/api/files/{SHARED}")
+    assert answer.content == page
+    assert answer.headers["content-type"] == "application/octet-stream"
+    assert answer.headers["content-disposition"] == "attachment"
+    assert client.delete(f"/api/files/{SHARED}").status_code == 204
+    assert client.get(f"/api/files/{SHARED}").status_code == 404

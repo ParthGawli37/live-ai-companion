@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="bonds.css">
   <link rel="stylesheet" href="rewards.css">
   <link rel="stylesheet" href="cards.css">
+  <link rel="stylesheet" href="files.css">
 </head>
 <body>
   <svg hidden>
@@ -50,6 +51,10 @@
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16.5 4 20 7.5 8.5 19z"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h4l1.5-2.500h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.2"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M19.500 11.500l-7.700 7.700a5 5 0 0 1-7-7l8.200-8.200a3.300 3.300 0 0 1 4.700 4.700l-8.100 8.100a1.700 1.700 0 0 1-2.400-2.400l7.300-7.300"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10.500l5 5 5-5M5 19.500h14"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="6.500" cy="12" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.700 10.700l6.600-3.900M8.700 13.300l6.600 3.900"/></symbol>
+    <symbol id="i-picture" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="8.500" cy="9.800" r="1.500"/><path d="M4 17l5-4.500 3.500 3 3-2.500 5 4.500"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.500h-15zM10 21h4"/></symbol>
@@ -205,6 +210,7 @@
         <hr>
         <button type="button" class="item" data-go="replies"><svg aria-hidden="true"><use href="#i-bolt"/></svg><strong>Replies</strong><span>Which AI service answers</span></button>
         <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Everyone's voices, Fish Audio key</span></button>
+        <button type="button" class="item" data-go="pictures"><svg aria-hidden="true"><use href="#i-picture"/></svg><strong>Pictures</strong><span>Let them make pictures, free key</span></button>
         <button type="button" class="item" data-go="phone"><svg aria-hidden="true"><use href="#i-mobile"/></svg><strong>Use on your phone</strong><span data-online-text="Add it to your home screen, sign out">Send everything to your online TalkVerse</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
@@ -257,6 +263,28 @@
       </div>
     </section>
 
+    <section id="pictures" class="panel" aria-labelledby="pictures-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="pictures-title">Pictures</h1></header>
+      <div class="scroll page">
+        <p id="picture-state"></p>
+        <form id="picture-form" class="fields">
+          <label>Cloudflare Account ID<input id="picture-account" type="text" maxlength="200" autocomplete="off" spellcheck="false" required></label>
+          <label>Workers AI API token<input id="picture-token" type="password" maxlength="500" autocomplete="off" required></label>
+          <div class="buttons"><button id="picture-save" type="submit" class="main">Save</button><button id="picture-remove" type="button" class="plain" hidden>Remove key</button></div>
+        </form>
+        <p id="picture-hint" role="status"></p>
+        <h2>How to get the free key</h2>
+        <ol>
+          <li>Make a free account on <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>. It needs no card.</li>
+          <li>Open <strong>Workers AI</strong> in the menu there and choose <strong>Use REST API</strong>.</li>
+          <li>Choose <strong>Create a Workers AI API Token</strong>, then <strong>Create API Token</strong>, and copy it.</li>
+          <li>Copy the <strong>Account ID</strong> on the same page, and put both above.</li>
+        </ol>
+        <p>The free plan makes about 95 pictures a day and then stops until the next day, so it never costs anything. <span data-online-text="The key is kept encrypted in your online database,">The key is kept in this computer's protected place for passwords,</span> and only ever sent to Cloudflare.</p>
+        <p>They never make pictures of real people. Characters from films and shows appear as drawn cartoons.</p>
+      </div>
+    </section>
+
     <section id="phone" class="panel" aria-labelledby="phone-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="phone-title">Use on your phone</h1></header>
       <div id="move-here" class="scroll page">
@@ -271,7 +299,7 @@
           <p>Typing <kbd>talk</kbd> now opens <a id="move-link" target="_blank" rel="noopener"></a>. Open the same address on your phone and sign in.</p>
           <button id="move-stop" type="button" class="plain">Open this computer's copy again</button>
         </div>
-        <p>This sends your API keys, contacts, pictures, chats, voice messages and settings. What is already online is not replaced, except the keys. New messages in this copy do not go online by themselves.</p>
+        <p>This sends your API keys, contacts, pictures, chats, voice messages, shared files and settings. What is already online is not replaced, except the keys. New messages in this copy do not go online by themselves.</p>
       </div>
       <div id="move-online" class="scroll page">
         <h2>On your phone</h2>
@@ -388,8 +416,10 @@
     <div id="log" role="log" aria-label="Messages" tabindex="0"></div>
     <form id="composer">
       <div id="attached" hidden><div id="attached-to"></div><button id="attached-off" type="button" class="icon" aria-label="Cancel" title="Cancel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <div id="staged" role="group" aria-label="Files to send" hidden></div>
       <div id="emoji" hidden></div>
       <button id="open-emoji" type="button" class="icon" aria-label="Emoji" aria-expanded="false"><svg aria-hidden="true"><use href="#i-smile"/></svg></button>
+      <button id="attach" type="button" class="icon" aria-label="Attach a photo or document" title="Attach" aria-haspopup="menu"><svg aria-hidden="true"><use href="#i-clip"/></svg></button>
       <textarea id="input" rows="1" aria-label="Your message" placeholder="Type a message"></textarea>
       <button id="send" type="submit" aria-label="Send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       <button id="record" type="button" aria-label="Record a voice message" title="Record a voice message"><svg aria-hidden="true"><use href="#i-mic"/></svg></button>
@@ -428,6 +458,16 @@
     <h2 id="sure-title"></h2>
     <p id="sure-text"></p>
     <form method="dialog" class="buttons"><button value="" class="plain">Cancel</button><button id="sure-other" value="other" class="plain danger" hidden></button><button id="sure-yes" value="yes" class="main danger"></button></form>
+  </dialog>
+  <dialog id="file-viewer" aria-labelledby="file-name">
+    <header>
+      <button id="file-close" type="button" class="icon" aria-label="Close" title="Close"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div><h2 id="file-name"></h2><p id="file-about"></p></div>
+      <button id="file-open" type="button" class="plain" hidden>Open PDF</button>
+      <button id="file-share" type="button" class="icon" aria-label="Share to another app" title="Share to another app"><svg aria-hidden="true"><use href="#i-share"/></svg></button>
+      <button id="file-save" type="button" class="icon" aria-label="Save" title="Save"><svg aria-hidden="true"><use href="#i-save"/></svg></button>
+    </header>
+    <div id="file-body"></div>
   </dialog>
   <dialog id="viewer" aria-labelledby="viewer-name">
     <div id="viewer-bars" aria-hidden="true"></div>

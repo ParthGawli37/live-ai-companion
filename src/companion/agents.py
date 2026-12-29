@@ -105,6 +105,11 @@ HIDDEN = re.compile(
     r"[\s:]*([^\[\]\n]*)\]?",
     re.IGNORECASE,
 )
+# The same without its brackets, or with the words after them: "[remember] They live in Pune".
+BARE = re.compile(
+    r"^[\s*_({<`-]*bond\b[^\[\]\n]*\|\s*(?:trust|respect|compatibility|affection)\b", re.IGNORECASE
+)
+EMPTY = re.compile(r"\[\s*(remember|plan)[\s:]*\][\s:*_-]*([^\[\]\n]+)", re.IGNORECASE)
 QUIET = re.compile(r"^\W*quiet\W*$", re.IGNORECASE)
 NAMED = re.compile(r"^[\s*_\[]*([^:\n]{1,60}?)[\s*_\]]*:[*_]*\s*")
 
@@ -280,6 +285,9 @@ class Pen:
 
     def take(self, line: str) -> str:
         """What goes to the page of one whole line, if anything."""
+        if BARE.match(line):
+            line = f"[{line.strip(' *_(){}<>`-')}]"
+        line = EMPTY.sub(r"[\1 \2]", line)
         name = self._person.name
         # A feeling, memory or plan is signed, so that it stays with its owner.
         own = re.compile(rf"^{re.escape(name)}\s*:\s*")

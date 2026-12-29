@@ -5,7 +5,7 @@ import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail, un
 import { cannotSee, documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
-import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
+import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
 import { redrawReactors, showReactors, summary } from "./reactors.js";
 import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
@@ -1155,6 +1155,7 @@ async function reply(id, nudge = null) {
     if (members && text && marked === null) {
       text = freshStart(text, chat.log.filter((m) => m.by === by && m.text).slice(-3).map((m) => m.text));
     }
+    if (text && marked === null && !shared && saidBefore(text, by, chat.log)) return;
     if (marked === "") {
       voiceNext = turn;
       return;

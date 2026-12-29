@@ -345,6 +345,7 @@ def create_app(
                 extra.append(
                     "Your status updates showing now, which they can see: "
                     + " / ".join(f'"{post}"' for post in request.posted)
+                    + ". They are posted already, so never write a status in this chat."
                 )
             if request.together and person:
                 extra.append(

@@ -2,8 +2,8 @@
 <!-- The picture of static/icon-512.png, small enough for every shape a phone cuts icons into. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
-    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.75" android:scaleY="0.75">
-        <path android:fillColor="#221700" android:fillType="evenOdd"
-            android:pathData="M136,150h240a36,36 0,0 1,36 36v124a36,36 0,0 1,-36 36H236l-72,62v-62h-28a36,36 0,0 1,-36 -36V186a36,36 0,0 1,36 -36zM166,248a20,20 0,1 0,40 0a20,20 0,1 0,-40 0zM236,248a20,20 0,1 0,40 0a20,20 0,1 0,-40 0zM306,248a20,20 0,1 0,40 0a20,20 0,1 0,-40 0z" />
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.75" android:scaleY="0.75" android:translateY="-8">
+        <path android:fillColor="#ffffff" android:fillType="evenOdd"
+            android:pathData="M168,130H344a64,64 0,0 1,64 64V282a64,64 0,0 1,-32 55.4V414L296,346H168a64,64 0,0 1,-64 -64V194a64,64 0,0 1,64 -64zM146,179V213H177V301H211V213H242V179zM254,179L295,301H329L370,179H333L312,250L291,179z" />
     </group>
 </vector>

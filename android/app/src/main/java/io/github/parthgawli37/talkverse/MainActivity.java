@@ -49,7 +49,7 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/** Shows the online TalkVerse as an app. The page does everything; this asks where it is, once. */
+/** Shows the online TalkVerse as an app. The page does everything; this only has to know where it is. */
 public final class MainActivity extends Activity {
     private static final String ADDRESS = "address";
     private static final int MICROPHONE = 1;
@@ -70,7 +70,8 @@ public final class MainActivity extends Activity {
     }
 
     private String address() {
-        return saved().getString(ADDRESS, null);
+        String home = getString(R.string.home);
+        return saved().getString(ADDRESS, home.isEmpty() ? null : home);
     }
 
     @Override

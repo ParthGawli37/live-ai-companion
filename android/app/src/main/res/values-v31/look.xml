@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="App" parent="Base">
+        <!-- The logo is white, so it needs its green behind it while the app starts. -->
+        <item name="android:windowSplashScreenBackground">@color/logo</item>
+    </style>
+</resources>

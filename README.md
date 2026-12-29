@@ -56,7 +56,7 @@ The online copy follows the `main` branch. The server part is `src/companion/onl
 
 ### The Android app
 
-`android/` holds an app that opens your online TalkVerse. It asks for the address once, and after you sign in it has the same chats, settings and keys. It needs Android 10 or newer. To make the app file, install the [Android command line tools](https://developer.android.com/tools), set `ANDROID_HOME`, `TALKVERSE_KEYSTORE` and `TALKVERSE_KEYSTORE_PASSWORD`, raise `versionCode` in `android/app/build.gradle`, and run `./gradlew assembleRelease` there. Keep the signing key out of the project, and keep it safe: a phone only takes an update signed with the same one.
+`android/` holds an app that opens your online TalkVerse. The address is `home` in `android/app/src/main/res/values/words.xml` and can be changed in the app under **Settings, Use on your phone**. After you sign in it has the same chats, settings and keys. It needs Android 10 or newer. To make the app file, install the [Android command line tools](https://developer.android.com/tools), set `ANDROID_HOME`, `TALKVERSE_KEYSTORE` and `TALKVERSE_KEYSTORE_PASSWORD`, raise `versionCode` in `android/app/build.gradle`, and run `./gradlew assembleRelease` there. Keep the signing key out of the project, and keep it safe: a phone only takes an update signed with the same one.
 
 ## Or work from a copy of the project
 

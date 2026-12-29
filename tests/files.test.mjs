@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fileForModel, fileLine, kindOf, passages, sizeOf, splitShared, takeShared, toTakeIn } from "../src/companion/static/files.js";
+import { cannotSee, fileForModel, fileLine, kindOf, passages, sizeOf, splitShared, takeShared, toTakeIn } from "../src/companion/static/files.js";
 import { copyOf, unsend } from "../src/companion/static/messages.js";
 import { forModel, preview } from "../src/companion/static/voice.js";
 
@@ -66,7 +66,7 @@ test("a long document is cut to its start and what the question is about", () =>
 test("a picture nobody has seen is never something to guess about", () => {
   for (const file of [{ kind: "picture", name: "a.jpg" }, { kind: "picture", name: "a.jpg", unread: "Groq: free limit reached." }]) {
     const read = forModel({ role: "user", text: "me", file });
-    assert.match(read, /You have not seen it .*never guess\) me$/);
+    assert.match(read, /You have not seen it .*never guess\)$/);
     assert.doesNotMatch(read, /Groq/);
   }
 });
@@ -81,4 +81,8 @@ test("a picture that was not seen is looked at again, but not forever", () => {
   assert.equal(toTakeIn([photo({ seen: "A dog." }), reply]).length, 0);
   assert.equal(toTakeIn([photo(), ...Array(30).fill(reply)]).length, 0);
   assert.equal(toTakeIn([reply, photo({ unread: "x", tries: 9 })]).length, 1);
+});
+
+test("what they say about an unseen picture says that it is unseen", () => {
+  for (const roll of [0, 0.3, 0.6, 0.99]) assert.match(cannotSee(roll), /can't see|isn't opening|can't open|didn't come through/);
 });

@@ -2,7 +2,7 @@ import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail, unseen } from "./file-view.js";
-import { documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
+import { cannotSee, documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
 import { CALM_FOR, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
@@ -12,6 +12,7 @@ import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { drawMeeting, halt, inMeeting, isRunning, pause, planMeeting, setUpMeetings, youSaid } from "./meeting.js";
+import "./route-keys.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles } from "./status.js";
 import { Turns } from "./turns.js";
@@ -1003,9 +1004,15 @@ async function lookAgain(id, message) {
   changed(id);
   await takeIn(message, { route: chosenRoute(), local: staysLocal() });
   making.delete(message);
-  toast(message.file.unread ? "They still can't see it" : "They can see it now. Ask them about it.");
   save();
   changed(id);
+  if (message.file?.unread) toast("They still can't see it");
+  else if (message.file) {
+    // Lets whoever is typing finish first. If you write meanwhile, that answer covers the picture too.
+    const last = chatOf(id).log.findLast((m) => m.role === "user");
+    while (runOf(id).typing) await sleep(400);
+    if (!inMeeting(id) && last === chatOf(id).log.findLast((m) => m.role === "user")) reply(id, "seen");
+  }
 }
 
 const MOST_FILES = 3; // in one reply, as each one takes a request or two
@@ -1199,6 +1206,24 @@ async function reply(id, nudge = null) {
   try {
     await hear(id, controller.signal);
     said = newWords(id);
+    const before = historyOf(id);
+    if (!nudge) {
+      const asked = waiting(id).filter((m) => !m.deleted);
+      const unseen = asked.filter((m) => m.file?.kind === "picture" && !m.file.seen);
+      if (unseen.length) {
+        const to = membersOf(id).find((p) => p.id === unseen.at(-1).quote?.by);
+        const by = members && (to ?? membersOf(id)[Math.floor(Math.random() * membersOf(id).length)]).id;
+        await say({ by: by || undefined, to: members ? "you" : undefined, text: cannotSee() });
+        if (controller.signal.aborted) return;
+        // Whatever else was written still gets an answer.
+        if (unseen.length === asked.length) {
+          run.controller = null;
+          run.typing = false;
+          return changed(id);
+        }
+        said = asked.filter((m) => m.text && !m.forwarded && !unseen.includes(m)).map((m) => m.text).join("\n");
+      }
+    }
     if (members) {
       const asked = waiting(id).filter((m) => !m.deleted);
       const last = asked.at(-1);
@@ -1213,7 +1238,7 @@ async function reply(id, nudge = null) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: historyOf(id),
+        messages: before,
         route: chosenRoute(),
         ...answering(id),
         nudge,
@@ -2067,7 +2092,7 @@ async function start() {
     notice(
       ONLINE
         ? "No API keys here yet. On your computer, type talk --here, then open Settings, Use on your phone, and press Send."
-        : "No API keys found, so only the model on this computer can answer. Save a key in Sentinel, then restart.",
+        : "No API keys found, so only the model on this computer can answer. Put a key in under Settings, Replies.",
     );
   }
 }

@@ -76,8 +76,11 @@ export function fileForModel({ role, text, file }) {
   const what = kind === "picture" ? "a picture" : `${kind === "document" ? "the document" : `the ${kind} file`} "${name}"`;
   let note = `I sent ${what}`;
   // Without this they make up what it shows. The reason is for you, on the message.
-  if (kind === "picture" && !seen) note += ", but it did not open for you. You have not seen it and don't know what it shows: say so, never guess";
-  else if (unread) note += `, but you could not open it: ${unread}`;
+  if (kind === "picture" && !seen) {
+    // What was written with it, such as "how do I look?", would only make them pretend.
+    return `(${note}, but it did not open for you. You have not seen it and don't know what it shows: say so, never guess)`;
+  }
+  if (unread) note += `, but you could not open it: ${unread}`;
   else if (kind === "picture") note += `. It shows: ${seen}`;
   else if (kind === "video") note += `. You can only see its name`;
   return `(${note})${text ? ` ${text}` : ""}`;
@@ -334,6 +337,16 @@ export async function takeIn(message, { route, local, signal }) {
     file.unread = error instanceof TypeError ? "there was no connection" : error.message;
   }
 }
+
+// What someone says about a picture they could not see. No model is asked, because one would make up
+// what it shows.
+const UNSEEN = [
+  "I can't see your picture, it won't open for me. Tap Try again under it?",
+  "Your picture isn't opening on my side, so I can't see it yet. Can you tap Try again?",
+  "Hmm, I can't open that picture. Try again under it, or tell me what's in it?",
+  "The picture didn't come through for me, so I can't say anything about it yet.",
+];
+export const cannotSee = (roll = Math.random()) => UNSEEN[Math.floor(roll * UNSEEN.length)];
 
 // ---- Making files ----
 

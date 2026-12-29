@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Callable, Collection, Mapping
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import replace
 from typing import Any
@@ -15,6 +15,10 @@ from companion.config import Route, Settings
 from companion.providers import Message, RouteError, stream_reply
 
 Event = dict[str, Any]
+
+
+def names(labels: Sequence[str]) -> str:
+    return " and ".join(filter(None, (", ".join(labels[:-1]), labels[-1])))
 
 
 class NoAnswer(Exception):
@@ -51,11 +55,35 @@ class Router:
         self._client = client
         self._env = env
         self._clock = clock
-        self._resting: dict[str, tuple[float, str]] = {}
+        # Until when, why, and with which key: another key is worth a try at once.
+        self._resting: dict[str, tuple[float, RouteError, str | None]] = {}
+
+    def _rest(self, route: Route) -> RouteError | None:
+        until, problem, key = self._resting.get(route.id, (0.0, None, None))
+        same = key == route.api_key(self._env)
+        return problem if same and until > self._clock() else None
 
     def _rest_reason(self, route: Route) -> str | None:
-        until, reason = self._resting.get(route.id, (0.0, ""))
-        return reason if until > self._clock() else None
+        problem = self._rest(route)
+        return problem and problem.reason
+
+    async def check(self, id: str, key: str | None = None) -> RouteError | None:
+        """Asks a route for a word, with another key if there is one. None when it works."""
+        route = next(r for r in self._settings.routes if r.id == id)
+        messages = [{"role": "user", "content": "Say ok."}]
+        key = key or route.api_key(self._env)
+        stream = stream_reply(self._client, route, key, messages, temperature=0, max_tokens=200)
+        try:
+            async with aclosing(stream), asyncio.timeout(20):
+                await anext(stream)
+        except StopAsyncIteration:
+            pass  # it answered, so the key is right
+        except TimeoutError:
+            return RouteError("too slow to start", 30)
+        except RouteError as exc:
+            return exc
+        self._resting.pop(id, None)
+        return None
 
     def status(self) -> list[Event]:
         return [
@@ -89,6 +117,19 @@ class Router:
             return [chosen]
         return [chosen, *(r for r in routes if r is not chosen)]
 
+    def _lookers(self, choice: str | None) -> list[Route]:
+        """The models that can look at pictures. They rest apart from the chat's models."""
+        return [
+            replace(
+                route,
+                id=f"{route.id}:pictures{i or ''}",
+                model=model,
+                extra=route.picture_extra,
+            )
+            for route in self._order(choice)
+            for i, model in enumerate(route.lookers())
+        ]
+
     async def reply(
         self,
         messages: list[Message],
@@ -117,28 +158,23 @@ class Router:
             shown = {"type": "image_url", "image_url": {"url": picture}}
             prompt[-1] = {"role": "user", "content": [question, shown]}
         failures: list[str] = []
-        for route in self._order(choice):
-            if not route.is_configured(self._env):
-                continue
-            if picture:
-                if not route.picture_model:
-                    continue
-                # Rests apart from the chat, which another model may still answer.
-                route = replace(
-                    route,
-                    id=f"{route.id}:pictures",
-                    model=route.picture_model,
-                    extra=route.picture_extra,
-                )
-            if route.id in skip:
+        refused: list[str] = []  # services that need another key
+        for route in self._lookers(choice) if picture else self._order(choice):
+            if not route.is_configured(self._env) or route.id in skip or route.label in refused:
                 continue
             # A route the person picked by hand is always tried, even if it failed recently.
-            by_hand = route.id.removesuffix(":pictures") == choice
-            if not by_hand and (reason := self._rest_reason(route)):
-                failures.append(f"{route.label}: {reason}")
+            by_hand = route.id.partition(":")[0] == choice
+            if not by_hand and (problem := self._rest(route)):
+                if problem.bad_key:
+                    refused.append(route.label)
+                else:
+                    failures.append(f"{route.label}: {problem.reason}")
                 continue
 
             speaking = False
+            waits = route.first_token_timeout * patience
+            if picture and route.picture_timeout:
+                waits = route.picture_timeout
             stream = stream_reply(
                 self._client,
                 route,
@@ -150,7 +186,7 @@ class Router:
             try:
                 async with aclosing(stream):
                     try:
-                        async with asyncio.timeout(route.first_token_timeout * patience):
+                        async with asyncio.timeout(waits):
                             first = await anext(stream)
                     except TimeoutError:
                         raise RouteError("too slow to start", 30) from None
@@ -171,7 +207,8 @@ class Router:
                 yield {"type": "done"}
                 return
             except RouteError as exc:
-                self._resting[route.id] = (self._clock() + exc.cooldown, exc.reason)
+                until = self._clock() + exc.cooldown
+                self._resting[route.id] = (until, exc, route.api_key(self._env))
                 if speaking:
                     # Another model would not continue the same sentence, so stop honestly.
                     yield {
@@ -180,7 +217,10 @@ class Router:
                         "Send your message again to use another route.",
                     }
                     return
-                failures.append(f"{route.label}: {exc.reason}")
+                if exc.bad_key:
+                    refused.append(route.label)
+                else:
+                    failures.append(f"{route.label}: {exc.reason}")
                 yield {
                     "type": "switch",
                     "route": route.id,
@@ -188,15 +228,19 @@ class Router:
                     "reason": exc.reason,
                 }
 
+        if refused:
+            one = len(refused) == 1
+            failures.append(
+                f"{names(refused)} refused {'its key' if one else 'their keys'}. Put in "
+                f"{'a new one' if one else 'new ones'} in Settings, under Replies"
+            )
         if failures:
-            message = "Nothing could answer. " + ". ".join(failures) + "."
+            # The same service may have failed with each of its models.
+            message = "Nothing could answer. " + ". ".join(dict.fromkeys(failures)) + "."
         elif picture:
             message = "None of your services can look at pictures."
         else:
-            message = (
-                "No API keys found. Save one in Sentinel or add it to the .env file, "
-                "then restart the companion."
-            )
+            message = "No API keys found. Put one in under Settings, Replies, or in the .env file."
         yield {"type": "error", "message": message}
 
     async def answer(

@@ -390,3 +390,60 @@ def test_a_real_description_is_kept(monkeypatch, seen):
 def test_a_picture_nobody_can_describe_has_a_reason(monkeypatch):
     answer, asked = looking(monkeypatch, "I can't see the image.", "I can't view pictures.")
     assert answer.status_code == 502 and answer.json()["reason"] and len(asked) == 2
+
+
+def test_a_picture_is_made_small_before_it_is_looked_at(app):
+    from random import Random
+
+    noise = Image.frombytes("RGB", (1600, 1200), Random(1).randbytes(1600 * 1200 * 3))
+    out = io.BytesIO()
+    noise.resize((400, 300)).resize((1600, 1200)).save(out, "JPEG", quality=95)
+    services = Services("Noise.")
+    app(services).post("/api/see", content=out.getvalue(), headers={"content-type": "image/jpeg"})
+    sent = services.asked[0]["messages"][-1]["content"][1]["image_url"]["url"].split(",")[1]
+    small = base64.b64decode(sent)
+    assert len(small) < len(out.getvalue()) / 3 and max(Image.open(io.BytesIO(small)).size) <= 1280
+
+
+# ---- Keys of the services ----
+
+
+def keyed(monkeypatch, good):
+    """Two services that take only the key `good`, and a page to change them."""
+
+    def services(request):
+        if request.headers["authorization"] != f"Bearer {good}":
+            return httpx.Response(401, json={"error": {"message": "Invalid API Key"}})
+        return stream("A cat.")
+
+    monkeypatch.setattr(
+        "companion.server.httpx.AsyncClient",
+        lambda **kwargs: REAL(transport=httpx.MockTransport(services), **kwargs),
+    )
+    routes = [
+        Route(id=i, label=i.upper(), base_url=f"http://{i}.test/v1", model="m",
+              picture_model=["one", "two"], key_env=f"{i}_KEY") for i in ("a", "b")
+    ]  # fmt: skip
+    kept = {}
+    made = create_app(
+        Settings(tuple(routes), "be kind"), {"a_KEY": "x" * 30, "b_KEY": "y" * 30}, PEOPLE,
+        keep_key=lambda name, value: kept.update({name: value}) or True,
+    )  # fmt: skip
+    return TestClient(made, base_url="http://127.0.0.1"), kept
+
+
+def test_a_refused_key_is_named_and_can_be_replaced(monkeypatch):
+    good = "g" * 26 + "wxyz"
+    page, kept = keyed(monkeypatch, good)
+    photo = {"content": JPEG, "headers": {"content-type": "image/jpeg"}}
+    reason = page.post("/api/see", **photo).json()["reason"]
+    assert "A and B refused their keys. Put in new ones in Settings, under Replies" in reason
+    assert page.post("/api/route-keys/a/check", json={}).json() == {"problem": "key was refused"}
+    assert page.put("/api/route-keys/a", json={"key": "wrong-key-here"}).status_code == 422
+    assert not kept
+    saved = page.put("/api/route-keys/a", json={"key": f" {good} "})
+    assert saved.json()["ends"] == "wxyz" and good not in saved.text
+    assert kept == {"a_KEY": good}
+    assert page.post("/api/see", **photo).json() == {"seen": "A cat."}  # no rest with the new key
+    listed = page.get("/api/route-keys")
+    assert [k["saved"] for k in listed.json()] == [True, True] and good not in listed.text

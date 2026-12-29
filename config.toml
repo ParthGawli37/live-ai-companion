@@ -51,7 +51,7 @@ most_mb = 4
 # Routes are tried from top to bottom. Reorder, remove or add blocks freely: any service with an
 # OpenAI-compatible API works. A route with no key is skipped.
 # Keys come from .env, then the ones saved in Sentinel (sentinel_key), then environment variables.
-# `picture_model` is the model there that looks at pictures you send, if it is another one.
+# `picture_model` is the model there that looks at pictures you send, or a list to try in turn.
 # Free limits and model names change often. These were checked on 24 December 2026.
 # NVIDIA's picture model: 29 December 2026.
 
@@ -61,6 +61,7 @@ label = "Groq"
 base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-20b"
 key_env = "GROQ_API_KEY"
+key_page = "https://console.groq.com/keys"
 sentinel_key = "groq"
 first_token_timeout = 6
 extra = { reasoning_effort = "low", include_reasoning = false }
@@ -73,6 +74,7 @@ label = "Gemini"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 model = "gemini-3.5-flash-lite"
 key_env = "GEMINI_API_KEY"
+key_page = "https://aistudio.google.com/apikey"
 first_token_timeout = 8
 extra = { reasoning_effort = "low" }
 picture_model = "gemini-3.5-flash-lite"
@@ -84,10 +86,12 @@ label = "NVIDIA"
 base_url = "https://integrate.api.nvidia.com/v1"
 model = "nvidia/nemotron-3.5-lightning-30b-a3b"
 key_env = "NVIDIA_API_KEY"
+key_page = "https://build.nvidia.com/settings/api-keys"
 sentinel_key = "nim"
 first_token_timeout = 8
 extra = { chat_template_kwargs = { enable_thinking = false } }
-picture_model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+picture_model = ["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "nvidia/nemotron-3.5-super-vl-120b-a12b"]
+picture_timeout = 40
 picture_extra = { chat_template_kwargs = { enable_thinking = false } }
 
 [[routes]]
@@ -96,6 +100,7 @@ label = "OpenRouter"
 base_url = "https://openrouter.ai/api/v1"
 model = "openrouter/free"
 key_env = "OPENROUTER_API_KEY"
+key_page = "https://openrouter.ai/keys"
 sentinel_key = "openrouter"
 first_token_timeout = 12
 picture_model = "openrouter/free"

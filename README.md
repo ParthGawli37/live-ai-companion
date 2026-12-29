@@ -70,7 +70,7 @@ The chat opens at <http://127.0.0.1:8420>. Only your own computer can reach it.
 
 ## API keys
 
-Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automatically, whether you used `sentinel keys set` or `setx`. The companion prints which ones it found when it starts, never the keys themselves.
+Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automatically, whether you used `sentinel keys set` or `setx`. The companion prints which ones it found when it starts, never the keys themselves. **Settings, Replies** shows the last four characters of each key, checks whether it works, and takes a new one. A key saved there is used instead of the one in Sentinel, but not instead of one in `.env`. One saved there in the online copy stays when your computer sends everything again.
 
 To add Gemini, or to use a different key here, create a `.env` file (see `.env.example`) in the project folder, or in `.companion` if you use the one-word start. Keys in `.env` win over Sentinel's.
 

@@ -51,6 +51,7 @@ from companion.personalities import (
     read_all,
 )
 from companion.rewards import reward_routes
+from companion.route_keys import key_routes
 from companion.router import Router, recent
 from companion.sharing import SharedFile, documents_prompt, share_routes, sharing_prompt
 from companion.status import Post, status_routes
@@ -63,6 +64,8 @@ NUDGES = {
     "with a friend: one or two short messages, something specific to you. Never 'how can I help'.)",
     "quiet": "(They went quiet for a few minutes. Send one short, light message: a new thought, or "
     "something about what you were discussing. Never ask where they went or guilt them.)",
+    "seen": "(The picture they sent before did not open for you, and now it has: what it shows is "
+    "in brackets above. React to it, and to what they wrote with it, in one or two short lines.)",
     "call": "(The call has just connected and they are waiting to hear you, so you speak first. "
     "Say a short hello the way you would to a friend, then start the conversation with one "
     "specific thing: something on your mind, something from your earlier chats, or a question you "
@@ -76,6 +79,9 @@ GROUP_NUDGES = {
     "quiet": "(They haven't written for a moment. One of you writes one short line to them about "
     "something they said themselves, and another may add one. Leave the group's own jokes and side "
     "topics alone, bring up no odd new subject, and don't ask where they went.{theirs})",
+    "seen": "(The picture they sent before did not open for you all, and now it has: what it shows "
+    "is in brackets above. One of you reacts to it, and to what they wrote with it, in one short "
+    "line, and another may add one.)",
     "call": "(The group call has just connected and they are waiting to hear you, so you all speak "
     "first. One of you says a short hello and brings up something specific, and another one joins "
     "in. Two or three short spoken lines, with a way in for them. Never 'how can we help'.)",
@@ -113,7 +119,7 @@ class ChatRequest(BaseModel):
     together: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=12)
     ] = []
-    nudge: Literal["open", "quiet", "call"] | None = None
+    nudge: Literal["open", "quiet", "seen", "call"] | None = None
     calm: bool = False  # the person asked the group to talk less
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
@@ -136,6 +142,7 @@ def create_app(
     *,
     picture_source: str | None = None,
     keep_key: Callable[[str, str | None], bool] | None = None,
+    key_sources: Mapping[str, str] | None = None,
     extra: Sequence[APIRouter] = (),
     hosts: Sequence[str] = ("127.0.0.1", "localhost"),
 ) -> FastAPI:
@@ -356,6 +363,7 @@ def create_app(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
+    app.include_router(key_routes(settings, router, env, key_sources or {}, keep_key))
     library = Library(
         folders[-1].parent / "pictures" if folders else None,
         lambda: read_all(folders, include_deleted=True)[0],
@@ -456,6 +464,7 @@ def main() -> None:
                 places.personalities,
                 sources.get("Fish Audio"),
                 picture_source=sources.get("Cloudflare"),
+                key_sources=sources,
                 extra=[move_routes(mover)],
             ),
             host="127.0.0.1",

@@ -203,6 +203,13 @@ class Shelf:
         else:
             self._keys.pop(name, None)
 
+    def keep_own(self, name: str, value: str | None) -> bool:
+        """Keeps a key typed in here. One that a computer sends later does not replace it."""
+        if not self.keep_key(name, value):
+            return False
+        self._vault.put({f"own:{name}": b"1" if value else None})
+        return True
+
     def keep_key(self, name: str, value: str | None) -> bool:
         try:
             self._vault.put({f"key:{name}": self._lock.close(name, value) if value else None})
@@ -452,7 +459,9 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
     def take_keys(new: NewKeys) -> None:
         if not set(new.keys) <= key_names:
             raise HTTPException(422, "Unknown key")
-        if not all(shelf.keep_key(name, value) for name, value in new.keys.items()):
+        own = {name.removeprefix("own:") for name in vault.names("own:")}
+        sent = {name: value for name, value in new.keys.items() if name not in own}
+        if not all(shelf.keep_key(name, value) for name, value in sent.items()):
             raise HTTPException(503, "The keys could not be saved. Try again.")
 
     @api.put("/api/moved/file", status_code=204)
@@ -513,7 +522,7 @@ def make_app(
         places.personalities,
         "app",
         picture_source="app",
-        keep_key=shelf.keep_key,
+        keep_key=shelf.keep_own,
         extra=[online_routes(vault, lock, shelf, frozenset(names))],
         hosts=(),
     )

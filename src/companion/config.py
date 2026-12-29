@@ -26,8 +26,16 @@ class Route:
     local: bool = False
     first_token_timeout: float = 10.0
     extra: dict[str, Any] = field(default_factory=dict)
-    picture_model: str | None = None  # the model there that can look at pictures
+    # The model there that can look at pictures, or several to try in turn.
+    picture_model: str | list[str] | None = None
+    picture_timeout: float | None = None  # how long it may take to start, when it needs longer
     picture_extra: dict[str, Any] = field(default_factory=dict)
+
+    key_page: str = ""  # where to get a key
+
+    def lookers(self) -> list[str]:
+        one = self.picture_model
+        return [one] if isinstance(one, str) else list(one or [])
 
     def api_key(self, env: Mapping[str, str]) -> str | None:
         return (env.get(self.key_env) or "").strip() or None if self.key_env else None

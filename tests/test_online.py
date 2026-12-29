@@ -293,6 +293,23 @@ def test_everything_moves_from_the_computer(empty, tmp_path):
 
 
 @needs_db
+def test_keys_arrive_unchanged_and_one_typed_in_online_stays(empty, tmp_path):
+    client = signed_in(tmp_path / "server")
+    sent = {"GROQ_API_KEY": "gsk_from-computer+/=1234", "NVIDIA_API_KEY": "nvapi-from_computer5678"}
+    client.put("/api/moved/keys", json={"keys": sent})
+
+    def ends(page):
+        return {k["id"]: k["ends"] for k in page.get("/api/route-keys").json() if k["saved"]}
+
+    assert ends(client) == {"groq": "1234", "nvidia": "5678"}
+    # There is no way to the service from here, so the key is saved without knowing if it works.
+    typed = client.put("/api/route-keys/groq", json={"key": "gsk_typed-in-on-the-phone"}).json()
+    assert typed["problem"] and typed["ends"] == "hone"
+    client.put("/api/moved/keys", json={"keys": sent})
+    assert ends(signed_in(tmp_path / "other")) == {"groq": "hone", "nvidia": "5678"}
+
+
+@needs_db
 def test_pictures_saved_later_on_the_computer_show_online(empty, tmp_path):
     client = signed_in(tmp_path / "server")
     mover = mover_to(client, tmp_path)

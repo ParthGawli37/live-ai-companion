@@ -21,7 +21,6 @@ PICTURE_KEYS = (
     ("Cloudflare account", CLOUDFLARE_ACCOUNT, None),
     ("Cloudflare", CLOUDFLARE_TOKEN, None),
 )
-SAVED_IN_APP = {FISH, CLOUDFLARE_ACCOUNT, CLOUDFLARE_TOKEN}
 
 
 def from_sentinel(name: str) -> str | None:
@@ -79,7 +78,7 @@ def gather(
             continue
         places = (
             (".env", lambda name=key_env: dotenv.get(name)),
-            ("app", lambda name=key_env: from_app(name) if name in SAVED_IN_APP else None),
+            ("app", lambda name=key_env: from_app(name)),
             ("Sentinel", lambda name=saved_as: sentinel(name) if name else None),
             ("environment variable", lambda name=key_env: environ.get(name)),
         )

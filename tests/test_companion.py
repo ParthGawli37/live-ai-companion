@@ -102,6 +102,16 @@ def test_streams_from_the_first_route():
         (status(401), "key was refused"),
         (status(503), "service is having trouble"),
         (status(400), "request was rejected (400)"),
+        (
+            lambda r: httpx.Response(400, json=[{"error": {"message": "API key not valid. Pass"}}]),
+            "key was refused",
+        ),
+        (
+            lambda r: httpx.Response(
+                403, json={"error": {"message": "Access denied for gsk_abcdefghijklmnop12. Check"}}
+            ),
+            "access was refused (403: Access denied for … Check)",
+        ),
         (ok(), "sent an empty reply"),
         (
             lambda r: httpx.Response(200, text="data: nope\n\n"),

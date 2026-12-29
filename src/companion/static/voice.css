@@ -98,3 +98,13 @@
 .voice-card .rights[hidden] { display: none; }
 .voice-card .rights label { display: flex; gap: 0.5rem; align-items: center; }
 .voice-card .rights [type="radio"] { flex: none; accent-color: var(--lamp); }
+
+/* The keys in Settings, under Replies. */
+#route-keys { display: grid; gap: 0.9rem; padding: 0; list-style: none; }
+#route-keys li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+#route-keys li > span { display: grid; flex: 1; min-width: 9rem; }
+#route-keys small { color: var(--soft); }
+#route-keys form { flex-basis: 100%; }
+#route-keys .hint { overflow-wrap: anywhere; }
+#route-keys .hint[data-result="good"] { color: var(--lamp); font-weight: 600; }
+#route-keys .hint[data-result="bad"] { color: var(--alarm); font-weight: 600; }

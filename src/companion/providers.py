@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -14,10 +15,12 @@ Message = dict[str, Any]
 
 
 class RouteError(Exception):
-    """A route could not answer. `cooldown` is how long to leave it alone, in seconds."""
+    """A route could not answer. `cooldown` is how long to leave it alone, in seconds, and
+    `bad_key` says that only another key helps."""
 
-    def __init__(self, reason: str, cooldown: float) -> None:
+    def __init__(self, reason: str, cooldown: float, bad_key: bool = False) -> None:
         super().__init__(reason)
+        self.bad_key = bad_key
         self.reason = reason
         self.cooldown = cooldown
 
@@ -29,19 +32,37 @@ def _retry_after(response: httpx.Response) -> float:
         return 60.0
 
 
-def _http_error(response: httpx.Response, route: Route) -> RouteError:
+def _said(response: httpx.Response, api_key: str | None) -> str:
+    """What the service says is wrong, without anything that looks like a key."""
+    try:
+        body = response.json()
+        error = (body[0] if isinstance(body, list) else body)["error"]
+        text = str(error["message"] if isinstance(error, dict) else error)
+    except (ValueError, KeyError, IndexError, TypeError):
+        return ""
+    if api_key:
+        text = text.replace(api_key, "…")
+    text = re.sub(r"\S*[\w*-]{16,}\S*", "…", " ".join(text.split()))
+    return text[:120].rstrip(". ")
+
+
+def _http_error(response: httpx.Response, route: Route, api_key: str | None) -> RouteError:
     status = response.status_code
+    said = _said(response, api_key)
+    # Google answers 400 to a wrong key.
+    if status == 401 or (status == 400 and re.search(r"api.?key", said, re.IGNORECASE)):
+        return RouteError("key was refused", 600, bad_key=True)
+    if status == 403:
+        return RouteError(f"access was refused (403{f': {said}' if said else ''})", 600)
     if status == 429:
         return RouteError("free limit reached", _retry_after(response))
-    if status in (401, 403):
-        return RouteError("key was refused", 600)
     if status == 404:
         if route.local:
             return RouteError(f"model not installed, run: ollama pull {route.model}", 10)
         return RouteError(f"model {route.model} not found", 600)
     if status >= 500:
         return RouteError("service is having trouble", 30)
-    return RouteError(f"request was rejected ({status})", 60)
+    return RouteError(f"request was rejected ({status}{f': {said}' if said else ''})", 60)
 
 
 async def stream_reply(
@@ -67,7 +88,8 @@ async def stream_reply(
     try:
         async with client.stream("POST", url, json=body, headers=headers) as response:
             if response.status_code != 200:
-                raise _http_error(response, route)
+                await response.aread()
+                raise _http_error(response, route, api_key)
             async for line in response.aiter_lines():
                 if not line.startswith("data:"):
                     continue

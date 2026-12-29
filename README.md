@@ -131,7 +131,7 @@ Levels and memories are saved in your browser, like your chats. They are sent al
 
 ## Groups
 
-Press **New chat**, then **New group**, pick two to twenty personalities and give the group a name. There are no ready-made groups. They talk to each other as well as to you: they answer, quote and react to one another, and those with nothing to say stay quiet. If you go quiet with the group open, they carry on once without you after about half a minute. Say a name to ask one of them. Click the group's name at the top to change or delete it.
+Press **New chat**, then **New group**, pick two to twenty personalities and give the group a name. There are no ready-made groups. One or two of them answer, at the speed of someone typing on a phone, and the rest react or stay quiet. Tell them to stop or slow down and they wait for you, then stay calmer until you say "go on" or half a day has passed. If you go quiet with the group open, one of them may write once more after a few minutes. Say a name to ask one of them. Click the group's name at the top to change or delete it.
 
 The phone button in a group starts a group call. Everyone is on it, each with a voice of their own when Fish Audio has enough that fit, and the one speaking lights up.
 

@@ -8,6 +8,7 @@ import { el, icon } from "./format.js";
 import { groups } from "./groups.js";
 import { KINDS, MOST, begin, heard, next, took, wrapUp } from "./meeting-plan.js";
 import { toast } from "./panels.js";
+import { tidy } from "./manners.js";
 import { forModel, playThrough, silence } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -158,7 +159,7 @@ export async function goOn(id) {
       app.typing(id, false);
       took(session, step, turn);
       const message = {
-        role: "assistant", by: step.by, text: turn.text,
+        role: "assistant", by: step.by, text: tidy(turn.text, { voice: Boolean(voice) }),
         ...(turn.to && { to: turn.to }), ...(voice && { voice }),
         ...(step.act === "speech" && { talk: session.minds[step.by]?.title || session.topic }),
       };

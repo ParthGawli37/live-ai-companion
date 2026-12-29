@@ -5,6 +5,7 @@ import { titleOf } from "./bonds.js";
 import { drawCard, hiddenSide, lean } from "./cards.js";
 import { TOP, countOpen, momentAt, openedAt, pickMoments, rarity, fits, waiting } from "./earn.js";
 import { el, icon, plain } from "./format.js";
+import { takeNews } from "./news.js";
 import { go, iconButton, personRow, sure, toast } from "./panels.js";
 import { scene } from "./scenes.js";
 
@@ -19,13 +20,15 @@ const KEPT_ANSWERS = 50; // per power
 //   stories  { story, at, scenes: [{ text, choice }], text, choices, title }, with a title once it ended
 //   powers   { power, text, answer, at }
 //   things   { room, emoji, name, note, mine, say, at }
-const saved = (() => {
+function load() {
   try {
     return JSON.parse(localStorage.getItem("rewards")) ?? {};
   } catch {
     return {};
   }
-})();
+}
+const saved = load();
+takeNews("rewards", saved, load);
 let gives = {}; // what each person has, from the server
 let app = {}; // people(), draw(node, person), describe(person), route(), when(at), hue(id), best(id), lines(id), changed(id)
 
@@ -707,6 +710,7 @@ export async function startRewards(hooks) {
   box.setAttribute("aria-labelledby", "rewards-title");
   reveal.ariaLabel = "Your card";
   $("rewards-panel").addEventListener("shown", drawPanel);
+  document.addEventListener("news-taken", ({ detail }) => (detail.has("rewards") || detail.has("bonds")) && drawPanel());
   document.addEventListener("level", ({ detail: { person } }) => {
     drawPanel();
     app.changed(person.id);

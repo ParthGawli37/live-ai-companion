@@ -14,6 +14,7 @@ import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { drawMeeting, halt, inMeeting, isRunning, pause, planMeeting, setUpMeetings, youSaid } from "./meeting.js";
+import { takeNews } from "./news.js";
 import "./route-keys.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles } from "./status.js";
@@ -38,6 +39,7 @@ let routes = [];
 let current = null; // id of the open chat, or null when none is open
 let lastKey = 0;
 const chats = load();
+takeNews("chats", chats, load);
 const live = {}; // per chat: { timer, controller, typing } while a reply is on its way, `staged` files
 const making = new Set(); // messages whose picture or document is being made now
 
@@ -293,6 +295,7 @@ function drawContacts() {
   }
   const focused = document.activeElement?.closest("#contacts") && document.activeElement.dataset.person;
   $("contacts").replaceChildren(...nodes);
+  noteOpen();
   if (focused) $("contacts").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
   const unread = everyone.reduce((sum, p) => sum + unreadOf(p.id), 0);
   document.title = unread ? `(${unread}) ${APP}` : APP;
@@ -346,13 +349,15 @@ function newGroup() {
 // ---- Calls ----
 
 // The latest calls, newest first, as { id, at, ms }. A call that never connected has ms 0.
-const calls = (() => {
+function loadCalls() {
   try {
     return JSON.parse(localStorage.getItem("calls")) ?? [];
   } catch {
     return [];
   }
-})();
+}
+const calls = loadCalls();
+takeNews("calls", calls, loadCalls);
 
 function drawCalls() {
   const shown = calls.filter((c) => contactOf(c.id));
@@ -2004,14 +2009,55 @@ document.addEventListener("visibilitychange", () => {
   if (!editing) keepDraft();
   save();
 });
-// Your other device changed something, so the page is about to open again. Not in the middle of anything.
+// Your other device changed something, and it is about to be put in place. Not in the middle of anything.
 document.addEventListener("before-news", (event) => {
   const busy = Object.values(live).some((run) => run.typing || run.controller) || isRunning() || recording || editing || covered() || making.size || Object.values(live).some((run) => run.staged?.length);
   if (busy || ["person", "group", "profile"].includes(place())) return event.preventDefault();
   keepDraft();
   save();
-  if (current) sessionStorage.setItem("reopen", JSON.stringify([current, document.body.classList.contains("in-chat")]));
 });
+document.addEventListener("news-taken", ({ detail }) => {
+  const { scrollTop } = log;
+  if (current && !contactOf(current)) closeChat();
+  if (current && detail.has(`chats/${current}`)) {
+    const follow = nearBottom();
+    const draft = chatOf(current).draft ?? "";
+    // What you are writing right now stays.
+    if (document.activeElement !== input || !input.value.trim()) input.value = draft;
+    resize();
+    drawChat();
+    if (follow) toBottom();
+    else log.scrollTop = scrollTop;
+    seen();
+  }
+  if (drawer === "info" && current) drawInfo();
+  if (detail.has("route")) markRoute();
+  drawContacts();
+  drawCalls();
+  redrawReactors();
+  // Someone who was added on the other device.
+  if (Object.keys(chats).some((id) => !contactOf(id))) loadPeople().then(drawContacts, () => {});
+});
+
+// A phone can stop the page at any time, so it notes which chat is open. It does so after a moment, so
+// that a chat that cannot be opened is not opened again and again.
+const OPEN_AGAIN = 30 * 60_000;
+let noting = null;
+function noteOpen() {
+  clearTimeout(noting);
+  if (!TOUCH.matches) return;
+  if (!current) return localStorage.removeItem("open-chat");
+  noting = setTimeout(() => localStorage.setItem("open-chat", JSON.stringify([current, document.body.classList.contains("in-chat"), Date.now()])), 3000);
+}
+function wasOpen() {
+  try {
+    const [id, inChat, at] = JSON.parse(localStorage.getItem("open-chat")) ?? [];
+    localStorage.removeItem("open-chat");
+    return Date.now() - at < OPEN_AGAIN && contactOf(id) ? { id, inChat } : null;
+  } catch {
+    return null;
+  }
+}
 document.addEventListener("left-settings", seen);
 window.addEventListener("pagehide", () => {
   keepDraft();
@@ -2062,18 +2108,23 @@ export function escape() {
   return true;
 }
 
+function markRoute() {
+  const all = [...document.querySelectorAll("#routes input")];
+  const saved = localStorage.getItem("route") ?? "";
+  const chosen = all.find((radio) => !radio.disabled && radio.value === saved) ?? all[0];
+  if (chosen) chosen.checked = true;
+}
+
 function drawRoutes() {
   const choices = [{ id: "", label: "Automatic", model: "the first one that can answer", configured: true }, ...routes];
-  const saved = localStorage.getItem("route") ?? "";
   for (const r of choices) {
     const label = el("label");
     const radio = el("input");
     Object.assign(radio, { type: "radio", name: "route", value: r.id, disabled: !r.configured });
-    radio.checked = r.configured && r.id === saved;
     label.append(radio, `${r.label} `, el("small", "", r.configured ? r.model : `needs ${r.key_env}`));
     $("routes").append(label);
   }
-  if (!document.querySelector("#routes :checked")) document.querySelector("#routes input").checked = true;
+  markRoute();
   $("routes").addEventListener("change", () => localStorage.setItem("route", chosenRoute() ?? ""));
 }
 
@@ -2085,6 +2136,7 @@ function notice(text) {
 async function start() {
   const [cast, status] = await Promise.all([loadPeople(), fetch("/api/routes").then((r) => r.json())]);
   routes = status;
+  const open = TOUCH.matches && wasOpen(); // before anything is drawn, which notes what is open now
   drawRoutes();
   tidySounds();
   go("chats", { focus: false });
@@ -2118,11 +2170,9 @@ async function start() {
     },
   });
   if (!people.length) throw new Error("There are no personalities to talk to. Add one under New chat.");
-  const [open, inChat] = JSON.parse(sessionStorage.getItem("reopen") ?? "[]");
-  sessionStorage.removeItem("reopen");
-  if (open && contactOf(open)) {
-    openChat(open);
-    document.body.classList.toggle("in-chat", inChat);
+  if (open) {
+    openChat(open.id);
+    document.body.classList.toggle("in-chat", open.inChat);
   }
   setTimeout(() => workOutAll(people, minds), 6000);
   for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
@@ -2147,7 +2197,10 @@ start()
     fix.dataset.go = "repair";
     $("notices").append(fix);
   })
-  .finally(() => repair.started());
+  .finally(() => {
+    $("opening").remove();
+    repair.started();
+  });
 
 // For features that live in their own file, such as voice calls.
 export const chat = {

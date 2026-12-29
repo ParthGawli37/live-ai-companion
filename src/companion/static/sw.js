@@ -1,7 +1,12 @@
 // Lets the online TalkVerse open where there is no signal, with what this device already has.
 // Everything is fetched fresh first; the kept copy is only for when that fails or takes too long.
+// The app is many files that ask for each other, so once one of them was late while the app opens, the
+// others don't wait for the connection either.
 const KEPT = "talkverse-1";
-const PATIENCE = 4000;
+const PATIENCE = 2000;
+const OPENING = 15_000;
+let opened = 0; // when the page was last asked for
+let slow = false;
 const LISTS = ["/api/personalities", "/api/routes", "/api/rewards"];
 const PICTURES = ["/api/pictures/", "/api/cards/", "/api/library/"]; // their address changes with the picture
 
@@ -21,8 +26,12 @@ async function answer(request, picture) {
   const kept = await caches.match(request);
   if (!kept) return fresh(request);
   if (picture) return kept;
-  const late = new Promise((done) => setTimeout(done, PATIENCE, kept));
-  return Promise.race([fresh(request).catch(() => kept), late]);
+  if (request.mode === "navigate") [opened, slow] = [Date.now(), false];
+  const opening = Date.now() - opened < OPENING;
+  const news = fresh(request).catch(() => ((slow = true), kept));
+  if (opening && slow) return kept;
+  const late = new Promise((done) => setTimeout(() => done(null), PATIENCE));
+  return (await Promise.race([news, late])) ?? ((slow = true), kept);
 }
 
 self.addEventListener("fetch", (event) => {

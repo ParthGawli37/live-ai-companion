@@ -1,6 +1,7 @@
 // The Status tab: short updates that people post, which disappear after a day.
 import { addressOf, makeStatusPicture } from "./files.js";
 import { el } from "./format.js";
+import { takeNews } from "./news.js";
 import { personRow, toast } from "./panels.js";
 import { DAY, due, photosFor, pickPhoto, pictureFor } from "./schedule.js";
 import { on } from "./settings.js";
@@ -13,13 +14,15 @@ const REMEMBERED = 7 * DAY; // older posts are kept this long so nobody repeats 
 
 // { posts: [{ by, text, at, seen, photo, file }], handled: { key: time } }
 // `photo` is the id of a saved picture and `file` is a new one, as in a message (see files.js).
-const saved = (() => {
+function load() {
   try {
     return { posts: [], handled: {}, ...JSON.parse(localStorage.getItem("status")) };
   } catch {
     return { posts: [], handled: {} };
   }
-})();
+}
+const saved = load();
+takeNews("status", saved, load);
 let app = {}; // people(), draw(node, person), describe(person), route(), when(at), reply(post, text)
 let writing = false;
 let noNew = 0; // until when no new pictures are tried, because the last one failed
@@ -306,6 +309,7 @@ export function startStatus(hooks) {
   app = hooks;
   draw();
   $("status-panel").addEventListener("shown", draw);
+  document.addEventListener("news-taken", ({ detail }) => detail.has("status") && draw());
   $("statuses").addEventListener("change", () => {
     draw();
     post();

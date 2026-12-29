@@ -175,3 +175,29 @@ test("sending from the computer keeps its chats, also those the phone has opened
   await send(); // pressing it again changes nothing
   await check();
 });
+
+test("an answer that got lost is not news", async () => {
+  const online = server();
+  const phone = device({ chats: { nami: chat(message(1, "hi")) } });
+  await trade(phone.store, phone.synced, online.send);
+  phone.store.setItem("chats", JSON.stringify({ nami: chat(message(1, "hi"), message(2, "two")) }));
+  const lost = async (body) => {
+    await online.send(body);
+    throw new Error("lost");
+  };
+  await assert.rejects(trade(phone.store, phone.synced, lost));
+  assert.equal(await trade(phone.store, phone.synced, online.send), "same");
+  assert.deepEqual(changes(phone.store, phone.synced), []);
+});
+
+test("the open app is told what changed, once it is in place", async () => {
+  const online = server();
+  const laptop = device({ chats: { nami: chat(message(1, "hi")) }, theme: "dark" });
+  await trade(laptop.store, laptop.synced, online.send);
+  const phone = device();
+  const told = [];
+  const taken = (values) => told.push([[...values.keys()].sort(), phone.store.getItem("theme")]);
+  await trade(phone.store, phone.synced, online.send, () => true, combine, taken);
+  await trade(phone.store, phone.synced, online.send, () => true, combine, taken);
+  assert.deepEqual(told, [[["chats/nami", "theme"], "dark"]]);
+});

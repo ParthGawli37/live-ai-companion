@@ -174,9 +174,10 @@ export function batch(changed) {
 }
 
 // Trades until both sides have everything. `send` posts one request and returns the answer.
-// `ready` is asked before anything here is replaced. Returns "same", "changed" or "later".
+// `ready` is asked before anything here is replaced, and `taken` is told right after, before anything
+// else can happen. Returns "same", "changed" or "later".
 // `both` makes one value of two, when each side has its own.
-export async function trade(store, synced, send, ready = () => true, both = combine) {
+export async function trade(store, synced, send, ready = () => true, both = combine, taken = () => {}) {
   let result = "same";
   for (;;) {
     const changed = changes(store, synced);
@@ -187,18 +188,27 @@ export async function trade(store, synced, send, ready = () => true, both = comb
     }
     const news = answer.items.filter(({ name, rev }) => rev !== synced.items[name]?.[0]);
     if (news.length) {
-      // Not now. The number stays where it was, so the same news comes again next time.
-      if (result === "same" && !ready()) return "later";
-      const now = parts(store); // it may have changed while the request was out
-      const values = new Map();
-      for (const { name, value } of news) {
-        const mine = now.get(name) ?? null;
-        const touched = (mine === null ? "" : fingerprint(mine)) !== (synced.items[name]?.[1] ?? "");
-        values.set(name, touched ? both(name, value, mine) : value);
+      const wanted = () => {
+        const now = parts(store); // it may have changed while the request was out
+        const values = new Map();
+        for (const { name, value } of news) {
+          const mine = now.get(name) ?? null;
+          const touched = (mine === null ? "" : fingerprint(mine)) !== (synced.items[name]?.[1] ?? "");
+          const next = touched ? both(name, value, mine) : value;
+          // It is often our own, sent before with an answer that never arrived.
+          if (next !== mine) values.set(name, next);
+        }
+        return values;
+      };
+      if (wanted().size) {
+        // Not now. The number stays where it was, so the same news comes again next time.
+        if (!ready()) return "later";
+        const values = wanted();
+        put(store, values);
+        result = "changed";
+        taken(values);
       }
-      put(store, values);
       for (const { name, value, rev } of news) synced.items[name] = [rev, value === null ? "" : fingerprint(value)];
-      result = "changed";
     }
     synced.rev = Math.max(synced.rev, answer.rev);
     if (!answer.more && !changes(store, synced).length) return result;
@@ -217,7 +227,7 @@ const store = {
 const kept = new Set([...SPLIT, ...LISTS, ...PLAIN]);
 
 let synced = { rev: 0, items: {} };
-let frozen = false; // the page is about to open again with news, so what it still saves is old
+let frozen = false; // signed out, so nothing is saved or sent any more
 let timer = null;
 let running = null;
 let used = Date.now();
@@ -244,31 +254,31 @@ function soon(wait = WAIT) {
   timer = setTimeout(sync, wait);
 }
 
-// The app has old chats in its memory once something new came in, so the page opens again.
-function ready() {
-  if (!document.dispatchEvent(new Event("before-news", { cancelable: true }))) return false;
-  frozen = true;
-  return true;
+const ready = () => document.dispatchEvent(new Event("before-news", { cancelable: true }));
+
+// The app takes it in while it is open. See news.js.
+function taken(values) {
+  const names = [...values.keys()];
+  const detail = new Set([...names, ...names.map((name) => name.split("/")[0])]);
+  document.dispatchEvent(new CustomEvent("news", { detail }));
+  document.dispatchEvent(new CustomEvent("news-taken", { detail }));
 }
 
 function sync() {
   if (frozen) return running;
   clearTimeout(timer);
-  running ??= trade(store, synced, send, ready)
+  running ??= trade(store, synced, send, ready, combine, taken)
     .then((result) => {
       remember();
-      if (result === "changed") location.reload();
       if (result === "later") soon(5000);
     })
-    .catch(() => {
-      // No connection. The next look sends it. After news was half put in place, start afresh.
-      if (frozen) location.reload();
-    })
+    .catch(remember) // No connection. The next look sends it.
     .finally(() => (running = null));
   return running;
 }
 
-function follow() {
+// Runs when the app is there to take in news.
+export function keepInSync() {
   Storage.prototype.setItem = function (name, value) {
     if (this !== localStorage || !kept.has(name)) return setItem.call(this, name, value);
     if (frozen) return;
@@ -291,29 +301,29 @@ function follow() {
   setInterval(() => {
     if (!document.hidden && Date.now() - used < 5 * 60_000) sync();
   }, LOOK);
+  sync();
 }
 
-// Runs before the app. Resolves to whether this is the online TalkVerse. Fails when a device that has
-// nothing yet cannot get it.
+// Runs before the app. Resolves to whether this is the online TalkVerse. A device that was here before
+// opens with what it has, and what is new comes in after that. One that has nothing yet has to wait, and
+// this fails when it cannot get it.
 export async function openSync() {
   const before = parse(store.getItem("synced"));
   if (before?.items) synced = before;
   document.cookie = `zone=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
+  if (before) return true;
   let local = false;
   try {
     await trade(store, synced, async (body) => {
-      const answer = await send(body, before ? 7000 : 30_000);
+      const answer = await send(body, 30_000);
       if ((local = Boolean(answer.local))) throw new Error("Not the online TalkVerse");
       return answer;
     });
     remember();
   } catch (error) {
     if (local) return false;
-    // Without a connection the app opens with what this device has.
-    if (!before) throw error;
-    remember();
+    throw error;
   }
-  follow();
   return true;
 }
 

@@ -1,8 +1,9 @@
-// Opens the app. On the online TalkVerse your saved chats and settings are fetched first, because
-// the app reads them once, as it starts.
-import { openSync } from "./sync.js";
+// Opens the app. The first time on a device, your chats and settings from the online TalkVerse are
+// fetched before it.
+import { keepInSync, openSync } from "./sync.js";
 
-if (await openSync()) {
+const online = await openSync();
+if (online) {
   document.documentElement.dataset.online = "yes";
   // Some texts are only true for one of the two.
   for (const node of document.querySelectorAll("[data-online-text]")) node.textContent = node.dataset.onlineText;
@@ -13,3 +14,4 @@ await import("./app.js");
 await import("./call.js");
 await import("./phone.js");
 await import("./move.js");
+if (online) keepInSync();

@@ -8,6 +8,8 @@
 // In a group each starts with the name of whose it is, because nobody shares them. When a model leaves the line out, `guess` reads your
 // message with a few simple rules on this computer instead.
 
+import { takeNews } from "./news.js";
+
 export const PARTS = [
   ["trust", "Trust"],
   ["familiarity", "Familiarity"], // not scored by the model: it comes from talking and from memories
@@ -233,6 +235,7 @@ function load() {
 }
 
 const bonds = load();
+takeNews("bonds", bonds, load);
 
 function save() {
   try {

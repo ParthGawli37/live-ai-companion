@@ -1,12 +1,14 @@
 // The groups someone has made, and the panel to make or change one.
 // A group is a contact like any other, with `members`: the ids of the personalities in it.
 import { el, icon } from "./format.js";
+import { takeNews } from "./news.js";
 import { back, go, sure } from "./panels.js";
 
 const $ = (id) => document.getElementById(id);
 const MOST = 20; // the same limit as in groups.py
 
 export const groups = load();
+takeNews("groups", groups, load);
 
 function load() {
   try {

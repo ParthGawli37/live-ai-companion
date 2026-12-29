@@ -66,7 +66,8 @@ export function notify(title, text, picture, open) {
 
 // ---- You ----
 
-export const me = { name: read("my-name"), picture: read("my-picture") };
+const readMe = () => ({ name: read("my-name"), picture: read("my-picture") });
+export const me = readMe();
 let picture = me.picture;
 
 function drawMe() {
@@ -114,6 +115,16 @@ $("profile-form").addEventListener("submit", (event) => {
   drawMe();
 });
 drawMe();
+
+// Another device chose something else.
+document.addEventListener("news", () => {
+  for (const name of Object.keys(SWITCHES)) $(name).checked = on(name);
+  for (const name of ["theme", "text-size"]) $(name).value = read(name);
+  look();
+  Object.assign(me, readMe());
+  picture = me.picture;
+  drawMe();
+});
 
 // ---- Fixing problems ----
 

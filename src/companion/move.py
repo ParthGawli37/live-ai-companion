@@ -114,7 +114,9 @@ class Mover:
             await self.ask("PUT", "/api/moved/keys", json={"keys": keys})
         there = (await self.ask("GET", "/api/moved")).json()
         # What is online already may be newer.
-        files = {n: p for n, p in self._files().items() if n not in set(there["files"])}
+        # The lists of saved pictures always go, because the online copy adds what it does not have.
+        known = {n for n in there["files"] if not n.endswith("/library.json")}
+        files = {n: p for n, p in self._files().items() if n not in known}
         fits = [name for name, path in files.items() if path.stat().st_size <= MOST]
         pictures = [name for name in fits if files[name].suffix.lower() in IMAGES]
         others = [name for name in fits if name not in set(pictures)]

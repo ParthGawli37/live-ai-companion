@@ -36,6 +36,7 @@ from companion import clock
 from companion.config import find_places, load
 from companion.files import write
 from companion.keys import CALL_KEYS, PICTURE_KEYS
+from companion.library import merged
 from companion.server import STATIC, create_app
 from companion.vault import Vault
 
@@ -461,6 +462,10 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
         content = await request.body()
         if len(content) > MAX_FILE:
             raise HTTPException(413)
+        if name.startswith("pictures/") and name.endswith("/library.json"):
+            # Pictures saved on the phone stay, and those of the computer come with them.
+            if here := await run_in_threadpool(vault.get, f"file:{name}"):
+                content = merged(here, content)
         # The next request for a page gets it from the database, so many can come in quickly.
         await run_in_threadpool(vault.put, {f"file:{name}": content})
 

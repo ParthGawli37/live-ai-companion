@@ -13,7 +13,7 @@ import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
 import { drawMeeting, halt, inMeeting, isRunning, pause, planMeeting, setUpMeetings, youSaid } from "./meeting.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
-import { draw as drawUpdates, postPicture, showing, startStatus, statusFiles } from "./status.js";
+import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles } from "./status.js";
 import { Turns } from "./turns.js";
 import { setUpVoices, voiceCard } from "./voices.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
@@ -1729,7 +1729,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
-    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, route: chosenRoute }), voiceCard(p, staysLocal), ...cards);
+    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, postSaved, route: chosenRoute }), voiceCard(p, staysLocal), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");

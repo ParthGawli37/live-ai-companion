@@ -182,6 +182,18 @@ def share_routes(
             good=lambda text: bool(text) and not BLIND.match(text),
         )  # fmt: skip
 
+    async def find_drawing(person: str, route: str | None) -> None:
+        """Looks at one more saved picture, to make new ones after it if it is a drawing."""
+        picture = await run_in_threadpool(library.unchecked, person)
+        if not picture:
+            return
+        try:
+            saved = await run_in_threadpool(library.whole, person, picture)
+            clear = await painter.is_drawing(saved, route)
+            await run_in_threadpool(library.use_as_model, person, picture, clear)
+        except (NoAnswer, HTTPException, OSError):
+            pass  # another time
+
     @api.get("/sharing")
     def about() -> dict[str, Any]:
         return {"most": most, "kinds": list(KINDS), **painter.key_status()}
@@ -238,7 +250,10 @@ def share_routes(
             raise HTTPException(404)
         if router.is_local(new.route) or not painter.ready():
             return failed(CannotPaint("Pictures are off"))
-        like = await run_in_threadpool(library.model, person.id) if not person.is_real else None
+        like = None
+        if not person.is_real and painter.key_status()["cloudflare"]:  # the one that can use it
+            await find_drawing(person.id, new.route)
+            like = await run_in_threadpool(library.model, person.id)
         try:
             made, shows = await painter.paint(new.text, person, new.route, status=True, like=like)
         except CannotPaint as exc:

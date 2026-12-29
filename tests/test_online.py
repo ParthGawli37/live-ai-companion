@@ -1,6 +1,7 @@
 """The online copy against a real Postgres. Set TALKVERSE_TEST_DB to an empty database to run it."""
 
 import asyncio
+import json
 import os
 import re
 import time
@@ -289,6 +290,41 @@ def test_everything_moves_from_the_computer(empty, tmp_path):
     assert mover.address() is None
     client.post("/api/library/turn", json={})
     assert "zed" in {p["id"] for p in client.get("/api/personalities").json()["personalities"]}
+
+
+@needs_db
+def test_pictures_saved_later_on_the_computer_show_online(empty, tmp_path):
+    client = signed_in(tmp_path / "server")
+    mover = mover_to(client, tmp_path)
+    shelf = tmp_path / "home/pictures/zed"
+
+    def save(*ids):
+        for id in ids:
+            for name in (id, f"{id}-face"):
+                (shelf / f"{name}.jpg").write_bytes(JPEG)
+        pictures = [{"id": id, "use": "status"} for id in ids]
+        (shelf / "library.json").write_text(json.dumps({"pictures": pictures}))
+
+    async def move():
+        done = await mover.connect(Destination(address="talk.test", password=SECRET))
+        for name in done["first"] + done["pictures"] + done["last"]:
+            await mover.send_file(name)
+        await mover.close()
+
+    def online():
+        client.post("/api/library/turn", json={})
+        people = client.get("/api/personalities").json()["personalities"]
+        return next(p for p in people if p["id"] == "zed")["library"]["pictures"]
+
+    save("0a")
+    asyncio.run(move())
+    client.post("/api/library/turn", json={})
+    client.put("/api/library/zed/0a", json={"note": "from the phone"})
+    save("0a", "0b")
+    asyncio.run(move())
+    found = online()
+    assert [(p["id"], p["note"]) for p in found] == [("0a", "from the phone"), ("0b", "")]
+    assert all(client.get(p["whole"]).content == JPEG for p in found)
 
 
 def test_the_password_only_goes_to_talkverse(tmp_path):

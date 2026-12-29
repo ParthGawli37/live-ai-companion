@@ -747,4 +747,4 @@ html:not([data-app]) .in-app, [data-app] .in-chrome { display: none; }
 
 /* While the app opens. */
 #opening { position: fixed; inset: 0; z-index: 4; display: grid; place-content: center; background: var(--list); pointer-events: none; }
-#opening svg { width: 6rem; height: 6rem; }
+#opening svg { width: 6rem; height: 6rem; stroke: none; }

@@ -13,7 +13,7 @@
 #   pitch     "low", "medium" or "high"
 #   words     what to look for, the most important first
 #   style     how to say every line, given to Fish Audio as a direction. Keep it short.
-#   speed     0.5 to 2. Fish Audio's free model always speaks at 1, so this needs the paid one.
+#   speed     0.5 to 2. 1 is as fast as people usually talk. The page plays the sound that fast.
 #   avoid     people the voice must not be named after: actors who play the character
 #   voice_id  optional: one exact Fish Audio voice. It must be a designed one.
 

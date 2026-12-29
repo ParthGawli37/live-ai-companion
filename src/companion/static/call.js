@@ -3,7 +3,7 @@ import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
 import { el } from "./format.js";
-import { captions, soFar, spoken, takeSentences } from "./speech.js";
+import { captions, edges, naturalSeconds, playSpeed, soFar, spoken, takeSentences } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,11 @@ const screen = $("call-screen");
 let call = null;
 
 // ---- Speaking ----
+
+// People stop for a moment between sentences, and longer before someone else takes over.
+const PAUSE_MS = 400;
+const TURN_MS = 700;
+const BUILT_IN_SPEED = 0.85; // computer voices are in a hurry
 
 const NO_SOUND_MS = 5000;
 const NO_SOUND = "No sound is coming out. Check which speaker or headphones your computer uses.";
@@ -23,6 +28,8 @@ class Speaker {
     this.useFish = true;
     this.voices = {};
     this.paused = false;
+    this.pace = {}; // how fast each person has talked so far
+    this.quietEnd = 0; // seconds of silence at the end of the last sound
     // The same kind of player as voice messages have. A moment of silence unlocks it for the call.
     this.player = new Audio(URL.createObjectURL(new Blob([wav(new Float32Array(1600))], { type: "audio/wav" })));
     this.player.play().catch(() => {});
@@ -52,9 +59,10 @@ class Speaker {
         });
         if (!response.ok) throw new Error((await response.json()).reason);
         const sound = await response.blob();
+        const pace = await this.measure(sound, text, by, Number(response.headers.get("X-Pace")) || 1);
         return async (heard) => {
           try {
-            await this.playSound(sound, signal, heard);
+            await this.playSound(sound, pace, signal, heard);
           } catch {
             if (signal.aborted) return;
             this.useFish = false;
@@ -71,16 +79,36 @@ class Speaker {
     return (heard) => this.playBuiltIn(captions(text), by, signal, heard);
   }
 
-  async playSound(sound, signal, heard) {
+  // The speed this sentence needs to come out as fast as a person talks. It goes by everything they
+  // said in this call, so they don't change speed from one sentence to the next.
+  async measure(sound, text, by, own) {
+    let from, to, whole;
+    try {
+      const buffer = await this.output.decodeAudioData(await sound.arrayBuffer());
+      [from, to] = edges(buffer.getChannelData(0), buffer.sampleRate);
+      whole = buffer.duration;
+    } catch {
+      return { speed: 1, quietEnd: 0 }; // playing it says what is wrong
+    }
+    const sum = (this.pace[by] ??= { seconds: 1.3, natural: 1.5 }); // a guess that soon counts for little
+    sum.seconds += to - from;
+    sum.natural += naturalSeconds(text, own);
+    const speed = playSpeed(sum.seconds, sum.natural);
+    return { speed, quietEnd: (whole - to) / speed };
+  }
+
+  async playSound(sound, { speed, quietEnd }, signal, heard) {
+    this.quietEnd = quietEnd;
     if (!this.refused) {
-      if (await this.playFile(sound, signal, heard)) return;
-      this.refused = true; // some strict browsers still allow the other way
+      if (await this.playFile(sound, speed, signal, heard)) return;
+      // Some strict browsers still allow the other way, but it can't slow down without a deeper voice.
+      this.refused = true;
     }
     await this.playDecoded(sound, signal, heard);
   }
 
   // Returns false if the browser does not let this kind of player start.
-  async playFile(sound, signal, heard) {
+  async playFile(sound, speed, signal, heard) {
     const { player } = this;
     const url = URL.createObjectURL(sound);
     const done = new AbortController();
@@ -96,6 +124,8 @@ class Speaker {
       return await new Promise((resolve) => {
         const on = (type, act) => player.addEventListener(type, act, { signal: done.signal });
         player.src = url;
+        player.preservesPitch = true;
+        player.defaultPlaybackRate = player.playbackRate = speed;
         on("ended", () => {
           heard(1);
           resolve(true);
@@ -176,6 +206,8 @@ class Speaker {
       let late;
       if (!window.speechSynthesis) return mute();
       const line = new SpeechSynthesisUtterance(text);
+      line.rate = BUILT_IN_SPEED;
+      this.quietEnd = 0;
       if (this.order.length > 1) this.disguise(line, this.order.indexOf(by));
       let started = 0;
       let timer;
@@ -188,7 +220,7 @@ class Speaker {
         clearTimeout(late);
         started = Date.now();
         // Not every voice tells which word it is at, so this goes by the usual speed.
-        timer = setInterval(() => heard(Math.min(1, (Date.now() - started) / (text.length * 65))), 50);
+        timer = setInterval(() => heard(Math.min(1, (Date.now() - started) / (text.length * 65) * BUILT_IN_SPEED)), 50);
       };
       line.onend = () => {
         if (!signal.aborted) heard(1);
@@ -402,6 +434,7 @@ class Call {
     let ready = Promise.resolve();
     let problem = "";
     let clips = 0;
+    let last = null; // who spoke last, and when they were done
     const said = chat.newWords();
     const marks = new Marks(); // hidden lines, which are never spoken
 
@@ -417,6 +450,11 @@ class Call {
       playing = playing.then(async () => {
         const play = await clip;
         await this.settled;
+        if (last) {
+          const pause = (last.by === by ? PAUSE_MS : TURN_MS) - this.speaker.quietEnd * 1000;
+          const wait = pause - (Date.now() - last.at);
+          if (wait > 0) await new Promise((go) => setTimeout(go, wait));
+        }
         while (this.talking || this.working) await new Promise((go) => this.waiting.push(go));
         if (signal.aborted) return;
         // The words appear with the voice, so nothing is shown before it can be heard.
@@ -433,6 +471,7 @@ class Call {
           }
           $("call-them").textContent = before + soFar(captions(text), part);
         });
+        last = { by, at: Date.now() };
       });
       playing.catch(() => {});
     };

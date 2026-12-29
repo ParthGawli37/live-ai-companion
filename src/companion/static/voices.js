@@ -2,7 +2,7 @@
 import { el } from "./format.js";
 import { go, sure, toast } from "./panels.js";
 import { asTable, kind, sharing, state } from "./voice-list.js";
-import { silence } from "./voice.js";
+import { silence, speedFor } from "./voice.js";
 
 const LOCAL = "Voices are made online. Pick another option than This computer in Settings, under Replies.";
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,10 @@ async function send(method, path, body) {
     throw new Error("The app is not running. Start it again.");
   }
   if (response.status === 204) return null;
-  if (response.ok && response.headers.get("content-type") === "audio/mpeg") return response.blob();
+  if (response.ok && response.headers.get("content-type") === "audio/mpeg") {
+    const said = decodeURIComponent(response.headers.get("X-Said") ?? "");
+    return { blob: await response.blob(), said: { text: said, pace: Number(response.headers.get("X-Pace")) || 1 } };
+  }
   const answer = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(answer.reason ? `${answer.reason}.` : "That did not work. Try again."), { answer });
   return answer;
@@ -32,11 +35,16 @@ const RIGHTS = {
 
 let playing = null;
 
-function play(blob) {
+// At the speed they have in calls and voice messages.
+async function play({ blob, said }) {
+  const context = new OfflineAudioContext(1, 1, 16000);
+  const speed = await blob.arrayBuffer().then((data) => context.decodeAudioData(data)).then((sound) => speedFor(sound, said), () => 1);
   silence();
   playing?.pause();
   const url = URL.createObjectURL(blob);
   playing = new Audio(url);
+  playing.preservesPitch = true;
+  playing.defaultPlaybackRate = playing.playbackRate = speed;
   playing.addEventListener("ended", () => URL.revokeObjectURL(url));
   return playing.play();
 }

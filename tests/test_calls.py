@@ -635,3 +635,10 @@ def test_page_logic(name):
         ["node", "--test", ROOT / "tests" / f"{name}.test.mjs"], capture_output=True, text=True
     )
     assert done.returncode == 0, done.stdout
+
+
+def test_the_page_is_told_how_fast_each_person_talks(call):
+    page, _ = call({"/model": library(voice("a", "Asha", ["female"])), "/v1/tts": mp3})
+    assert page.post("/api/speak", json=SAY).headers["x-pace"] == "1"
+    tried = page.post("/api/voices/zed/test", json={"voice": ""})
+    assert tried.headers["x-said"].startswith("Hey%2C%20it%27s%20")

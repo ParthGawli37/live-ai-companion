@@ -32,3 +32,37 @@ export function soFar(text, part) {
   const words = text.split(" ");
   return words.slice(0, Math.max(1, Math.ceil(words.length * part))).join(" ");
 }
+
+// ---- Speed ----
+
+// People say about four syllables a second when they talk to each other. The voices are often
+// faster, and Fish Audio's free model has no setting for it, so the page plays them slower.
+const SYLLABLES = 4.1;
+const SLOWEST = 0.75; // any slower and it sounds stretched
+
+// Vowels in a row are one syllable. In scripts such as Hindi's, a letter is about one.
+const syllables = (text) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").match(/[aeiouy]+|\p{Lo}|\d/giu)?.length ?? 0;
+
+// How many seconds a person would take to say this. `pace` is their own: 1.1 talks a bit faster.
+export function naturalSeconds(text, pace = 1) {
+  const count = (pattern) => text.match(pattern)?.length ?? 0;
+  const sounds = count(/\[[^\]]*\]/g); // such as [laughs]
+  const words = captions(text);
+  const stops = words.match(/[.!?…]+(?=\s)/g)?.length ?? 0;
+  const commas = words.match(/[,;:](?=\s)/g)?.length ?? 0;
+  return (syllables(words) / SYLLABLES + 0.4 * stops + 0.15 * commas + 0.7 * sounds) / pace;
+}
+
+// The speed to play a sound at, so that `seconds` of it become as long as a person would take.
+export const playSpeed = (seconds, natural) => Math.max(SLOWEST, Math.min(1, seconds / (natural || seconds)));
+
+// Where the talking in a sound starts and ends, in seconds, without the silence around it.
+export function edges(samples, rate) {
+  const loudest = samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  const isSound = (x) => Math.abs(x) > loudest * 0.03;
+  const from = samples.findIndex(isSound);
+  let to = samples.length;
+  while (to > from && !isSound(samples[to - 1])) to -= 1;
+  return from < 0 ? [0, samples.length / rate] : [from / rate, to / rate];
+}

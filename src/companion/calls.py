@@ -582,6 +582,10 @@ class Caller:
             raise CallError("The key could not be removed")
         self._keys.pop(key_store.FISH, None)
 
+    def pace(self, person: Personality) -> dict[str, str]:
+        """How fast they talk, 1 being usual. The page plays the sound at that speed."""
+        return {"X-Pace": f"{self._profile(person).speed:g}"}
+
     async def _get(
         self, path: str, params: Mapping[str, Any] | None = None, key: str | None = None
     ) -> httpx.Response:
@@ -726,7 +730,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
             audio = await caller.speak(request.text, person)
         except CallError as exc:
             return failed(exc)
-        return StreamingResponse(audio, media_type="audio/mpeg")
+        return StreamingResponse(audio, media_type="audio/mpeg", headers=caller.pace(person))
 
     # Changes use PUT or DELETE, which browsers do not let other websites send here.
 
@@ -757,7 +761,8 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
             audio = await caller.test(person, pasted)
         except CallError as exc:
             return failed(exc)
-        return StreamingResponse(audio, media_type="audio/mpeg")
+        headers = {**caller.pace(person), "X-Said": quote(test_line(person))}
+        return StreamingResponse(audio, media_type="audio/mpeg", headers=headers)
 
     @api.delete("/voices/{id}", status_code=204)
     def unchoose(id: str) -> None:

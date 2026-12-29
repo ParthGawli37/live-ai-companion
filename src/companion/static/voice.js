@@ -6,7 +6,7 @@
 // out when it is played, because Fish Audio could not make it.
 import { fileForModel, fileLine } from "./files.js";
 import { el, plain } from "./format.js";
-import { captions, spoken } from "./speech.js";
+import { captions, edges, naturalSeconds, playSpeed, spoken } from "./speech.js";
 import { openStore } from "./store.js";
 
 const BARS = 36;
@@ -28,10 +28,21 @@ export function forModel(message) {
 
 export function preview(message) {
   if (message.deleted) return "You deleted this message";
-  if (message.voice) return `🎤 Voice message (${length(message.voice.seconds)})`;
+  if (message.voice) return `🎤 Voice message (${length(lasts(message))})`;
   const text = plain(message.text);
   return message.file ? fileLine({ ...message, text }) : text;
 }
+
+// Voices from Fish Audio are slowed down to how fast people talk. A recording of yours is not.
+const speedOf = ({ text, role, voice }) =>
+  voice.speed ?? (role !== "assistant" || voice.builtIn ? 1 : playSpeed(voice.seconds, naturalSeconds(text ?? "")));
+
+export function speedFor(sound, { text, pace }) {
+  const [from, to] = edges(sound.getChannelData(0), sound.sampleRate);
+  return playSpeed(to - from, naturalSeconds(text, pace));
+}
+
+const lasts = (message) => message.voice.seconds / speedOf(message);
 
 export function length(seconds) {
   const whole = Math.round(seconds);
@@ -95,7 +106,8 @@ async function soundOf(id) {
   return found;
 }
 
-async function keep(blob) {
+// `said` is given for a voice from Fish Audio: the words and the pace of the person.
+async function keep(blob, said) {
   const context = new OfflineAudioContext(1, 1, 16000);
   const sound = await context.decodeAudioData(await blob.arrayBuffer());
   const id = crypto.randomUUID();
@@ -104,7 +116,8 @@ async function keep(blob) {
     setUnsent([...unsent(), id]);
     share(id, blob).catch(() => {}); // tried again when the app opens or the signal is back
   }
-  return { id, seconds: sound.duration, bars: loudnessBars(sound.getChannelData(0)) };
+  const voice = { id, seconds: sound.duration, bars: loudnessBars(sound.getChannelData(0)) };
+  return said ? { ...voice, speed: speedFor(sound, said) } : voice;
 }
 
 // Deletes the sound of messages that are gone. Takes every message that still exists.
@@ -120,15 +133,16 @@ export async function forget(messages) {
 
 // Has a personality say something. Falls back to this computer's voice, so it always works.
 export async function makeVoice(text, personality, signal) {
+  const words = spoken(text).slice(0, 2000);
   try {
     const response = await fetch("/api/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: spoken(text).slice(0, 2000), personality }),
+      body: JSON.stringify({ text: words, personality }),
       signal,
     });
     if (!response.ok) throw new Error((await response.json()).reason);
-    return await keep(await response.blob());
+    return await keep(await response.blob(), { text: words, pace: Number(response.headers.get("X-Pace")) || 1 });
   } catch (error) {
     if (signal?.aborted) throw error;
     const seconds = Math.max(1, captions(text).split(" ").length / 2.6);
@@ -174,7 +188,8 @@ export function silence() {
   if (last) draw(last.id);
 }
 
-async function play({ text, role, voice }, from = 0) {
+async function play(message, from = 0) {
+  const { text, role, voice } = message;
   silence();
   const mine = (playing = { id: voice.id, part: from, stop() {} });
   draw(voice.id);
@@ -188,11 +203,14 @@ async function play({ text, role, voice }, from = 0) {
       URL.revokeObjectURL(url);
     };
     audio.src = url;
+    audio.preservesPitch = true;
+    audio.defaultPlaybackRate = audio.playbackRate = speedOf(message);
     audio.onended = audio.onerror = done;
     audio.currentTime = from * voice.seconds;
     audio.play().catch(done);
   } else if (role === "assistant" && window.speechSynthesis) {
     const line = new SpeechSynthesisUtterance(captions(text));
+    line.rate = 0.85;
     line.onend = line.onerror = done;
     mine.stop = () => speechSynthesis.cancel();
     speechSynthesis.speak(line);
@@ -243,7 +261,7 @@ export function voiceBubble(message) {
       play(message, Math.max(0, Math.min(0.99, (event.clientX - left) / width)));
     });
   }
-  node.append(button, bars, el("span", "length", length(voice.seconds)));
+  node.append(button, bars, el("span", "length", length(lasts(message))));
   if (text) {
     const words = el("p", "words", captions(text));
     words.hidden = !opened.has(voice.id);

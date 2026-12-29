@@ -194,6 +194,13 @@ def test_a_plan_keeps_its_lines_and_copied_lines_are_dropped():
     assert copy.take("[react 😂]") == "Penny > Tony: [react 😂]\n"
 
 
+def test_hidden_lines_with_a_spoiled_form_are_still_hidden():
+    pen = Pen(scene(["tony", "penny"], user("x")), PEOPLE["tony"], [], "", whole=False)
+    assert pen.take("**bond ok | trust 1 respect 0**") == "[bond Tony: ok | trust 1 respect 0]\n"
+    assert pen.take("[remember] likes tea") == "[remember Tony: likes tea]\n"
+    assert pen.take("[plan]") == "[plan Tony: ]\n" and not pen.lines
+
+
 def test_a_lecture_becomes_a_quick_text():
     now = scene(["sheldon", "penny"], user("x"))
     pen = Pen(now, PEOPLE["sheldon"], [], "", whole=False)

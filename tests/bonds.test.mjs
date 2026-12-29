@@ -231,3 +231,28 @@ test("gauges copied by a model are not a score", () => {
   const [, found] = read(["ok\n[bond friendly | trust 30 respect 30 compatibility 1 affection 30]"], [PENNY]);
   assert.deepEqual(found.get("penny").change, { compatibility: 1 });
 });
+
+test("hidden lines stay hidden when a model spoils their form", () => {
+  const cases = [
+    ["see you\nbond relaxed and understood | trust 0 respect 0 compatibility 1 affection 1", "see you"],
+    ["see you\n**bond: relaxed | trust 1 respect 0**\n", "see you"],
+    ["see you\n[remember] they love sci-fi marathons", "see you"],
+    ["see you\n[remember]\nthey love sci-fi marathons", "see you"],
+    ["see you\n[plan] ask about the film\n[bond nice | trust 1]", "see you"],
+    ["[remember]\nhey you\nhow was it", "hey you\nhow was it"],
+    ["bonds are strong\nbond with me | ok", "bonds are strong\nbond with me | ok"],
+    ["Note: b\nbonding time", "Note: b\nbonding time"],
+    ["[bond nice | trust 1]\nhey", "hey"],
+  ];
+  for (const [reply, wanted] of cases) {
+    for (const size of [1, 2, 5, 1000]) {
+      const [shown] = read(reply.match(new RegExp(`[^]{1,${size}}`, "g")), [PENNY]);
+      assert.equal(shown.trim(), wanted, `${size}: ${reply}`);
+    }
+  }
+  const [, scored] = read([cases[0][0]], [PENNY]);
+  assert.deepEqual(scored.get("penny").change, { trust: 0, respect: 0, compatibility: 1, affection: 1 });
+  assert.equal(scored.get("penny").why, "relaxed and understood");
+  assert.deepEqual(read([cases[2][0]], [PENNY])[1].get("penny").facts, ["they love sci-fi marathons"]);
+  assert.equal(read([cases[4][0]], [PENNY])[1].get("penny").plan, "ask about the film");
+});

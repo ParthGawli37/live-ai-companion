@@ -1,7 +1,7 @@
 // Settings > Use on your phone: sends everything on this computer to your online TalkVerse.
 import { savedFiles, shareUnsent } from "./files.js";
 import { toast } from "./panels.js";
-import { batch, parts, signOut } from "./sync.js";
+import { copyOf, join, signOut, trade } from "./sync.js";
 import { savedSounds } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -44,12 +44,11 @@ $("move-form").addEventListener("submit", async (event) => {
     say("Sending your keys, contacts and pictures...");
     const { address } = await ask("POST", "/connect", { address: $("move-address").value, password: $("move-password").value });
     say("Sending your chats and settings...");
-    let left = [...parts(localStorage)].map(([name, value]) => ({ name, value, base: 0 }));
-    while (left.length) {
-      const items = batch(left);
-      await ask("POST", "/saved", { items });
-      left = left.slice(items.length);
-    }
+    // Another device may have written there already, so both are put together. This happens in a copy:
+    // the chats on this computer stay as they are.
+    const copy = copyOf(localStorage);
+    const chats = Object.values(JSON.parse(copy.getItem("chats")) ?? {}).filter((chat) => chat?.log?.length).length;
+    await trade(copy, { rev: 0, items: {} }, (body) => ask("POST", "/saved", body), () => true, join);
     const sounds = await savedSounds();
     let missed = 0;
     for (const [i, [id, blob]] of sounds.entries()) {
@@ -65,7 +64,7 @@ $("move-form").addEventListener("submit", async (event) => {
     await ask("PUT", "", { online: true });
     $("move-password").value = "";
     const lost = [missed && `${missed} voice messages`, missedFiles && `${missedFiles} pictures or documents`].filter(Boolean);
-    say(lost.length ? `Done, but ${lost.join(" and ")} could not be sent. Press Send again to retry.` : "Done. Everything is online.");
+    say(lost.length ? `Done, but ${lost.join(" and ")} could not be sent. Press Send again to retry.` : `Done. Everything is online, with ${chats} ${chats === 1 ? "chat" : "chats"} from this computer.`);
     showAddress(address);
   } catch (error) {
     say(error.message);

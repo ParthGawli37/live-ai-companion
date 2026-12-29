@@ -131,6 +131,34 @@ export function combine(name, theirs, mine) {
   return act && a && b ? JSON.stringify(act(a, b)) : mine;
 }
 
+// The same for everything a computer sends to the online copy, which may be in use already. Nothing
+// says which of the two is newer, so all messages of both are kept, and for the rest the online one counts.
+export function join(name, online, here) {
+  if (name.startsWith("bonds/") && online && here) {
+    const [a, b] = [parse(online), parse(here)];
+    if (a && b) {
+      const longest = (b.talks ?? 0) > (a.talks ?? 0) ? b : a; // the one they know you best from
+      const notes = union(a.notes, b.notes, (note) => note.text).sort(byAt);
+      return JSON.stringify({ ...longest, notes, best: Math.max(a.best ?? 0, b.best ?? 0, longest.level ?? 0) });
+    }
+  }
+  return combine(name, here, online);
+}
+
+// A copy of what is saved, so that sending it can never change it.
+export function copyOf(store) {
+  const all = new Map();
+  for (const name of [...SPLIT, ...LISTS, ...PLAIN]) {
+    const value = store.getItem(name);
+    if (value !== null) all.set(name, value);
+  }
+  return {
+    getItem: (name) => all.get(name) ?? null,
+    setItem: (name, value) => all.set(name, value),
+    removeItem: (name) => all.delete(name),
+  };
+}
+
 // ---- Trading ----
 
 // As many as fit in one request, and always at least one.
@@ -147,7 +175,8 @@ export function batch(changed) {
 
 // Trades until both sides have everything. `send` posts one request and returns the answer.
 // `ready` is asked before anything here is replaced. Returns "same", "changed" or "later".
-export async function trade(store, synced, send, ready = () => true) {
+// `both` makes one value of two, when each side has its own.
+export async function trade(store, synced, send, ready = () => true, both = combine) {
   let result = "same";
   for (;;) {
     const changed = changes(store, synced);
@@ -165,7 +194,7 @@ export async function trade(store, synced, send, ready = () => true) {
       for (const { name, value } of news) {
         const mine = now.get(name) ?? null;
         const touched = (mine === null ? "" : fingerprint(mine)) !== (synced.items[name]?.[1] ?? "");
-        values.set(name, touched ? combine(name, value, mine) : value);
+        values.set(name, touched ? both(name, value, mine) : value);
       }
       put(store, values);
       for (const { name, value, rev } of news) synced.items[name] = [rev, value === null ? "" : fingerprint(value)];

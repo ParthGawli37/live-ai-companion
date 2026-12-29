@@ -20,7 +20,6 @@ from companion.files import write
 
 MARK = '<meta name="application-name" content="TalkVerse">'
 FOLDERS = ("personalities", "pictures")
-NOTHING_NEW = 2**62 - 1  # asks the online copy not to send its own chats back
 
 
 class Destination(BaseModel):
@@ -29,6 +28,7 @@ class Destination(BaseModel):
 
 
 class Items(BaseModel):
+    since: Annotated[int, Field(ge=0, lt=2**62)] = 0
     items: Annotated[list[dict], Field(max_length=2000)]
 
 
@@ -165,9 +165,8 @@ def move_routes(mover: Mover) -> APIRouter:
 
     @api.post("/online/saved")
     async def send_saved(new: Items) -> dict:
-        body = {"since": NOTHING_NEW, "items": new.items}
-        answer = await mover.ask("POST", "/api/saved", json=body)
-        return {"sent": len(answer.json()["written"])}
+        # The answer says what another device wrote there first, for the page to combine.
+        return (await mover.ask("POST", "/api/saved", json=new.model_dump())).json()
 
     @api.put("/online/sounds/{id}", status_code=204)
     async def send_sound(id: str, request: Request) -> None:

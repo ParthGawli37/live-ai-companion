@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { batch, changes, combine, fingerprint, parts, put, trade } from "../src/companion/static/sync.js";
+import { batch, changes, combine, copyOf, fingerprint, join, parts, put, trade } from "../src/companion/static/sync.js";
 
 // A browser's storage, and a server that keeps rows the way vault.py does.
 const browser = (saved = {}) => {
@@ -140,4 +140,38 @@ test("names from the app itself cannot break a list", () => {
   put(store, new Map([["chats/a/b", "{}"], ["theme", "dark"]]));
   assert.deepEqual([...parts(store).keys()], ["chats/a/b", "theme"]);
   assert.notEqual(fingerprint("a"), fingerprint("b"));
+});
+
+test("sending from the computer keeps its chats, also those the phone has opened already", async () => {
+  const online = server();
+  const bond = (talks, level, ...notes) => ({ talks, level, best: level, seen: 100 - talks, notes: notes.map((text, at) => ({ at, text })) });
+  const phone = device({
+    chats: { nami: { log: [], unread: 0 }, robin: chat(message(5, "from the phone")) },
+    bonds: { robin: bond(1, 1, "Rides the metro") },
+    theme: "dark",
+  });
+  await trade(phone.store, phone.synced, online.send);
+  const saved = {
+    chats: { nami: chat(message(1, "old")), robin: chat(message(2, "older")), zoro: chat(message(3, "new")) },
+    bonds: { robin: bond(9, 4, "Likes books") },
+    theme: "light",
+    "my-name": "Parth",
+  };
+  const laptop = browser(saved);
+  const send = () => trade(copyOf(laptop), { rev: 0, items: {} }, online.send, () => true, join);
+  await send();
+  assert.deepEqual(laptop.read("chats"), saved.chats);
+  const check = async () => {
+    await trade(phone.store, phone.synced, online.send);
+    const chats = phone.store.read("chats");
+    const texts = Object.fromEntries(Object.entries(chats).map(([id, { log }]) => [id, log.map((m) => m.text)]));
+    assert.deepEqual(texts, { nami: ["old"], robin: ["older", "from the phone"], zoro: ["new"] });
+    const { level, notes } = phone.store.read("bonds").robin;
+    assert.deepEqual([level, notes.map((n) => n.text).sort()], [4, ["Likes books", "Rides the metro"]]);
+    assert.equal(phone.store.getItem("theme"), "dark");
+    assert.equal(phone.store.getItem("my-name"), "Parth");
+  };
+  await check();
+  await send(); // pressing it again changes nothing
+  await check();
 });

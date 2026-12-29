@@ -15,11 +15,14 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from companion.files import write
 
 MARK = '<meta name="application-name" content="TalkVerse">'
 FOLDERS = ("personalities", "pictures")
+IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
+MOST = 4_200_000  # bytes in one file; the host takes no more
 
 
 class Destination(BaseModel):
@@ -87,7 +90,8 @@ class Mover:
         raise HTTPException(502, reason)
 
     async def connect(self, to: Destination) -> dict:
-        """Signs in, then sends the keys, contacts and pictures."""
+        """Signs in and sends the keys. Returns the names of what is still to be sent: `first` has
+        the contacts, then `pictures`, and `last` the lists that belong to those pictures."""
         address = tidy(to.address)
         await self.close()
         self._online = httpx.AsyncClient(
@@ -108,15 +112,29 @@ class Mover:
         keys = {name: key for name, key in self._keys.items() if key}
         if keys:
             await self.ask("PUT", "/api/moved/keys", json={"keys": keys})
-        there = set((await self.ask("GET", "/api/moved")).json()["files"])
-        sent = 0
-        for name, path in self._files().items():
-            if name not in there:  # what is online already may be newer
-                await self.ask(
-                    "PUT", "/api/moved/file", params={"name": name}, content=path.read_bytes()
-                )
-                sent += 1
-        return {"address": address, "keys": len(keys), "files": sent}
+        there = (await self.ask("GET", "/api/moved")).json()
+        # What is online already may be newer.
+        files = {n: p for n, p in self._files().items() if n not in set(there["files"])}
+        fits = [name for name, path in files.items() if path.stat().st_size <= MOST]
+        pictures = [name for name in fits if files[name].suffix.lower() in IMAGES]
+        others = [name for name in fits if name not in set(pictures)]
+        return {
+            "address": address,
+            "keys": len(keys),
+            "first": [name for name in others if name.startswith("personalities/")],
+            "pictures": pictures,
+            "last": [name for name in others if name.startswith("pictures/")],
+            "too_big": len(files) - len(fits),
+            "sounds": there.get("sounds", []),
+            "shared": there.get("shared", []),
+        }
+
+    async def send_file(self, name: str) -> None:
+        path = self._files().get(name)
+        if path is None:
+            raise HTTPException(404)
+        content = await run_in_threadpool(path.read_bytes)
+        await self.ask("PUT", "/api/moved/file", params={"name": name}, content=content)
 
     def _files(self) -> dict[str, Path]:
         if self._folder is None:
@@ -126,8 +144,7 @@ class Mover:
             for top in FOLDERS
             for path in sorted((self._folder / top).rglob("*"))
             if path.is_file()
-            and path.suffix.lower()
-            in {".toml", ".txt", ".json", ".jpg", ".jpeg", ".png", ".webp", ".svg"}
+            and path.suffix.lower() in {".toml", ".txt", ".json", *IMAGES}
             and not path.name.startswith((".", "_new-"))
         }
 
@@ -167,6 +184,10 @@ def move_routes(mover: Mover) -> APIRouter:
     async def send_saved(new: Items) -> dict:
         # The answer says what another device wrote there first, for the page to combine.
         return (await mover.ask("POST", "/api/saved", json=new.model_dump())).json()
+
+    @api.put("/online/own", status_code=204)
+    async def send_own(name: str) -> None:
+        await mover.send_file(name)
 
     @api.put("/online/sounds/{id}", status_code=204)
     async def send_sound(id: str, request: Request) -> None:

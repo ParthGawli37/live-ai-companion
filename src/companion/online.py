@@ -281,7 +281,7 @@ class Door:
             extra.append((b"set-cookie", fresh.encode()))
         if "zone" in cookies and re.fullmatch(r"-?[0-9]{1,3}", cookies["zone"].value):
             clock.ahead.set(int(cookies["zone"].value))
-        if not api or path.startswith(("/api/saved", "/api/sounds/", "/api/files/")):
+        if not api or path.startswith(("/api/saved", "/api/sounds/", "/api/files/", "/api/moved")):
             return await self._app(scope, receive, answer)
 
         shelf = self._shelf
@@ -441,7 +441,11 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
 
     @api.get("/api/moved")
     def moved() -> dict:
-        return {"files": [n.removeprefix("file:") for n in vault.names("file:")]}
+        kinds = {"files": "file:", "sounds": "sound:", "shared": "shared:"}
+        return {
+            kind: [name.removeprefix(start) for name in vault.names(start)]
+            for kind, start in kinds.items()
+        }
 
     @api.put("/api/moved/keys", status_code=204)
     def take_keys(new: NewKeys) -> None:
@@ -449,7 +453,6 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
             raise HTTPException(422, "Unknown key")
         if not all(shelf.keep_key(name, value) for name, value in new.keys.items()):
             raise HTTPException(503, "The keys could not be saved. Try again.")
-        shelf.load(True)
 
     @api.put("/api/moved/file", status_code=204)
     async def take_file(name: str, request: Request) -> None:
@@ -458,8 +461,8 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
         content = await request.body()
         if len(content) > MAX_FILE:
             raise HTTPException(413)
+        # The next request for a page gets it from the database, so many can come in quickly.
         await run_in_threadpool(vault.put, {f"file:{name}": content})
-        await run_in_threadpool(shelf.load, True)
 
     return api
 

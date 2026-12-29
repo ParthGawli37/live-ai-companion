@@ -268,9 +268,16 @@ def test_everything_moves_from_the_computer(empty, tmp_path):
     async def move():
         assert mover.address() is None
         done = await mover.connect(Destination(address="talk.test/x?y", password=SECRET))
-        assert done == {"address": "https://talk.test", "keys": 1, "files": 2}
+        assert done["address"] == "https://talk.test"
+        assert done["keys"] == 1
+        assert done["first"] == ["personalities/zed.toml"]
+        assert done["pictures"] == ["pictures/zed/ab-face.jpg"]
+        for name in done["first"] + done["pictures"]:
+            await mover.send_file(name)
+        with pytest.raises(Exception, match="404"):
+            await mover.send_file("notes.toml")
         again = await mover.connect(Destination(address="talk.test", password=SECRET))
-        assert again["files"] == 0
+        assert again["first"] == again["pictures"] == again["last"] == []
         mover.open_online(True)
         with pytest.raises(Exception, match="not right"):
             await mover.connect(Destination(address="talk.test", password="wrong"))

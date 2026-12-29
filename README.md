@@ -48,7 +48,7 @@ TalkVerse can also run online, for you alone. Your phone and computer then open 
 
 From then on `talk` opens the online one. `talk --here` opens the copy on your computer, which is the only one that can use the model on your computer. Messages written there do not go online.
 
-**How it stays yours:** nothing but the login page opens without the password, wrong passwords are limited, and a device stays signed in for up to 180 days. API keys are encrypted with your password. Chats, pictures and voice messages are in your Neon database without that extra encryption, so the server and anyone who gets into your Vercel or Neon account could read them. To sign every device out, change `TALKVERSE_PASSWORD` in Vercel and redeploy. The saved keys can't be read after that, so press **Send everything** on your computer again.
+**How it stays yours:** nothing but the login page opens without the password, wrong passwords are limited, and a device stays signed in for up to 180 days. API keys are encrypted with your password. Chats, pictures, shared files and voice messages are in your Neon database without that extra encryption, so the server and anyone who gets into your Vercel or Neon account could read them. To sign every device out, change `TALKVERSE_PASSWORD` in Vercel and redeploy. The saved keys can't be read after that, so press **Send everything** on your computer again.
 
 **Without signal** it still opens and shows your chats, but replies, calls and new voices need internet. Notifications only come while it is open.
 
@@ -93,11 +93,27 @@ When the box is empty, the round button is a microphone: press it, talk, then se
 
 Recordings are saved in your browser and deleted when you clear the chat. Each one you send uses one of the free listening requests above. Like calls, voice messages are off while **This computer** is chosen.
 
+## Pictures and documents
+
+The paperclip next to the box sends photos, documents and videos, up to 4 MB each, which is what the free Vercel plan can carry. You can also paste a picture or drop files on the chat. Photos are made smaller first, which also removes the place they were taken.
+
+- **They look and read.** Photos, scanned pages, PDF, Word, Excel, PowerPoint, OpenDocument, e-books, web pages, text and code. Sound files are written down by Groq. Of a video or a ZIP they only see the name, or the list of what is inside.
+- **They make their own.** Ask anyone for a PDF, Word, Excel, PowerPoint, CSV, text, web or code file, or for a picture. They write it in their own way from what you talked about. Now and then they share something by themselves, in groups too.
+- **You can** open, save, forward, star and pin files, or share them to other apps such as WhatsApp.
+
+Files are kept in your browser, and in your Neon database when you use the online copy. They go when you delete the message or the chat. A photo or document is sent to the service that answers.
+
+**Pictures need a free Cloudflare key.** Settings, under **Pictures**, says how to get it. The free plan makes about 95 a day (checked on 29 December 2026) and then stops until the next day. Nobody real is ever shown. Characters from films and shows appear as drawn cartoon or comic art, recognisable by their outfit and setting and not by an actor's face.
+
+With **This computer** chosen, documents are made and read there and pictures are not made.
+
 ## Status
 
 People post short updates now and then, under **Status** in the bar on the left. An update disappears after 24 hours, and replying to one opens that person's chat. Who posts, how often and about what depends on the person: set `posts` and `posts_about` in a personality file, or **How often they post a status** when you add someone. Nobody posts every day.
 
 Updates are written only while the app is open, a few people in one request, which comes to a few requests a day. Turn them off under **Settings, Chats**.
+
+Some updates come with a new picture that AI draws: a character in a new scene and pose, or for someone based on a real person a scene with nobody in it. That is at most four a day, needs the Cloudflare key, and can be turned off in Settings, under Chats. **Post a new Status picture** on a contact's page makes one at once. To keep a character's look, click a drawing saved under Pictures and turn on **Draw new Status pictures after this**. It is checked first, and photos are refused.
 
 ## Levels and memories
 
@@ -122,6 +138,20 @@ The phone button in a group starts a group call. Everyone is on it, each with a 
 In a group of more than six, up to six are around for each message: whoever you ask by name, those already talking, those whose subject it is, and those who have been quiet longest. The others join in over time.
 
 One model writes for the whole group, so each message you send uses one request however many are in it, and carrying on uses one more. Turn that off with **They can text first** in Settings. In a call, each time you speak uses one listening request, as in a call with one person. If nobody speaks for a few seconds they go on by themselves, at most twice in a row.
+
+## Discussions, meetings and conferences
+
+Press **New chat**, then **New discussion, meeting or conference**, or start one from the menu of a group you already have. Give it a topic and pick two to eight people.
+
+- **Discussion**: everyone argues freely. After twelve turns without you they wait for you to say something or press **Continue**.
+- **Meeting**: someone leads it towards your goal. Near the end the lead proposes a plan and everyone says whether they are in. **Decide now** gets there sooner.
+- **Conference**: a host opens it, then each speaker gives a short talk, answers a question from the audience, and has twenty seconds for yours.
+
+Write or send a voice message at any time. Whoever you name answers first, and nothing new appears while you type. Each one ends with notes in the chat, such as the decisions and who does what, and the group remembers them afterwards.
+
+Every turn is written by one character alone, with only their own personality, opinion and private thoughts. They work out where they stand before it starts, and say after each turn whether they changed their mind. How much they care, how firm they are and whom they clash with decides who speaks next. Press the bar above the chat to see what everyone thinks. What someone based on a real person argues is the AI's guess, not that person's view.
+
+This uses one request for each turn and two more for the preparation and the notes. When the free services need a break, it waits and goes on by itself. It stops while the page is out of sight. With **Say it out loud**, turns are also spoken as voice messages.
 
 ## Rewards
 

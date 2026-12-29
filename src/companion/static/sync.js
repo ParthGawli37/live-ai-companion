@@ -6,7 +6,7 @@
 // `synced` remembers, for each of them, the server's number and a fingerprint of the value both had.
 const SPLIT = ["chats", "bonds", "rewards"];
 const LISTS = ["groups", "calls", "status"];
-const PLAIN = ["route", "theme", "text-size", "doodles", "enter-sends", "texts-first", "statuses", "my-name", "my-picture"];
+const PLAIN = ["route", "theme", "text-size", "doodles", "enter-sends", "texts-first", "statuses", "status-pictures", "my-name", "my-picture"];
 const MOST = 2_500_000; // bytes in one request; the server takes 4.5 MB
 const WAIT = 1500; // after a change, so that a burst goes in one request
 const LOOK = 30_000; // how often to look for news while the page is in use
@@ -296,10 +296,12 @@ export async function signOut() {
   frozen = true;
   localStorage.clear();
   sessionStorage.clear();
-  await new Promise((done) => {
-    const gone = indexedDB.deleteDatabase("voice");
-    gone.onsuccess = gone.onerror = gone.onblocked = done;
-  });
+  for (const name of ["voice", "files"]) {
+    await new Promise((done) => {
+      const gone = indexedDB.deleteDatabase(name);
+      gone.onsuccess = gone.onerror = gone.onblocked = done;
+    });
+  }
   for (const name of (await globalThis.caches?.keys()) ?? []) await caches.delete(name);
   location.replace("/login");
 }

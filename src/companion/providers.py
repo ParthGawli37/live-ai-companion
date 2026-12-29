@@ -10,7 +10,7 @@ import httpx
 
 from companion.config import Route
 
-Message = dict[str, str]
+Message = dict[str, Any]
 
 
 class RouteError(Exception):

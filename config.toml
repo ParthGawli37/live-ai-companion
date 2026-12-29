@@ -38,9 +38,20 @@ language = "en"
 # How long you must be silent before it answers, in milliseconds. Raise it if it cuts you off.
 pause_ms = 700
 
+# Pictures and documents in chats.
+[files]
+# The free picture makers, tried in this order. Cloudflare's free plan makes about 95 a day with
+# this model (checked on 29 December 2026) and then stops until the next day.
+cloudflare_model = "@cf/black-forest-labs/flux-2-klein-4b"
+nvidia_model = "black-forest-labs/flux-3-image-klein"
+# The largest file you can share, in MB. Vercel's free plan takes no more than 4.5 MB in one request,
+# so with a higher number, larger files would not reach your phone.
+most_mb = 4
+
 # Routes are tried from top to bottom. Reorder, remove or add blocks freely: any service with an
 # OpenAI-compatible API works. A route with no key is skipped.
 # Keys come from .env, then the ones saved in Sentinel (sentinel_key), then environment variables.
+# `picture_model` is the model there that looks at pictures you send, if it is another one.
 # Free limits and model names change often. These were checked on 24 December 2026.
 
 [[routes]]
@@ -52,6 +63,8 @@ key_env = "GROQ_API_KEY"
 sentinel_key = "groq"
 first_token_timeout = 6
 extra = { reasoning_effort = "low", include_reasoning = false }
+picture_model = "qwen/qwen3.8-27b"
+picture_extra = { reasoning_effort = "none" }
 
 [[routes]]
 id = "gemini"
@@ -61,6 +74,8 @@ model = "gemini-3.5-flash-lite"
 key_env = "GEMINI_API_KEY"
 first_token_timeout = 8
 extra = { reasoning_effort = "low" }
+picture_model = "gemini-3.5-flash-lite"
+picture_extra = { reasoning_effort = "low" }
 
 [[routes]]
 id = "nvidia"
@@ -80,6 +95,7 @@ model = "openrouter/free"
 key_env = "OPENROUTER_API_KEY"
 sentinel_key = "openrouter"
 first_token_timeout = 12
+picture_model = "openrouter/free"
 
 # The model on your own computer, through Ollama. Pick a size that suits your machine:
 #   qwen3.5:2b  about 3 GB     qwen3.5:4b  about 3.5 GB     qwen3.5:9b  about 7 GB
@@ -92,3 +108,5 @@ model = "qwen3.5:4b"
 local = true
 first_token_timeout = 90
 extra = { reasoning_effort = "none" }
+picture_model = "qwen3.5:4b"
+picture_extra = { reasoning_effort = "none" }

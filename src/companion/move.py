@@ -174,6 +174,10 @@ def move_routes(mover: Mover) -> APIRouter:
         kind = {"Content-Type": request.headers.get("content-type", "")}
         await mover.ask("PUT", f"/api/sounds/{id}", content=await request.body(), headers=kind)
 
+    @api.put("/online/files/{id}", status_code=204)
+    async def send_file(id: str, request: Request) -> None:
+        await mover.ask("PUT", f"/api/files/{id}", content=await request.body())
+
     @api.put("/online", status_code=204)
     def choose(chosen: Open) -> None:
         mover.open_online(chosen.online)

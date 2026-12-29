@@ -34,8 +34,10 @@ from companion.groups import MAX_GROUP, choose_speakers
 from companion.keys import gather
 from companion.launcher import install, update_commands
 from companion.library import Library, library_routes
+from companion.meetings import meeting_routes
 from companion.move import Mover, move_routes
 from companion.ollama import listening
+from companion.painter import Painter
 from companion.personalities import (
     GROUP_CALL_REMINDER,
     GROUP_REMINDER,
@@ -49,6 +51,7 @@ from companion.personalities import (
 )
 from companion.rewards import reward_routes
 from companion.router import Router, recent
+from companion.sharing import SharedFile, documents_prompt, share_routes, sharing_prompt
 from companion.status import Post, status_routes
 
 STATIC = Path(__file__).parent / "static"
@@ -112,6 +115,8 @@ class ChatRequest(BaseModel):
     nudge: Literal["open", "quiet", "call"] | None = None
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
+    share: bool = False  # the reply may include pictures and documents
+    files: Annotated[list[SharedFile], Field(max_length=3)] = []  # documents they can use
     bonds: dict[str, Bond] = {}  # how close each personality is to the person
 
     @model_validator(mode="after")
@@ -127,6 +132,7 @@ def create_app(
     folders: tuple[Path, ...] = (),
     fish_source: str | None = None,
     *,
+    picture_source: str | None = None,
     keep_key: Callable[[str, str | None], bool] | None = None,
     extra: Sequence[APIRouter] = (),
     hosts: Sequence[str] = ("127.0.0.1", "localhost"),
@@ -143,6 +149,17 @@ def create_app(
         lambda: read_all(folders)[0],
         folders,
         fish_source,
+        keep_key,
+    )
+
+    painter = Painter(
+        settings.files,
+        client,
+        env,
+        router,
+        lambda: read_all(folders)[0],
+        caller.actors,
+        picture_source,
         keep_key,
     )
 
@@ -266,6 +283,9 @@ def create_app(
             style += f"\n{GROUP_CALL_RULES}"
         if request.voice and not request.call:
             style = f"{style.strip()}\n\n{VOICE_MESSAGES}"
+        if request.share and not request.call:
+            files_too = sharing_prompt(painter.ready(), router.is_local(request.route))
+            style = f"{style.strip()}\n\n{files_too}"
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
         if members:
             reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
@@ -293,6 +313,10 @@ def create_app(
             history = recent(history, settings.history_chars * 2 // 3)
         else:
             system = person.prompt(rules, texting=not request.call) if person else rules
+        if request.files:
+            # The free services take only so much a minute, so the documents take some of its room.
+            history = recent(history, settings.history_chars // 2)
+            system += f"\n\n{documents_prompt(request.files)}"
         if you := " ".join(request.your_name.split()):
             system += f"\n\nThe person you are talking with is called {you}. Use it now and then."
         if request.posted and person and not members:
@@ -329,7 +353,18 @@ def create_app(
     app.include_router(cast_routes(Cast(folders, settings.personality, library, caller.unchoose)))
     app.include_router(library_routes(library))
     app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
+    app.include_router(
+        share_routes(
+            router,
+            painter,
+            lambda: read_all(folders)[0],
+            settings.system_prompt.strip(),
+            settings.files.most_mb * 1_000_000,
+            library,
+        )
+    )
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
+    app.include_router(meeting_routes(router, lambda: read_all(folders)[0]))
     app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
     for routes_too in extra:
         app.include_router(routes_too)
@@ -410,6 +445,7 @@ def main() -> None:
                 keys,
                 places.personalities,
                 sources.get("Fish Audio"),
+                picture_source=sources.get("Cloudflare"),
                 extra=[move_routes(mover)],
             ),
             host="127.0.0.1",

@@ -31,7 +31,13 @@ FISH = "https://api.fish.audio"
 VOICES = "_voices.json"
 VOICE_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 MAX_AUDIO = 4_000_000  # well past the longest turn or voice message the page records
-SOUNDS = {"audio/wav": "wav", "audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg"}
+SOUNDS = {
+    "audio/wav": "wav",
+    "audio/webm": "webm",
+    "audio/mp4": "mp4",
+    "audio/ogg": "ogg",
+    "audio/mpeg": "mp3",
+}
 
 SPOKEN_RULES = """\
 This is a live voice call. Your words are spoken aloud and theirs are transcribed, so forgive \
@@ -508,6 +514,10 @@ class Caller:
         )
         if who and saved.get("rights") not in {"permission", "licence"}:
             raise NotDesigned(_copy_of(title, who))
+
+    def actors(self) -> list[str]:
+        """Real people who play the characters."""
+        return [n for p in self._registry().values() for n in p.avoid]
 
     def _known(self) -> list[str]:
         """Real people, actors, characters and shows whose voices would be copies."""

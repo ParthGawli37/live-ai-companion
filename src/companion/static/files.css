@@ -1,0 +1,66 @@
+/* Pictures and documents in chats. */
+.bubble:has(> .snap, > .file) { white-space: normal; }
+.bubble:has(> .snap) { padding: 0.25rem 0.25rem 0.42rem; }
+.bubble:has(> .snap) > :not(.snap, .avatar, .more, .smile, .reaction) { margin-inline: 0.35rem; }
+.bubble .caption { display: block; padding-top: 0.25rem; white-space: pre-wrap; }
+
+.snap { display: block; max-width: 100%; overflow: hidden; padding: 0; border: 0; border-radius: 0.45rem; background: var(--picked); cursor: zoom-in; }
+.snap img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.missing { display: grid; place-items: center; min-height: 4rem; color: var(--soft); font-size: 0.9rem; }
+
+.file { display: flex; align-items: center; gap: 0.75rem; width: 19rem; max-width: 100%; padding: 0.65rem 0.75rem; border: 0; border-radius: 0.45rem; background: light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.2)); text-align: left; }
+button.file:hover { background: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)); }
+.file-words { display: grid; flex: 1; min-width: 0; gap: 0.1rem; }
+.file-words strong { font-weight: 500; overflow-wrap: anywhere; }
+.file small { color: var(--soft); font-size: 0.82rem; }
+.mine .file small { color: light-dark(#4b6350, #a9cdbd); }
+.file .plain { justify-self: start; margin-top: 0.4rem; }
+.file-badge { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.8rem; border-radius: 0.35rem 0.9rem 0.35rem 0.35rem; background: #5d6470; color: #fff; font-size: 0.68rem; font-weight: 700; }
+.file-badge.red { background: #c4314b; }
+.file-badge.blue { background: #2b66c2; }
+.file-badge.green { background: #1b7f4b; }
+.file-badge.orange { background: #b8501f; }
+.file.video, .file.audio { display: grid; gap: 0.35rem; padding: 0.3rem; }
+.file.video video { width: 100%; max-height: 22rem; border-radius: 0.35rem; background: #000; }
+.file.audio audio { width: 100%; }
+.file.waiting.picture { min-height: 8rem; }
+.file.waiting > svg { flex: none; color: var(--alarm); }
+.spinner { flex: none; width: 1.7rem; height: 1.7rem; border: 3px solid var(--line); border-top-color: var(--lamp); border-radius: 50%; animation: turn 0.9s linear infinite; }
+@keyframes turn { to { rotate: 1turn; } }
+
+/* What is about to be sent. */
+#staged { flex: 0 0 100%; display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.3rem 0.3rem 0.1rem; }
+#staged[hidden] { display: none; }
+#staged > div { position: relative; flex: none; display: flex; align-items: center; gap: 0.5rem; max-width: 14rem; height: 4.2rem; padding: 0 2rem 0 0.6rem; overflow: hidden; border-radius: 0.7rem; background: var(--picked); font-size: 0.88rem; }
+#staged > .picture { padding: 0; }
+#staged img { height: 100%; min-width: 4.2rem; object-fit: cover; }
+#staged span:not(.file-badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#staged .icon { position: absolute; top: 0.2rem; right: 0.2rem; width: 1.5rem; height: 1.5rem; background: rgb(0 0 0 / 0.6); color: #fff; }
+#staged .icon svg { width: 0.95rem; height: 0.95rem; }
+#composer:has(#staged:not([hidden])) #send { display: grid; }
+#composer:has(#staged:not([hidden])) #record { display: none; }
+#chat-pane.over::after { content: "Drop files to send them"; position: absolute; inset: 0.8rem; z-index: 3; display: grid; place-items: center; border: 3px dashed var(--lamp); border-radius: 1rem; background: color-mix(in srgb, var(--room) 88%, transparent); font-size: 1.3rem; font-weight: 600; pointer-events: none; }
+
+/* An open file, over everything. */
+#file-viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: light-dark(#eceae7, #0d0f0f); color: var(--ink); }
+#file-viewer[open] { display: flex; flex-direction: column; }
+#file-viewer header { display: flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1rem; background: var(--bar); }
+#file-viewer header div { flex: 1; min-width: 0; }
+#file-viewer h2 { overflow: hidden; font-size: 1.05rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#file-viewer header p { color: var(--soft); font-size: 0.85rem; }
+#file-body { flex: 1; min-height: 0; overflow: auto; padding: 1.2rem; }
+#file-body.picture { display: grid; place-items: center; overflow: hidden; }
+#file-body.picture img { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 0.5rem; object-fit: contain; }
+.paper { max-width: 48rem; margin: 0 auto; padding: 2rem clamp(1rem, 5vw, 3rem); border-radius: 0.4rem; background: var(--list); box-shadow: 0 1px 4px rgb(0 0 0 / 0.16); line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.file-note { max-width: 30rem; margin: 20vh auto 0; color: var(--soft); text-align: center; }
+
+.shared-files .strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; margin-bottom: 0.5rem; }
+.shared-files .strip .snap { aspect-ratio: 1; }
+.shared-files .result { width: 100%; padding-inline: 0; }
+.page > #picture-hint[data-result="good"] { color: var(--lamp); font-weight: 600; }
+.page > #picture-hint[data-result="bad"] { color: var(--alarm); font-weight: 600; }
+.page ol { display: grid; gap: 0.5rem; margin: 0; padding-left: 1.3rem; }
+
+/* New Status pictures, on a contact's page. */
+.library > .plain { margin-top: 0.9rem; }
+.library > .plain + p { margin: 0.5rem 0 0; }

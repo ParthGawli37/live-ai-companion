@@ -1,6 +1,8 @@
 import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
+import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail } from "./file-view.js";
+import { documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactionRow, reactionsOn, signs, toHistory, trim, unsend } from "./messages.js";
@@ -8,8 +10,9 @@ import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personR
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
 import { dropOn } from "./picture.js";
 import { eraseRewards, fillRewards, loadRewards, rewardCount, startRewards, together, waitingNote } from "./rewards.js";
+import { drawMeeting, halt, inMeeting, isRunning, pause, planMeeting, setUpMeetings, youSaid } from "./meeting.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
-import { draw as drawUpdates, showing, startStatus } from "./status.js";
+import { draw as drawUpdates, postPicture, showing, startStatus, statusFiles } from "./status.js";
 import { Turns } from "./turns.js";
 import { setUpVoices, voiceCard } from "./voices.js";
 import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
@@ -31,13 +34,15 @@ let routes = [];
 let current = null; // id of the open chat, or null when none is open
 let lastKey = 0;
 const chats = load();
-const live = {}; // per chat: { timer, controller, typing } while a reply is on its way
+const live = {}; // per chat: { timer, controller, typing } while a reply is on its way, `staged` files
+const making = new Set(); // messages whose picture or document is being made now
 
 // ---- Saved chats ----
 // Each chat is { log: [{ role, text, at, reaction, voice, by, to, quote }], unread } and, when they apply,
 // `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
 // (listed though empty).
 // In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
+// A message with a picture or document has it in `file`; files.js says what that is.
 // A message that answers a status update has what it said in `status`. messages.js says what else can be on one.
 
 function load() {
@@ -146,7 +151,7 @@ function portrait(node, contact) {
 
 // What someone is busy with. In a group `typing` can hold who it is.
 function doing(id) {
-  const what = live[id].recording ? "recording a voice message…" : "typing…";
+  const what = live[id].recording ? "recording a voice message…" : live[id].opening ? "opening your file…" : "typing…";
   return live[id].typing === true ? what : `${nameOf(live[id].typing)} is ${what}`;
 }
 
@@ -214,11 +219,14 @@ const known = (p) =>
   [p, ...membersOf(p.id)].map((x) => `${x.name} ${x.inspired_by ?? ""} ${x.character_from ?? ""}`).join(" ").toLowerCase();
 const byName = (a, b) => a.name.localeCompare(b.name);
 
+// The words of a message that a search looks in. A document is also found by its name.
+const findable = ({ text, file }) => (file && file.kind !== "picture" ? `${file.name} ${plain(text)}` : plain(text));
+
 // Messages that contain some text, newest first, as [contact, message, place in the chat].
 function findMessages(wanted, among, most) {
   return among
     .flatMap((p) => (chats[p.id]?.log ?? []).map((message, i) => [p, message, i]))
-    .filter(([, message]) => plain(message.text).toLowerCase().includes(wanted))
+    .filter(([, message]) => findable(message).toLowerCase().includes(wanted))
     .sort((a, b) => b[1].at - a[1].at)
     .slice(0, most);
 }
@@ -249,7 +257,7 @@ function drawContacts() {
     for (const [p, message, i] of messages) {
       const row = el("button", "result");
       row.type = "button";
-      row.append(el("strong", "", p.name), timeTag(message.at, when(message.at)), around(message.text, wanted));
+      row.append(el("strong", "", p.name), timeTag(message.at, when(message.at)), around(findable(message), wanted));
       row.addEventListener("click", () => {
         openChat(p.id);
         jumpTo(i);
@@ -282,8 +290,7 @@ function drawContacts() {
 }
 
 // The part of a long message around the words that were searched for, with those words in bold.
-function around(message, wanted) {
-  const text = plain(message);
+function around(text, wanted) {
   const line = el("span", "last");
   const at = text.toLowerCase().indexOf(wanted);
   const from = Math.max(0, at - 25);
@@ -384,6 +391,10 @@ function bubble(message, previous, index) {
     label.append(icon("sent-on"), "Forwarded");
     node.append(label);
   }
+  if (message.notes || message.talk) {
+    node.classList.add("special");
+    node.append(el("strong", "special-title", message.notes ? `Notes of the ${message.notes.toLowerCase()}` : message.talk));
+  }
   if (message.quote) node.append(quoted(message.quote, () => findQuoted(chatOf(current).log, message.quote)));
   if (message.status) {
     const post = el("div", "quoted");
@@ -395,6 +406,14 @@ function bubble(message, previous, index) {
     node.append(preview(message));
   } else if (message.voice) {
     node.append(voiceBubble(message));
+  } else if (message.file) {
+    const chat = current;
+    node.append(fileBubble(message, { busy: making.has(message), again: () => make(chat, message) }));
+    if (message.text) {
+      const caption = el("span", "caption");
+      format(message.text, caption);
+      node.append(caption);
+    }
   } else {
     if (onlyEmoji(message.text)) node.classList.add("big");
     format(message.text, node);
@@ -419,7 +438,7 @@ function bubble(message, previous, index) {
   smile.classList.add("smile");
   node.append(smile);
   node.addEventListener("dblclick", (event) => {
-    if (event.target.closest("button, a, .voice")) return;
+    if (event.target.closest("button, a, video, audio, .voice")) return;
     getSelection().removeAllRanges();
     replyTo(message);
   });
@@ -481,8 +500,10 @@ function messageMenu(message, at) {
   return [
     ["Reply", () => replyTo(message)],
     message.text && ["Copy", () => navigator.clipboard.writeText(message.text).then(() => toast("Message copied"))],
-    mine && !message.voice && !message.forwarded && ["Edit", () => startEditing(message)],
-    ["Forward", () => forward(message)],
+    message.file?.id && ["Save", () => saveFile(message.file)],
+    message.file?.id && ["Share to another app", () => shareFile(message.file, message.text)],
+    mine && message.text && !message.voice && !message.forwarded && ["Edit", () => startEditing(message)],
+    (!message.file || message.file.id) && ["Forward", () => forward(message)],
     isPinned
       ? ["Unpin", () => unpin(message)]
       : ["Pin", () => openMenu(at, PIN_FOR.map(([label, ms]) => [`Pin for ${label}`, () => {
@@ -720,6 +741,7 @@ function drawChat() {
   if (rewards) nodes.push(rewards);
   log.replaceChildren(...nodes);
   drawPins();
+  drawMeeting();
   drawStatus();
 }
 
@@ -775,6 +797,7 @@ function openChat(id, { focus = true } = {}) {
     input.value = chatOf(id).draft ?? "";
     shownPin = 0;
     drawAttached();
+    drawStaged();
   }
   $("search").value = "";
   if (inSettings() || ["new-chat", "person", "group"].includes(place())) go("chats", { focus: false });
@@ -814,7 +837,8 @@ function closeChat() {
 const historyOf = (id, words = forModel) => toHistory(chatOf(id).log, { id, name: nameOf, words });
 
 // Tells the server who should answer.
-const saidIn = ({ text, photo }) => (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
+const saidIn = ({ text, photo, file }) =>
+  file ? `${text} (with a drawing you made: ${file.about.slice(0, 100)}…)`.slice(0, 280) : (photo ? `a photo, captioned: ${text || "(nothing)"}`.slice(0, 280) : text);
 
 function answering(id) {
   const { name, members } = contactOf(id);
@@ -886,23 +910,24 @@ export async function* events(response) {
 }
 
 function stop(id) {
+  halt(id);
   const run = runOf(id);
   clearTimeout(run.timer);
   clearTimeout(run.idle);
   run.controller?.abort();
   run.controller = null;
   run.typing = false;
-  run.recording = false;
+  run.recording = run.opening = false;
   run.problem = "";
 }
 
-function send(text, { id = current, voice, status, quote, forwarded } = {}) {
+function send(text, { id = current, voice, file, status, quote, forwarded } = {}) {
   // A new message interrupts a reply in progress. What already arrived stays, and the next reply
   // takes everything into account, as it would with a person.
   stop(id);
   chatOf(id).log.push({
     role: "user", text, at: Date.now(),
-    ...(voice && { voice }), ...(status && { status }), ...(quote && { quote }), ...(forwarded && { forwarded }),
+    ...(voice && { voice }), ...(file && { file }), ...(status && { status }), ...(quote && { quote }), ...(forwarded && { forwarded }),
   });
   save();
   changed(id, { arrived: true });
@@ -914,6 +939,7 @@ function answerSoon(id) {
   runOf(id).timer = setTimeout(() => {
     const stillTyping = id === current && input.value.trim() && Date.now() - lastKey < 2000;
     if (stillTyping) answerSoon(id);
+    else if (inMeeting(id)) youSaid(id);
     else reply(id);
   }, 500);
 }
@@ -921,10 +947,20 @@ function answerSoon(id) {
 // The model marks an emoji reaction to the last message as [react 😂].
 const REACT = /^\[react\s+(\p{RGI_Emoji})\]\s*/v;
 
-// Writes down the voice messages that came in since the last reply.
-async function hear(chat, signal) {
+// Writes down the voice messages, and looks at the files, that came in since the last reply.
+async function hear(id, signal) {
+  const chat = chatOf(id);
+  const run = runOf(id);
   const since = chat.log.findLastIndex((m) => m.role === "assistant") + 1;
   for (const message of chat.log.slice(since)) {
+    if (message.file?.id) {
+      run.opening = true;
+      changed(id);
+      await takeIn(message, { route: chosenRoute(), local: staysLocal(), signal });
+      run.opening = false;
+      changed(id);
+      continue;
+    }
     if (!message.voice || message.text) continue;
     try {
       message.text = await transcribe(message.voice, signal);
@@ -935,6 +971,67 @@ async function hear(chat, signal) {
   }
   save();
 }
+
+const MOST_FILES = 3; // in one reply, as each one takes a request or two
+
+// Makes the picture or document that a message is about. This goes on when you write something else.
+// One that nobody asked for goes away quietly when it fails.
+async function make(id, message, quiet = false) {
+  if (making.has(message)) return;
+  making.add(message);
+  delete message.file.failed;
+  changed(id);
+  const { log: messages } = chatOf(id);
+  const { kind, name, about } = message.file;
+  try {
+    const before = messages.slice(0, messages.indexOf(message));
+    const file = await makeFile({ kind, name, about }, {
+      personality: message.by ?? id,
+      route: chosenRoute(),
+      messages: toHistory(before.slice(-40), { id, name: nameOf, words: forModel }),
+      files: await documentsIn(before, about),
+    });
+    // It may have been deleted in the meantime.
+    if (message.file) message.file = file;
+  } catch (error) {
+    if (quiet) messages.splice(messages.indexOf(message), messages.includes(message) ? 1 : 0);
+    else if (message.file) message.file.failed = error instanceof TypeError ? "There was no connection." : error.message;
+  }
+  making.delete(message);
+  save();
+  changed(id);
+}
+
+setUpMeetings({
+  chat: (id) => chats[id],
+  contact: contactOf,
+  members: membersOf,
+  people: () => [...people].sort(byName),
+  person: speakerOf,
+  name: nameOf,
+  current: () => current,
+  draw: face,
+  hear,
+  say(id, message) {
+    chatOf(id).log.push({ ...message, at: Date.now() });
+    if (id !== current || document.hidden || inSettings()) chatOf(id).unread += 1;
+    save();
+    changed(id, { arrived: true });
+    const { name, picture } = contactOf(id);
+    notify(name, (message.by ? `${nameOf(message.by)}: ` : "") + preview(message), picture, () => openChat(id));
+  },
+  typing(id, who) {
+    runOf(id).typing = who;
+    changed(id);
+  },
+  voice: makeVoice,
+  save,
+  writing: (id) => Boolean(recording) || (id === current && input.value.trim() && Date.now() - lastKey < 15_000),
+  route: chosenRoute,
+  isLocal: staysLocal,
+  open: openChat,
+  yourName: () => me.name,
+});
 
 async function reply(id, nudge = null) {
   stop(id);
@@ -954,6 +1051,8 @@ async function reply(id, nudge = null) {
   const spoke = new Set();
   let shownAt = 0;
   let voiceNext = null; // the turn where [voice] came alone, so its words are on the next line
+  let pictureNext = null; // the same for [picture]
+  let files = 0; // sent in this reply
   const showWho = (by) => {
     if (!by) return;
     run.typing = by;
@@ -964,6 +1063,9 @@ async function reply(id, nudge = null) {
       ? turns.take(line)
       : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:(?:\\s+|$)`), "") };
     if (!turn) return;
+    for (const text of splitShared(turn.text)) await say({ ...turn, text });
+  }
+  async function say(turn) {
     let { by, to, text } = turn;
     const answered = chat.log.findLast((m) => !m.deleted && (to && to !== "you" ? m.by === to : m.role === "user"));
     const reaction = text.match(REACT);
@@ -974,6 +1076,15 @@ async function reply(id, nudge = null) {
       }
       text = text.slice(reaction[0].length);
     }
+    let shared = takeShared(text);
+    if (shared && ++files > MOST_FILES) return;
+    if (shared?.kind === "picture" && !shared.about) {
+      pictureNext = turn;
+      return;
+    }
+    if (text && pictureNext && pictureNext.by === by) shared ??= { ...takeShared("[picture]"), about: text };
+    pictureNext = null;
+    if (shared) text = "";
     const marked = takeVoice(text);
     if (marked === "") {
       voiceNext = turn;
@@ -991,7 +1102,7 @@ async function reply(id, nudge = null) {
       }
     }
     voiceNext = null;
-    if (text) {
+    if (text || shared) {
       // The first message lands at once. Later ones take roughly as long as typing them quickly.
       const pause = shownAt && !voice ? Math.min(2200, 350 + 28 * text.length) - (Date.now() - shownAt) : 0;
       if (pause > 0) {
@@ -1007,8 +1118,9 @@ async function reply(id, nudge = null) {
         at: answered.at,
       };
       chat.log.push({
-        role: "assistant", text, at: shownAt, by, to, ...(voice && { voice }), ...(quote && { quote }),
+        role: "assistant", text, at: shownAt, by, to, ...(voice && { voice }), ...(shared && { file: shared }), ...(quote && { quote }),
       });
+      if (shared) make(id, chat.log.at(-1), Boolean(nudge));
       spoke.add(by ?? id);
       run.typing = true;
       if (id !== current || document.hidden || inSettings()) chat.unread += 1;
@@ -1016,7 +1128,7 @@ async function reply(id, nudge = null) {
       notify(from, (by ? `${nameOf(by)}: ` : "") + preview(chat.log.at(-1)), picture, () => openChat(id));
     }
     save();
-    changed(id, { arrived: Boolean(text) });
+    changed(id, { arrived: Boolean(text || shared) });
   }
 
   const lines = new Lines();
@@ -1024,8 +1136,9 @@ async function reply(id, nudge = null) {
   let said = "";
   let problem = "";
   try {
-    await hear(chat, controller.signal);
+    await hear(id, controller.signal);
     said = newWords(id);
+    const files = await documentsIn(chat.log, said);
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1035,6 +1148,8 @@ async function reply(id, nudge = null) {
         ...answering(id),
         nudge,
         voice: !staysLocal(),
+        share: true,
+        files,
       }),
       signal: controller.signal,
     });
@@ -1064,7 +1179,7 @@ async function reply(id, nudge = null) {
   if (controller.signal.aborted) return;
   run.controller = null;
   run.typing = false;
-  run.recording = false;
+  run.recording = run.opening = false;
   // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
   run.problem = nudge ? "" : problem;
   if (!nudge && !problem) settle(id, marks.found, spoke, said);
@@ -1082,7 +1197,7 @@ function textFirst(id, kind, delay) {
   const run = runOf(id);
   clearTimeout(run.idle);
   run.idle = setTimeout(() => {
-    const busy = run.typing || input.value.trim() || document.hidden || id !== current;
+    const busy = run.typing || inMeeting(id) || input.value.trim() || document.hidden || id !== current;
     if (!busy && on("texts-first")) reply(id, kind);
   }, delay);
 }
@@ -1117,11 +1232,13 @@ $("composer").addEventListener("submit", (event) => {
   const text = input.value.trim();
   if (!current) return;
   if (editing) return saveEdit(text);
-  if (!text) return;
+  const { staged = [] } = runOf(current);
+  if (!text && !staged.length) return;
   input.value = "";
   resize();
   showEmoji(false);
-  send(text, { quote: takeQuote(current) });
+  if (staged.length) sendFiles(current, staged, text);
+  else send(text, { quote: takeQuote(current) });
   input.focus();
 });
 
@@ -1138,6 +1255,113 @@ $("open-emoji").addEventListener("click", () => showEmoji($("emoji").hidden));
 document.addEventListener("click", (event) => {
   if (!event.target.closest("#emoji, #open-emoji")) showEmoji(false);
 });
+
+// ---- Files to send ----
+
+const MOST_STAGED = 10;
+
+// The files picked for the open chat, above the box. What you write goes with the first one.
+function drawStaged() {
+  const { staged = [] } = runOf(current);
+  $("staged").hidden = !staged.length;
+  input.placeholder = staged.length ? "Add a caption" : "Type a message";
+  $("staged").replaceChildren(
+    ...staged.map((one) => {
+      const node = el("div", one.file.kind);
+      if (one.file.kind === "picture") {
+        const picture = el("img");
+        picture.alt = one.file.name;
+        picture.src = one.address ??= URL.createObjectURL(one.blob);
+        node.append(picture);
+      } else {
+        node.append(el("span", "", `${one.file.name}, ${sizeOf(one.file.size)}`));
+      }
+      node.append(iconButton("close", `Remove ${one.file.name}`, () => {
+        staged.splice(staged.indexOf(one), 1);
+        URL.revokeObjectURL(one.address);
+        drawStaged();
+      }));
+      return node;
+    }),
+  );
+}
+
+async function stage(chosen) {
+  const id = current;
+  if (!id || !chosen.length) return;
+  stopEditing();
+  for (const one of chosen) {
+    if (runOf(id).staged?.length >= MOST_STAGED) {
+      toast(`You can send up to ${MOST_STAGED} files at once`);
+      break;
+    }
+    try {
+      const ready = await prepare(one);
+      (runOf(id).staged ??= []).push(ready); // sending in the meantime starts a new list
+    } catch (error) {
+      toast(error.message);
+    }
+    if (id === current) drawStaged();
+  }
+  if (id === current && !TOUCH.matches) input.focus();
+}
+
+async function sendFiles(id, staged, text) {
+  runOf(id).staged = [];
+  drawStaged();
+  let quote = takeQuote(id);
+  while (staged.length) {
+    const { blob, file, address } = staged[0];
+    try {
+      file.id = await keepFile(blob);
+    } catch {
+      // What was not sent goes back above the box.
+      runOf(id).staged = [...staged, ...runOf(id).staged];
+      if (id === current) {
+        if (text && !input.value) input.value = text;
+        drawStaged();
+      }
+      return toast("There is no room left on this device for that file");
+    }
+    staged.shift();
+    URL.revokeObjectURL(address);
+    send(text, { id, file, quote });
+    text = "";
+    quote = undefined;
+  }
+}
+
+$("attach").addEventListener("click", (event) =>
+  openMenu(event.currentTarget, [
+    ["Document", () => chooseFiles().then(stage)],
+    ["Photos and videos", () => chooseFiles({ accept: "image/*,video/*" }).then(stage)],
+    TOUCH.matches && ["Camera", () => chooseFiles({ accept: "image/*", camera: true }).then(stage)],
+  ]),
+);
+input.addEventListener("paste", (event) => {
+  const { files, types } = event.clipboardData;
+  // Words copied from Word also come with a picture of them.
+  if (!files.length || types.includes("text/plain")) return;
+  event.preventDefault();
+  stage([...files]);
+});
+const pane = $("chat-pane");
+const carries = (event) => current && event.dataTransfer?.types.includes("Files");
+pane.addEventListener("dragover", (event) => {
+  if (!carries(event)) return;
+  event.preventDefault();
+  pane.classList.add("over");
+});
+pane.addEventListener("dragleave", (event) => {
+  if (!pane.contains(event.relatedTarget)) pane.classList.remove("over");
+});
+pane.addEventListener("drop", (event) => {
+  pane.classList.remove("over");
+  if (!carries(event)) return;
+  event.preventDefault();
+  stage([...event.dataTransfer.files]);
+});
+setUpFiles();
 
 // ---- Voice messages ----
 
@@ -1195,7 +1419,11 @@ $("cancel-recording").addEventListener("click", () => {
   input.focus();
 });
 
-const tidySounds = () => forget(Object.values(chats).flatMap((chat) => chat.log)).catch(() => {});
+const tidySounds = () => {
+  const all = Object.values(chats).flatMap((chat) => chat.log);
+  forget(all).catch(() => {});
+  forgetFiles([...all, ...statusFiles()]).catch(() => {});
+};
 
 // ---- What you can do with a chat ----
 
@@ -1344,6 +1572,36 @@ function pictureButtons(p) {
   return row;
 }
 
+// The latest pictures and documents of a chat, on its contact page.
+function sharedCard(p) {
+  const all = (chats[p.id]?.log ?? []).filter((m) => m.file?.id).reverse();
+  if (!all.length) return [];
+  const card = el("div", "card shared-files");
+  card.append(el("h3", "", "Photos and documents"));
+  const goTo = (node, message) => {
+    node.type = "button";
+    node.addEventListener("click", () => {
+      if (matchMedia(NARROW).matches) closeDrawer();
+      jumpTo(chatOf(p.id).log.indexOf(message));
+    });
+    return node;
+  };
+  const shelf = el("div", "strip");
+  for (const message of all.filter((m) => m.file.kind === "picture").slice(0, 9)) {
+    const button = el("button", "snap");
+    button.ariaLabel = `Photo from ${when(message.at)}`;
+    button.append(thumbnail(message.file));
+    shelf.append(goTo(button, message));
+  }
+  if (shelf.children.length) card.append(shelf);
+  for (const message of all.filter((m) => m.file.kind !== "picture").slice(0, 5)) {
+    const row = el("button", "result");
+    row.append(el("strong", "", message.file.name), timeTag(message.at, when(message.at)), el("span", "last", sizeOf(message.file.size)));
+    card.append(goTo(row, message));
+  }
+  return [card];
+}
+
 function drawInfo() {
   const p = contactOf(current);
   moveBond = null;
@@ -1367,13 +1625,14 @@ function drawInfo() {
     quick.append(button);
   };
   add("phone", "Call", () => $("call").click());
+  if (p.members) add("podium", "Meeting", () => planMeeting(p));
   add("search", "Search", () => openDrawer("find"));
   top.append(quick);
   const nodes = [top];
   if (p.members) {
     const list = el("div", "card list");
     list.append(el("h3", "", "Members"), ...membersOf(p.id).map((m) => contactRow(m, openChat)));
-    nodes.push(list);
+    nodes.push(list, ...sharedCard(p));
   } else {
     const about = el("div", "card about-them");
     about.append(el("h3", "", "About"), el("p", "", p.summary));
@@ -1399,7 +1658,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
-    nodes.push(about, pictureCard(p, redrawPictures), voiceCard(p, staysLocal), ...cards);
+    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, route: chosenRoute }), voiceCard(p, staysLocal), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");
@@ -1448,7 +1707,7 @@ function drawFound() {
     ...found.map(([, message, i]) => {
       const row = el("button", "result");
       row.type = "button";
-      row.append(timeTag(message.at, `${day(message.at)}, ${clock(message.at)}`), around(message.text, wanted));
+      row.append(timeTag(message.at, `${day(message.at)}, ${clock(message.at)}`), around(findable(message), wanted));
       row.addEventListener("click", () => {
         if (matchMedia(NARROW).matches) closeDrawer();
         jumpTo(i);
@@ -1478,6 +1737,7 @@ $("chat-menu").addEventListener("click", (event) => {
   openMenu(event.currentTarget, [
     [p.members ? "Group info" : "Contact info", () => openDrawer("info")],
     !p.members && ["Change voice", openVoice],
+    p.members && ["Start a discussion or meeting", () => planMeeting(p)],
     ["Close chat", closeChat],
     ...chatMenu(p),
   ]);
@@ -1503,6 +1763,7 @@ $("calls").addEventListener("shown", drawCalls);
 $("chats-menu").addEventListener("click", (event) =>
   openMenu(event.currentTarget, [
     ["New group", newGroup],
+    ["New discussion or meeting", () => planMeeting()],
     ["New contact", newPerson],
     ["Starred messages", () => go("starred")],
     ["Settings", () => go("settings")],
@@ -1523,6 +1784,7 @@ const groupEvents = {
   },
 };
 $("new-group").addEventListener("click", newGroup);
+$("new-meeting").addEventListener("click", () => planMeeting());
 
 async function loadPeople() {
   const cast = await (await fetch("/api/personalities")).json();
@@ -1611,7 +1873,7 @@ document.addEventListener("visibilitychange", () => {
 });
 // Your other device changed something, so the page is about to open again. Not in the middle of anything.
 document.addEventListener("before-news", (event) => {
-  const busy = Object.values(live).some((run) => run.typing || run.controller) || recording || editing || covered();
+  const busy = Object.values(live).some((run) => run.typing || run.controller) || isRunning() || recording || editing || covered() || making.size || Object.values(live).some((run) => run.staged?.length);
   if (busy || ["person", "group", "profile"].includes(place())) return event.preventDefault();
   keepDraft();
   save();
@@ -1762,7 +2024,7 @@ export const chat = {
   answering: () => answering(current),
   portrait,
   route: chosenRoute,
-  history: () => historyOf(current, (m) => m.text || forModel(m)),
+  history: () => historyOf(current, (m) => (m.file ? forModel(m) : m.text || forModel(m))),
   // Adds one finished message to a chat, on the page and in what is saved. `by` is for groups.
   show(role, text, id = current, by = undefined) {
     clearTimeout(runOf(id).idle);
@@ -1784,6 +2046,7 @@ export const chat = {
   // Stops a reply being typed, and any message they were about to send first.
   hush() {
     silence();
+    pause(current);
     stop(current);
     changed(current);
   },

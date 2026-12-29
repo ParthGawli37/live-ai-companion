@@ -35,7 +35,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from companion import clock
 from companion.config import find_places, load
 from companion.files import write
-from companion.keys import CALL_KEYS
+from companion.keys import CALL_KEYS, PICTURE_KEYS
 from companion.server import STATIC, create_app
 from companion.vault import Vault
 
@@ -55,7 +55,7 @@ KINDS = {".toml", ".txt", ".json", ".jpg", ".jpeg", ".png", ".webp", ".svg"}
 MAX_FILE = 4_200_000
 SAVED = re.compile(
     r"(chats|bonds|rewards)/.{1,200}|groups|calls|status|route|theme|text-size|doodles"
-    r"|enter-sends|texts-first|statuses|my-name|my-picture"
+    r"|enter-sends|texts-first|statuses|status-pictures|my-name|my-picture"
 )
 SOUND = re.compile(r"[0-9a-f-]{36}")
 SOUNDS = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"}
@@ -281,7 +281,7 @@ class Door:
             extra.append((b"set-cookie", fresh.encode()))
         if "zone" in cookies and re.fullmatch(r"-?[0-9]{1,3}", cookies["zone"].value):
             clock.ahead.set(int(cookies["zone"].value))
-        if not api or path.startswith(("/api/saved", "/api/sounds/")):
+        if not api or path.startswith(("/api/saved", "/api/sounds/", "/api/files/")):
             return await self._app(scope, receive, answer)
 
         shelf = self._shelf
@@ -409,6 +409,34 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
     def drop_sound(id: str) -> None:
         vault.put({sound_name(id): None})
 
+    # Pictures and documents from chats. They only ever go out as a download, so a web page someone
+    # shared can never run here.
+
+    def file_name(id: str) -> str:
+        if not SOUND.fullmatch(id):
+            raise HTTPException(404)
+        return f"shared:{id}"
+
+    @api.put("/api/files/{id}", status_code=204)
+    async def keep_file(id: str, request: Request) -> None:
+        name = file_name(id)
+        content = await request.body()
+        if not content or len(content) > MAX_FILE:
+            raise HTTPException(413)
+        await run_in_threadpool(vault.put, {name: content})
+
+    @api.get("/api/files/{id}")
+    def one_file(id: str) -> Response:
+        found = vault.get(file_name(id))
+        if not found:
+            raise HTTPException(404)
+        headers = {"Cache-Control": "no-store", "Content-Disposition": "attachment"}
+        return Response(found, media_type="application/octet-stream", headers=headers)
+
+    @api.delete("/api/files/{id}", status_code=204)
+    def drop_file(id: str) -> None:
+        vault.put({file_name(id): None})
+
     # ---- Moving in from a computer ----
 
     @api.get("/api/moved")
@@ -469,12 +497,14 @@ def make_app(
     keys: dict[str, str] = {}
     vault, lock = make_vault(url), Lock(password)
     shelf = Shelf(vault, lock, places.personalities[-1].parent, keys)
-    names = {r.key_env for r in settings.routes if r.key_env} | {name for _, name, _ in CALL_KEYS}
+    names = {r.key_env for r in settings.routes if r.key_env}
+    names |= {name for _, name, _ in (*CALL_KEYS, *PICTURE_KEYS)}
     app = create_app(
         settings,
         keys,
         places.personalities,
         "app",
+        picture_source="app",
         keep_key=shelf.keep_key,
         extra=[online_routes(vault, lock, shelf, frozenset(names))],
         hosts=(),

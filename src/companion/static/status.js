@@ -1,15 +1,18 @@
 // The Status tab: short updates that people post, which disappear after a day.
+import { addressOf, makeStatusPicture } from "./files.js";
 import { el } from "./format.js";
-import { personRow } from "./panels.js";
-import { DAY, due, photosFor, pickPhoto } from "./schedule.js";
+import { personRow, toast } from "./panels.js";
+import { DAY, due, photosFor, pickPhoto, wantsNew } from "./schedule.js";
 import { on } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
 const viewer = $("viewer");
 const CHECK = 20 * 60_000; // how often to see whether someone should post
+const NEW_A_DAY = 4; // new pictures by themselves, so that chats keep most of the free ones
 const REMEMBERED = 7 * DAY; // older posts are kept this long so nobody repeats themselves
 
-// { posts: [{ by, text, at, seen }], handled: { key: time } }
+// { posts: [{ by, text, at, seen, photo, file }], handled: { key: time } }
+// `photo` is the id of a saved picture and `file` is a new one, as in a message (see files.js).
 const saved = (() => {
   try {
     return { posts: [], handled: {}, ...JSON.parse(localStorage.getItem("status")) };
@@ -69,11 +72,52 @@ async function post() {
     }
     save();
     draw();
+    await illustrate(write.filter(({ photo, key }) => !photo && wantsNew(key)));
   } catch {
     // The app is not running, which the chats already say.
   } finally {
     writing = false;
   }
+}
+
+// Every file that an update still uses.
+export const statusFiles = () => saved.posts.filter((post) => post.file).map(({ file }) => ({ file }));
+
+// Gives new updates a new picture. The words are up already, so nothing is lost when it fails.
+async function illustrate(entries) {
+  if (!on("status-pictures")) return;
+  for (const { by, at } of entries) {
+    const post = saved.posts.find((p) => p.by === by && p.at === at);
+    if (!post?.text || saved.posts.filter((p) => p.file && !p.asked && p.at > Date.now() - DAY).length >= NEW_A_DAY) continue;
+    try {
+      post.file = await makeStatusPicture(by, post.text, app.route());
+    } catch {
+      return; // there is no key, or today's free ones are used up
+    }
+    save();
+    draw();
+  }
+}
+
+// Has someone post an update with a new picture right now. Resolves to why not, or to "".
+export async function postPicture(by) {
+  const before = saved.posts.filter((p) => p.by === by).sort(byTime).map((p) => p.text).filter(Boolean).slice(-3);
+  try {
+    const response = await fetch("/api/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ posters: [{ id: by, before }], route: app.route() }),
+    });
+    const { posts, detail } = await response.json();
+    if (!posts?.[0]) return detail ?? "They could not think of anything. Try again.";
+    const file = await makeStatusPicture(by, posts[0].text, app.route());
+    saved.posts.push({ by, text: posts[0].text, at: Date.now(), file, asked: true, seen: false });
+  } catch (error) {
+    return error instanceof TypeError ? "There was no connection." : error.message;
+  }
+  save();
+  draw();
+  return "";
 }
 
 // ---- The list ----
@@ -158,11 +202,16 @@ function show() {
   );
   app.draw($("viewer-face"), person);
   $("viewer-name").textContent = person.name;
-  $("viewer-about").textContent = `${app.when(post.at)} · ${app.describe(person)}`;
-  const photo = post.photo && photoOf(post);
+  $("viewer-about").textContent = `${app.when(post.at)}${post.file ? " · Picture made by AI" : ""} · ${app.describe(person)}`;
+  const photo = post.file ? { note: post.file.about } : post.photo && photoOf(post);
   viewer.classList.toggle("photo", Boolean(photo));
   $("viewer-photo").hidden = !photo;
-  if (photo) $("viewer-photo").src = photo.whole;
+  if (photo) $("viewer-photo").removeAttribute("src"); // never the last person's picture
+  if (post.file) {
+    addressOf(post.file).then((address) => {
+      if (address && now() === post) $("viewer-photo").src = address;
+    }, () => {});
+  } else if (photo) $("viewer-photo").src = photo.whole;
   $("viewer-photo").alt = photo ? photo.note || `A photo from ${person.name}` : "";
   $("viewer-text").textContent = post.text;
   $("viewer-text").style.fontSize = photo ? "1.2rem" : `${Math.max(1.4, 3 - post.text.length / 80)}rem`;

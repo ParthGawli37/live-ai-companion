@@ -10,6 +10,16 @@ dependencies = [
     "keyring>=25.7",
     "python-dotenv>=1.0",
     "uvicorn>=0.32",
+    # Reading and making documents.
+    "defusedxml>=0.7.1",
+    "fpdf2>=2.9.0",
+    "openpyxl>=3.1.5",
+    "pillow>=11",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
+    "python-pptx>=1.0.2",
+    "uharfbuzz>=0.57.0",
+    "xlrd>=2.0.2",
     # Only for the copy that runs online, so a computer never has to fetch them.
     "cryptography>=44; sys_platform == 'linux'",
     "psycopg[binary]>=3.2; sys_platform == 'linux'",

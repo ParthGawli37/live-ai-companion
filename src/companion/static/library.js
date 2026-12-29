@@ -1,5 +1,6 @@
 // The pictures saved for one person: a card in their profile to add, label, crop and remove them.
 import { el, icon } from "./format.js";
+import { isReal } from "./bonds.js";
 import { sure, toast } from "./panels.js";
 import { pickPicture } from "./picture.js";
 
@@ -60,8 +61,9 @@ const button = (kind, text, act) => {
   return node;
 };
 
+// `status` posts an update with a new picture, and `route` is the service that answers.
 // `changed` is called after every change, to load the person again.
-export function pictureCard(person, changed) {
+export function pictureCard(person, changed, { status, route }) {
   const { pictures, switch: turning, shown } = person.library;
   const card = el("div", "card library");
   const run = async (act) => {
@@ -75,7 +77,7 @@ export function pictureCard(person, changed) {
 
   const shelf = el("div", "shelf");
   for (const saved of pictures) {
-    const one = button("", "", () => edit(person, saved, run));
+    const one = button("", "", () => edit(person, saved, run, route));
     const image = Object.assign(el("img"), { src: saved.face, alt: "", loading: "lazy" });
     one.append(image);
     const label = saved.id === shown ? "On profile" : saved.use === "status" ? "Status" : "";
@@ -106,10 +108,24 @@ export function pictureCard(person, changed) {
     row.append(words, flip);
     card.append(row);
   }
+  const make = button("plain", "Post a new Status picture", async () => {
+    make.disabled = true;
+    make.textContent = "Making it…";
+    const problem = await status(person.id);
+    toast(problem || `${person.name} posted a new picture. It is under Status.`);
+    make.disabled = false;
+    make.textContent = "Post a new Status picture";
+  });
+  const how = isReal(person)
+    ? "Drawn by AI: a scene that fits a thought, never with the real person in it."
+    : pictures.some((p) => p.model)
+      ? "Drawn by AI in a new scene and pose, after the drawings you picked."
+      : "Drawn by AI in a new scene and pose. To keep their look, click a saved drawing and pick it for this.";
+  card.append(make, el("p", "", how));
   return card;
 }
 
-function edit(person, saved, run) {
+function edit(person, saved, run, route) {
   const dialog = el("dialog");
   dialog.id = "picture-editor";
   dialog.setAttribute("aria-labelledby", "editor-title");
@@ -125,11 +141,32 @@ function edit(person, saved, run) {
   const noteRow = el("label", "", "Note for captions (optional)");
   noteRow.append(note, el("small", "", "Say what is in the picture, so a Status caption can fit it. Only the note is sent to the service that writes captions, never the picture."));
 
+  const model = Object.assign(el("input"), { type: "checkbox", checked: Boolean(saved.model) });
+  model.setAttribute("role", "switch");
+  const modelRow = el("label", "switch");
+  const modelWords = el("span");
+  modelWords.append(
+    el("strong", "", "Draw new Status pictures after this"),
+    el("small", "", "Only for drawings, never for photos of actors. The picture is then sent to the service that answers, which checks it, and to Cloudflare each time."),
+  );
+  modelRow.append(modelWords, model);
+
   const then = (act) => () => {
     dialog.close();
     run(act);
   };
-  const details = () => ask("PUT", path(person, saved.id), { use: use.value, note: note.value });
+  const details = async () => {
+    await ask("PUT", path(person, saved.id), { use: use.value, note: note.value });
+    if (model.checked === Boolean(saved.model)) return;
+    if (model.checked) toast("Checking that it is a drawing…");
+    const response = await fetch(`/api/library-model/${path(person, saved.id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ yes: model.checked, route: route() }),
+    });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).reason ?? "That could not be saved.");
+    if (model.checked) toast("New Status pictures will look like this one");
+  };
   const show = (choice) => then(async () => {
     await details();
     await ask("PUT", path(person), { shown: saved.id, ...choice });
@@ -157,7 +194,7 @@ function edit(person, saved, run) {
     button("plain", "Cancel", () => dialog.close()),
     button("main", "Save", then(details)),
   );
-  dialog.append(title, image, more, useRow, noteRow, buttons);
+  dialog.append(title, image, more, useRow, noteRow, ...(isReal(person) ? [] : [modelRow]), buttons);
   dialog.addEventListener("close", () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();

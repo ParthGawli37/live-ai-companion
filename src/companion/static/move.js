@@ -1,4 +1,5 @@
 // Settings > Use on your phone: sends everything on this computer to your online TalkVerse.
+import { savedFiles, shareUnsent } from "./files.js";
 import { toast } from "./panels.js";
 import { batch, parts, signOut } from "./sync.js";
 import { savedSounds } from "./voice.js";
@@ -55,9 +56,16 @@ $("move-form").addEventListener("submit", async (event) => {
       say(`Sending voice messages, ${i + 1} of ${sounds.length}...`);
       await ask("PUT", `/sounds/${id}`, blob, blob.type).catch(() => missed++);
     }
+    const files = await savedFiles();
+    let missedFiles = 0;
+    for (const [i, [id, blob]] of files.entries()) {
+      say(`Sending pictures and documents, ${i + 1} of ${files.length}...`);
+      await ask("PUT", `/files/${id}`, blob, "application/octet-stream").catch(() => missedFiles++);
+    }
     await ask("PUT", "", { online: true });
     $("move-password").value = "";
-    say(missed ? `Done, but ${missed} voice messages could not be sent. Press Send again to retry.` : "Done. Everything is online.");
+    const lost = [missed && `${missed} voice messages`, missedFiles && `${missedFiles} pictures or documents`].filter(Boolean);
+    say(lost.length ? `Done, but ${lost.join(" and ")} could not be sent. Press Send again to retry.` : "Done. Everything is online.");
     showAddress(address);
   } catch (error) {
     say(error.message);
@@ -78,6 +86,6 @@ $("move-stop").addEventListener("click", async () => {
 
 $("sign-out").addEventListener("click", async () => {
   $("sign-out").disabled = true;
-  await signOut().catch(() => toast("Your latest messages are not online yet. Try again when you have signal."));
+  await shareUnsent().then(signOut).catch(() => toast("Your latest messages are not online yet. Try again when you have signal."));
   $("sign-out").disabled = false;
 });

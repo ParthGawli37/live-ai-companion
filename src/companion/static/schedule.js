@@ -38,6 +38,9 @@ export function pickPhoto(photos, key) {
   return roll() < 0.35 ? photos[Math.floor(roll() * photos.length)] : undefined;
 }
 
+// Whether a post without a saved picture gets a new one.
+export const wantsNew = (key) => dice(`new picture ${key}`)() < 0.4;
+
 // What should have gone up in the last day and has not: the posts to write now, at most one for
 // each person, and the ones that are let go. `handled` has the keys of earlier ones.
 export function due(people, now, handled) {

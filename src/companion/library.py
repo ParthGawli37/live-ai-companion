@@ -1,8 +1,9 @@
 """Pictures the user saved for each person, kept on this computer in ~/.companion/pictures.
 
 Each person has a folder with the pictures, a square cut of each for the profile, and
-`library.json`. The pictures are never sent anywhere. Only the note a user wrote with one can go to
-the service that writes captions (see status.py).
+`library.json`. The pictures are never sent anywhere, except a drawing the user picked as `model`
+for new Status pictures (see sharing.py). Only the note a user wrote with one can go to the service
+that writes captions (see status.py).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ class Saved(BaseModel):
     id: str
     use: Use = "both"
     note: Note = ""
+    model: bool = False  # a drawing that new Status pictures may be made after
 
 
 class Shelf(BaseModel):
@@ -131,7 +133,27 @@ class Library:
             raise HTTPException(404)
         return FileResponse(path, headers={"Cache-Control": "max-age=31536000, immutable"})
 
+    def whole(self, person: str, picture: str) -> bytes:
+        self._check(person)
+        self._find(self.shelf(person), picture)
+        return self._path(person, picture, "whole").read_bytes()
+
+    def model(self, person: str) -> bytes | None:
+        """One of the drawings that new pictures of them may be made after."""
+        drawings = [p.id for p in self.shelf(person).pictures if p.model]
+        try:
+            return self.whole(person, random.choice(drawings)) if drawings else None
+        except OSError:
+            return None
+
     # ---- Changing ----
+
+    def use_as_model(self, person: str, picture: str, yes: bool) -> None:
+        self._check(person)
+        with self._lock:
+            shelf = self.shelf(person)
+            self._find(shelf, picture).model = yes
+            self._save(person, shelf)
 
     def add(self, person: str, new: NewSaved) -> dict:
         self._check(person)

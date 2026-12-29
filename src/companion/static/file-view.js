@@ -57,7 +57,7 @@ export function fileBubble(message, { busy, again }) {
     button.ariaLabel = "Open the picture";
     button.style.aspectRatio = `${file.width} / ${file.height}`;
     // A tall picture stays narrow enough to fit.
-    button.style.width = `min(100%, ${Math.round(Math.min(330, (380 * file.width) / file.height))}px)`;
+    button.style.width = `${Math.round(Math.min(330, (380 * file.width) / file.height))}px`;
     button.append(thumbnail(file));
     button.addEventListener("click", () => openFile(message));
     return button;

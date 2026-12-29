@@ -4,7 +4,7 @@
 .bubble:has(> .photo) > :not(.photo, .avatar, .more, .smile, .reaction) { margin-inline: 0.35rem; }
 .bubble .caption { display: block; padding-top: 0.25rem; white-space: pre-wrap; }
 
-.photo { display: block; overflow: hidden; padding: 0; border: 0; border-radius: 0.45rem; background: var(--picked); cursor: zoom-in; }
+.photo { display: block; max-width: 100%; overflow: hidden; padding: 0; border: 0; border-radius: 0.45rem; background: var(--picked); cursor: zoom-in; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .missing { display: grid; place-items: center; min-height: 4rem; color: var(--soft); font-size: 0.9rem; }
 

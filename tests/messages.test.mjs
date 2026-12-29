@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { copyOf, findQuoted, pin, pinned, quoteOf, react, reactionsOn, toHistory, trim, unsend } from "../src/companion/static/messages.js";
+import { copyOf, countReactions, findQuoted, pin, pinned, quoteOf, react, reactAs, toHistory, trim, unsend, whoReacted } from "../src/companion/static/messages.js";
 
 const names = { sheldon: "Sheldon", musk: "Musk" };
 const read = (log, id = "sheldon") => toHistory(log, { id, name: (one) => names[one], words: (m) => m.text }).map((m) => m.content);
@@ -60,9 +60,26 @@ test("three pins at most, and they end by themselves", () => {
   assert.deepEqual(pinned(log, 200), []);
 });
 
-test("reactions from everyone are counted together", () => {
-  assert.deepEqual([...reactionsOn({ reaction: "😂❤️😂", yours: { emoji: "❤️", at: 1 } })], [["😂", 2], ["❤️", 2]]);
-  assert.equal(reactionsOn({}).size, 0);
+test("each person has one reaction, and a new one takes its place", () => {
+  const message = me("cake", 1);
+  reactAs(message, "sheldon", "😂");
+  reactAs(message, "musk", "😂");
+  reactAs(message, "sheldon", "❤️");
+  assert.deepEqual(whoReacted(message), [{ by: "musk", emoji: "😂" }, { by: "sheldon", emoji: "❤️" }]);
+  react(message, "❤️", 5);
+  assert.deepEqual(whoReacted(message)[0], { you: true, emoji: "❤️" });
+  assert.deepEqual([...countReactions(whoReacted(message))], [["❤️", 2], ["😂", 1]]);
+  assert.deepEqual(whoReacted(me("nothing", 1)), []);
+});
+
+test("an older reaction has a name only where there is one person it can be", () => {
+  const old = me("cake", 1, { reaction: "😂❤️" });
+  assert.deepEqual(whoReacted(old), [{ emoji: "😂" }, { emoji: "❤️" }]);
+  assert.deepEqual(whoReacted(me("cake", 1, { reaction: "😂" }), "sadie"), [{ by: "sadie", emoji: "😂" }]);
+  // They reacted again since, which replaces the old one.
+  const again = me("cake", 1, { reaction: "😂" });
+  reactAs(again, "sadie", "👍");
+  assert.deepEqual(whoReacted(again, "sadie"), [{ by: "sadie", emoji: "👍" }]);
 });
 
 test("a long chat loses its oldest messages but not the starred and pinned ones", () => {

@@ -2,7 +2,10 @@
 //
 // These add to a saved message, when they apply:
 //   quote: { by, text, at }    the message it answers. Without `by` that one was yours.
-//   yours: { emoji, at }       your reaction. `reaction` has theirs.
+//   yours: { emoji, at }       your reaction
+//   reactions: [{ by, emoji }] theirs, one for each person
+//   reaction                   theirs from before 29 December 2026, only the emoji. Nobody knows who gave
+//                              them, except in a chat with one person.
 //   forwarded, starred, edited, deleted: true
 //   pin: when the pin ends
 import { el, icon } from "./format.js";
@@ -66,13 +69,27 @@ export function react(message, emoji, at = Date.now()) {
   else message.yours = { emoji, at };
 }
 
-// Each emoji on a message with how often it was given.
-export function reactionsOn({ reaction = "", yours }) {
+// Someone else reacts. A new emoji takes the place of the one they gave before.
+export function reactAs(message, by, emoji) {
+  message.reactions = [...(message.reactions ?? []).filter((r) => r.by !== by), { by, emoji }];
+}
+
+// Who reacted with what, you first, as { you, by, emoji }. `person` is the other one in a chat with one
+// person. Without `you` and `by` it was not saved who it was.
+export function whoReacted({ reaction = "", reactions = [], yours }, person) {
+  const older = person && reactions.length ? [] : [...new Intl.Segmenter().segment(reaction)];
+  return [
+    ...(yours ? [{ you: true, emoji: yours.emoji }] : []),
+    ...reactions,
+    ...older.map(({ segment }) => (person ? { by: person, emoji: segment } : { emoji: segment })),
+  ];
+}
+
+// Each emoji with how often it was given, the most given first.
+export function countReactions(given) {
   const counts = new Map();
-  for (const { segment } of new Intl.Segmenter().segment(reaction + (yours?.emoji ?? ""))) {
-    counts.set(segment, (counts.get(segment) ?? 0) + 1);
-  }
-  return counts;
+  for (const { emoji } of given) counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+  return new Map([...counts].sort((a, b) => b[1] - a[1]));
 }
 
 // The pinned messages of a chat, last pinned first. Pins end by themselves.

@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="cards.css">
   <link rel="stylesheet" href="files.css">
   <link rel="stylesheet" href="meeting.css">
+  <link rel="stylesheet" href="reactors.css">
 </head>
 <body>
   <svg hidden>
@@ -458,6 +459,13 @@
   <div id="toast" role="status"></div>
   <dialog id="history" aria-labelledby="history-title"></dialog>
   <div id="level-up" role="status" popover="manual"></div>
+  <dialog id="reactors" aria-labelledby="reactors-title">
+    <header>
+      <h2 id="reactors-title"></h2>
+      <div id="reactors-tabs" role="group" aria-label="Show"></div>
+    </header>
+    <div id="reactors-list"></div>
+  </dialog>
   <dialog id="forward" aria-labelledby="forward-title">
     <form method="dialog">
       <h2 id="forward-title">Forward message to</h2>

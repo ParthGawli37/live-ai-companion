@@ -6,7 +6,8 @@ import { cannotSee, documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeO
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
 import { CALM_FOR, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
-import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactionRow, reactionsOn, signs, toHistory, trim, unsend } from "./messages.js";
+import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
+import { redrawReactors, showReactors, summary } from "./reactors.js";
 import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
 import { dropOn } from "./picture.js";
@@ -40,7 +41,7 @@ const live = {}; // per chat: { timer, controller, typing } while a reply is on 
 const making = new Set(); // messages whose picture or document is being made now
 
 // ---- Saved chats ----
-// Each chat is { log: [{ role, text, at, reaction, voice, by, to, quote }], unread } and, when they apply,
+// Each chat is { log: [{ role, text, at, voice, by, to, quote }], unread } and, when they apply,
 // `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
 // (listed though empty). `calm` is until when a group talks less, because you told them to slow down.
 // In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
@@ -453,13 +454,12 @@ function bubble(message, previous, index) {
     getSelection().removeAllRanges();
     replyTo(message);
   });
-  const given = reactionsOn(message);
-  if (given.size) {
-    const all = [...given].map(([emoji, count]) => (count > 1 ? `${emoji} ${count}` : emoji));
-    const pill = el("button", "reaction", all.join(" "));
+  const given = reactorsOf(message);
+  if (given.length) {
+    const pill = el("button", "reaction", summary(given));
     pill.type = "button";
-    pill.ariaLabel = `Reactions: ${all.join(", ")}${message.yours ? `. Yours is ${message.yours.emoji}` : ""}`;
-    pill.addEventListener("click", toReact);
+    pill.ariaLabel = `Reactions: ${pill.textContent}. See who reacted`;
+    pill.addEventListener("click", () => seeReactors(pill, message));
     node.classList.add("reacted");
     node.append(pill);
   }
@@ -484,6 +484,21 @@ const isAI = (p) =>
   p.members
     ? "Everyone in this group is an AI. Your messages go to the service chosen in Settings, under Replies."
     : `${p.name} is an AI. Your messages go to the service chosen in Settings, under Replies.`;
+
+// In a chat with one person, only that person can have reacted to you.
+const reactorsOf = (message) => whoReacted(message, contactOf(current).members ? null : current);
+
+const seeReactors = (pill, message) =>
+  showReactors(pill, {
+    // Nothing once the message is gone or another chat is open.
+    given: () => (current && chatOf(current).log.includes(message) ? reactorsOf(message) : []),
+    draw: (picture, id) => face(picture, speakerOf(id)),
+    name: nameOf,
+    takeBack() {
+      delete message.yours;
+      keep();
+    },
+  });
 
 const reactions = (message) =>
   reactionRow(message, PICKS, (emoji) => {
@@ -786,6 +801,7 @@ function changed(id, { arrived = false } = {}) {
     if (arrived) [...log.querySelectorAll(".bubble:not(.typing)")].at(-1)?.classList.add("new");
     if (follow || arrived) toBottom();
   }
+  redrawReactors();
   drawContacts();
 }
 
@@ -878,7 +894,7 @@ const wordsWith = (id) =>
   [...groups.filter((g) => g.members.includes(id)).map((g) => g.id), id].flatMap((chat) =>
     (chats[chat]?.log ?? [])
       .filter((m) => m.text && !m.forwarded && (m.role === "user" || !m.by || m.by === id))
-      .map(({ role, text, reaction }) => ({ mine: role === "user", text, reaction })),
+      .map(({ role, text, reaction, reactions }) => ({ mine: role === "user", text, reaction: reaction || reactions?.length })),
   );
 
 // Moves the relationships after a reply. `found` are its hidden lines and `spoke` the ids of who spoke.
@@ -963,7 +979,7 @@ function calmDown(id) {
   const chat = chatOf(id);
   const by = chat.log.findLast((m) => m.role === "assistant" && m.by)?.by;
   const asked = chat.log.findLast((m) => m.role === "user" && !m.deleted);
-  if (asked && by) asked.reaction = "👍";
+  if (asked && by) reactAs(asked, by, "👍");
   chat.calm = Date.now() + CALM_FOR;
   stop(id);
   save();
@@ -1117,10 +1133,7 @@ async function reply(id, nudge = null) {
     const answered = chat.log.findLast((m) => !m.deleted && (to && to !== "you" ? m.by === to : m.role === "user"));
     const reaction = text.match(REACT);
     if (reaction) {
-      if (answered && !(by && answered.reaction?.includes(reaction[1]))) {
-        // Several people in a group can each react.
-        answered.reaction = (by ? (answered.reaction ?? "") : "") + reaction[1];
-      }
+      if (answered) reactAs(answered, by ?? id, reaction[1]);
       text = text.slice(reaction[0].length);
     }
     let shared = takeShared(text);

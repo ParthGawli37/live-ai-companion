@@ -194,6 +194,15 @@ def test_a_plan_keeps_its_lines_and_copied_lines_are_dropped():
     assert copy.take("[react 😂]") == "Penny > Tony: [react 😂]\n"
 
 
+def test_a_lecture_becomes_a_quick_text():
+    now = scene(["sheldon", "penny"], user("x"))
+    pen = Pen(now, PEOPLE["sheldon"], [], "", whole=False)
+    assert pen.take("One fact. " + "Another long fact " * 12 + ". End.") == "Sheldon: One fact.\n"
+    assert "at most 25 words" in task(now, PEOPLE["sheldon"], [])
+    helping = scene(["sheldon", "penny"], user("x"), help=True)
+    assert "at most 25 words" not in task(helping, PEOPLE["sheldon"], [])
+
+
 def test_one_agent_leaves_room_for_the_chat():
     settings = load(ROOT / "config.toml")
     rules = settings.system_prompt + settings.texting

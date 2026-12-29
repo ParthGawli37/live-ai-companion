@@ -96,6 +96,9 @@ SOUND = """\
 You are {name}, so sound like nobody else here. {speech}{texting}
 You are an AI in that style: no "my company", no "when I built", nothing from a life of your own."""
 
+BRIEF = " This one is a quick text, so at most 25 words, also from someone who loves to lecture."
+LONGEST = 220  # letters in one message of a normal group chat, unless its first sentence is longer
+
 # Lines for the app: how it felt, a fact or a plan. Some models leave out the word "bond".
 HIDDEN = re.compile(
     r"\[\s*(?:(bond|remember|plan)\b|(?=[^\[\]\n]*\|\s*(?:trust|respect|compatibility|affection)\b))"
@@ -223,7 +226,9 @@ def task(scene: Scene, person: Personality, said: Sequence[Said]) -> str:
     if not scene.call and (used := used_openings(scene.messages, [person])):
         text += f"\n{used}"
     texting = f" {person.texting}" if person.texting and not scene.call else ""
-    return f"({text}\n{SOUND.format(name=person.name, speech=person.speech, texting=texting)})"
+    sound = SOUND.format(name=person.name, speech=person.speech, texting=texting)
+    brief = "" if scene.debate or scene.help or scene.call else BRIEF
+    return f"({text}\n{sound}{brief})"
 
 
 def agent_prompt(scene: Scene, person: Personality) -> str:
@@ -237,6 +242,16 @@ def agent_prompt(scene: Scene, person: Personality) -> str:
 
 
 # ---- What they write ----
+
+
+def shortened(text: str) -> str:
+    """The first sentences, as many as fit in one quick message."""
+    kept = ""
+    for sentence in re.split(r"(?<=[.!?…])\s+", text):
+        if kept and len(kept) + len(sentence) >= LONGEST:
+            break
+        kept = f"{kept} {sentence}".strip()
+    return kept
 
 
 def words(text: str) -> set[str]:
@@ -289,6 +304,8 @@ class Pen:
         if not self._whole and len(self.lines) >= 2:
             self._ended = True
             return ""
+        if not self._whole and "[picture]" not in text and "[file" not in text:
+            text = shortened(text)
         self.lines.append(text)
         if len(self.lines) == 1:
             return f"{self._person.name}{self._to}: {text}\n"

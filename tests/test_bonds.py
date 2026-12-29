@@ -61,7 +61,7 @@ def test_a_message_nobody_asked_for_is_not_scored(ask):
 
 def test_a_plan_of_their_own_comes_back_to_them(ask):
     prompt = ask(personality="penny", bonds={"penny": {**BOND, "plan": "ask about\nthe exam."}})
-    assert "privately meant to do or bring up with them: ask about the exam. Do it" in prompt
+    assert "privately meant to do or bring up with them: ask about the exam. Do it at" in prompt
     assert "privately meant" not in ask(personality="penny", bonds={"penny": BOND})
 
 

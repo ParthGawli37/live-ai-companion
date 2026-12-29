@@ -72,6 +72,6 @@ export function mindCard(person, on) {
     );
     card.append(row);
   }
-  card.append(el("p", "small", `Only ${person.name} has this. Nobody else sees it, or what ${person.name} remembers about you.`));
+  card.append(el("p", "small", `Only ${person.name} has this. No other contact can see it, or what ${person.name} remembers about you.`));
   return card;
 }

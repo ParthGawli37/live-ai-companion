@@ -136,7 +136,7 @@ def test_what_the_person_asked_for_reaches_each_one(app):
     assert "at most seven steps" in first and "check it from your own way" in second
     app["group"]("debate this: tea or coffee", help=True)
     assert "you open it" in app["sent"][3][-1]["content"]
-    assert "Answer that very point" in app["sent"][4][-1]["content"]
+    assert "Argue against it" in app["sent"][4][-1]["content"]
     app["sent"].clear()
     app["group"](call=True)
     assert "group call" in app["sent"][0][-1]["content"]
@@ -146,6 +146,13 @@ def test_what_the_person_asked_for_reaches_each_one(app):
     assert "want to debate with you" in app["sent"][-1][-1]["content"]
     too_many = app["client"].post("/api/chat", json={**body, "group": ["zed"] * 21})
     assert too_many.status_code == 422
+
+
+def test_in_a_debate_nobody_forgets_their_own_side():
+    now = scene(["tony", "penny"], user("debate: tea or coffee"))
+    said = [Said(PEOPLE["tony"], "Tea {always}."), Said(PEOPLE["penny"], "Coffee.")]
+    assert 'opened with this: "Tea {always}." Stay' in task(now, PEOPLE["tony"], said)
+    assert "opened with this" not in task(now, PEOPLE["penny"], said[:1])
 
 
 def test_only_a_few_speak():

@@ -76,10 +76,10 @@ affection 1] [bond opened up about a fear | trust 3 respect 1 compatibility 0 af
 {notice}, add a line {memory}. Usually there is nothing to add. A nickname, hello or running joke \
 you two now share is worth such a line too. Never store passwords or card, account or ID numbers.
 - You also make plans of your own. If this gives you something to do, ask or bring up with them \
-later, add a line [plan one short intention]. It replaces your last plan. Usually there is none."""
+later, add a line [plan one short intention that starts with a verb]. It replaces your last plan. Usually there is none."""
 PLAN = (
-    "\nWhat you privately meant to do or bring up with them: {plan}. Do it when the moment is "
-    "right and let it go when it is settled. Don't announce it as a plan."
+    "\nWhat you privately meant to do or bring up with them: {plan}. Do it at the first quiet "
+    "moment, and let it go when it is settled. Don't announce it as a plan."
 )
 
 # Follows the newest message, because models forget rules that are far above it.
@@ -150,6 +150,8 @@ def score_reminder(
         how = "Write your own message first."
     else:
         how = "Reply as this chat calls for, usually in a few short lines."
+    if plan := " ".join(bond.plan.split()).rstrip("."):
+        how += f" You privately meant to {plan}: if this is a hello or a lull, do it now."
     return REMINDER.format(
         how=how, form=f"[bond {FORM}", who=person.name, memory="[remember one short fact]."
     )

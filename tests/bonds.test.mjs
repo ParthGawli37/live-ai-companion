@@ -226,3 +226,8 @@ test("a plan belongs to whoever made it", () => {
   forgetPlan("a");
   assert.equal(forServer("a", []).plan, undefined);
 });
+
+test("gauges copied by a model are not a score", () => {
+  const [, found] = read(["ok\n[bond friendly | trust 30 respect 30 compatibility 1 affection 30]"], [PENNY]);
+  assert.deepEqual(found.get("penny").change, { compatibility: 1 });
+});

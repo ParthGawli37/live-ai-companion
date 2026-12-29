@@ -136,7 +136,7 @@ export class Marks {
   }
 }
 
-const SCORE = /(trust|respect|compatibility|affection)\s*[:=]?\s*([+\-−–]?)\s*(\d)/gi;
+const SCORE = /(trust|respect|compatibility|affection)\s*[:=]?\s*([+\-−–]?)\s*(\d)(?!\d)/gi; // not the 30 of the gauges, which some models copy
 
 // Sorts what was found by person: a Map from id to { change, why, facts }. `people` are those who
 // can have spoken. With only one of them, no name is needed.
@@ -157,13 +157,13 @@ export function readMarks(found, people) {
       const plan = body.replace(/^[\s:]+/, "");
       const own = person && named(body) ? plan.slice(person.name.length).replace(/^[\s:]+/, "") : plan;
       // Some models copy the words of the form, or say that there is none.
-      if (person && own && !/^(?:<|one short intention|none\b|nothing\b|no plan\b)/i.test(own)) entryOf(person).plan = own.slice(0, LONGEST_NOTE);
+      if (person && own && !/^(?:<|one short intention|(?:one )?short fact\b|none\b|nothing\b|no plan\b)/i.test(own)) entryOf(person).plan = own.slice(0, LONGEST_NOTE);
       continue;
     }
     if (kind === "remember") {
       // The name in front of "Mia: likes tea" says who is meant, which is no part of the fact.
       const fact = body.replace(/^[\s:]*(?:\p{Lu}[\p{L}'’ ]{0,30}:\s*)?/u, "").trim().slice(0, LONGEST_NOTE);
-      if (fact) heard.push([named(body) ?? alone, fact]);
+      if (fact && !/^<?one short fact\b/i.test(fact)) heard.push([named(body) ?? alone, fact]);
       continue;
     }
     const sides = body.split("|");

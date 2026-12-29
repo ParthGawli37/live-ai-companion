@@ -45,7 +45,9 @@ here to be fair to everyone.
 - No flirting or romance here.
 - To react with an emoji only, write just [react 😂] with any emoji."""
 
-FIRST = "{you} wrote the newest message and you answer it, the way a friend cares or teases."
+FIRST = """\
+{you} wrote the newest message and you answer what it says, to {you}. If something went wrong for \
+{you}, be warm and on their side, with no joke. If not, tease or say what you really think of it."""
 NEXT = """\
 {before} just answered {you}, and you read it. Say what you see differently or what it makes you \
 think, to {before}. Never repeat or praise what was said. If a reaction is enough, write only \
@@ -62,24 +64,32 @@ You are all in a group call. Say one or two short spoken sentences and leave roo
 CHECK = """\
 {you} asked the group for real help lately. If the newest message of {you} is only small talk or \
 thanks, write only [quiet]. Otherwise {before} just gave an answer: check it from your own way of \
-thinking, in one to three sentences. Name a mistake, a risk or a better option, with what to do \
-instead, or a real reason to choose otherwise. Don't repeat it and don't write a second plan."""
+thinking, in one to three sentences and at most 60 words. Name a mistake, a risk or a better \
+option, with what to do instead, or a real reason to choose otherwise. Don't repeat it and don't \
+write a second plan."""
 ANSWER = """\
 {you} asked the group for real help lately. If the newest message of {you} is only small talk or \
 thanks, answer it in a few words. Otherwise: """
+ANSWER_END = """\
+Start with one sentence in your own voice: what matters most here as you see it. A plan has seven \
+lines at the very most, so a whole morning or evening goes on one line."""
 # A debate is only worth reading when each argues in their own way and nobody sums up.
 DEBATE_FIRST = """\
-{you} wants a debate, and you open it. Take the side your own way of thinking leads to, say it \
-straight, and carry it with one concrete case. Two to four sentences in one message, no list, no \
-"both sides have a point"."""
+{you} wants a debate, and you open it. Pick one side, the one your own way of thinking leads to, \
+and name it in your first sentence. Then carry it with one concrete case. Two to four sentences, \
+at most 60 words, in one paragraph. Never "it depends", never "if you are this kind of person", \
+and nothing good about the other side."""
 DEBATE_NEXT = """\
-{you} wants a debate, and {before} just made a point. Answer that very point, the way you argue: \
-take one word or claim of it and show where it breaks, or give in on it and hit elsewhere. \
-Take the side your own way of thinking leads to, which is seldom theirs. Two to four sentences in \
-one message, no list, no summing up."""
+{you} wants a debate, and {before} just made a point. Argue against it: start with the claim of \
+{before} that you find weakest and show where it breaks, the way you argue, then say what you \
+would do instead. If your own way of thinking leads to the same side, attack the reason and give \
+a better one. Two to four sentences, at most 60 words, in one paragraph. Never "it depends", no \
+summing up, and no praise."""
+DEBATE_STAY = """\
+You opened with this: "{mine}" Stay on that side, whatever {before} says, and hit back."""
 DEBATE_ALONE = """\
 (They want to debate with you. Take the side your own way of thinking leads to, also when it is \
-not theirs, and argue it the way you argue: answer their strongest point, not the weakest, with one \
+not theirs, and argue it the way you argue: answer their strongest point, not the weakest, with a \
 concrete case. Give in only to an argument that beats yours, and then say so plainly. Two to four \
 sentences, no list, no "both sides have a point", no made-up numbers or studies.)"""
 SOUND = """\
@@ -183,23 +193,33 @@ def as_seen_by(
     return seen
 
 
+def literal(text: str) -> str:
+    """Text that may hold braces of its own, made safe for `format`."""
+    return text.replace("{", "{{").replace("}", "}}")
+
+
 def task(scene: Scene, person: Personality, said: Sequence[Said]) -> str:
     """What comes last, because small models follow that best."""
     others = [line for line in said if line.by.id != person.id]
     before = others[-1].by.name if others else ""
+    mine = next((" ".join(line.text.split()) for line in said if line.by.id == person.id), "")
     you = scene.you
     if scene.debate:
         parts = [DEBATE_NEXT if before else DEBATE_FIRST]
+        if mine:
+            parts.append(DEBATE_STAY)
     elif scene.help:
-        parts = [CHECK if before else ANSWER + HELP.replace("{", "{{").replace("}", "}}")]
+        parts = [CHECK if before else ANSWER + literal(HELP)]
+        if not before:
+            parts.append(ANSWER_END)
     else:
-        parts = [scene.nudge.replace("{", "{{").replace("}", "}}") if scene.nudge else FIRST]
+        parts = [literal(scene.nudge) or FIRST]
         if before:
             parts = [ALSO if EVERYONE.search(newest(scene.messages)) else NEXT]
         parts.append(CALL if scene.call else SHORT + ("" if before else TO_A_PICTURE))
     if scene.calm:
         parts.append(CALM)
-    text = " ".join(part.format(you=you, before=before) for part in parts)
+    text = " ".join(part.format(you=you, before=before, mine=mine) for part in parts)
     if not scene.call and (used := used_openings(scene.messages, [person])):
         text += f"\n{used}"
     texting = f" {person.texting}" if person.texting and not scene.call else ""
@@ -305,7 +325,7 @@ async def group_events(
             *({"role": "assistant", "content": f"{line.by.name}: {line.text}"} for line in said),
         ]
         seen = as_seen_by(person, lately, names, scene.you)
-        asks = "\n".join(filter(None, [reminder, task(scene, person, said)]))
+        asks = "\n".join(filter(None, [task(scene, person, said), reminder]))
         history = recent(conversation([*seen, {"role": "user", "content": asks}]), room)
         system = "\n\n".join(filter(None, [agent_prompt(scene, person), extra, private]))
 

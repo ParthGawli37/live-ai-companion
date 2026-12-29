@@ -665,9 +665,11 @@ def test_a_group_answers_together_in_one_request(tmp_path):
         last = {"role": "assistant", "content": "Zed: actually, i know\nAnn: [voice] hm"}
         said = [*HI, last, *HI]
         client.post("/api/chat", json={"messages": said, "calm": True, **group})
+        client.post("/api/chat", json={"messages": HI, "help": True, **group})
+        client.post("/api/chat", json={"messages": HI, "help": True, "personality": "zed"})
         too_many = client.post("/api/chat", json={"messages": HI, "group": ["zed"] * 21})
-    assert len(sent) == 4
-    typed, nudged, spoken, calm = (body["messages"] for body in sent)
+    assert len(sent) == 6
+    typed, nudged, spoken, calm, helped, alone = (body["messages"] for body in sent)
     assert typed[0]["content"].startswith("shared")
     for part in ('"The Gang"', "Zed and Ann", "## Zed", "## Ann", "caps"):
         assert part in typed[0]["content"]
@@ -676,6 +678,10 @@ def test_a_group_answers_together_in_one_request(tmp_path):
     assert typed[-1]["content"].startswith("hi\n")
     assert "at most three" in typed[-1]["content"]
     assert "slow down" not in typed[-1]["content"]
+    assert "real help" not in typed[-1]["content"]
+    assert "work it out together" in helped[-1]["content"]
+    assert "at most three" not in helped[-1]["content"]
+    assert "real help" in alone[-1]["content"]
     assert "slow down" in calm[-1]["content"]
     assert 'Zed: "actually, i"' in calm[-1]["content"]
     assert "group call" in spoken[0]["content"]

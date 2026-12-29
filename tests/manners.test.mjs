@@ -1,7 +1,8 @@
 // Run with `node --test tests/manners.test.mjs`. pytest runs it too when Node is installed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats } from "../src/companion/static/manners.js";
+import { Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats } from "../src/companion/static/manners.js";
+import { Turns } from "../src/companion/static/turns.js";
 
 test("marks a model leaks into its text are taken out", () => {
   assert.equal(tidy("actually, i was just about to... [voice] contemplate it"), "actually, i was just about to... contemplate it");
@@ -77,4 +78,30 @@ test("asking them to stop is understood", () => {
 test("they can be told to go on", () => {
   for (const text of ["ok go on", "continue", "you can talk again"]) assert.ok(asksToGoOn(text) , text);
   for (const text of ["let's not go on", "", undefined]) assert.ok(!asksToGoOn(text));
+});
+
+test("a real request is told apart from chat", () => {
+  for (const text of [
+    "help me plan a 2 day trip to goa", "can you guys plan my week", "tony i want to build a robot car, plan it for me",
+    "should i take the job or stay", "what should i do about my exam", "discuss this and tell me", "let's plan the party",
+    "i need advice", "how do i learn python", "yaar plan banao", "which phone should i buy", "Sheldon, explain the doppler effect",
+  ]) assert.ok(asksForHelp(text), text);
+  for (const text of [
+    "just had the best pizza ever", "hey guys", "what are you up to", "i had a plan but whatever", "lol that helped", "im bored",
+    "that movie was a design disaster", "how are you", "", "my plan failed haha",
+  ]) assert.ok(!asksForHelp(text), text);
+  assert.equal(most({ help: true }), 4);
+});
+
+test("the steps of a plan stay in one message", () => {
+  const lists = new Lists();
+  const out = ["Tony: do this", "- buy wheels", "2. test", "Bruce: careful", "- slowly"].flatMap((line) => lists.push(line));
+  assert.deepEqual([...out, ...lists.rest()], ["Tony: do this\n- buy wheels\n2. test", "Bruce: careful\n- slowly"]);
+  assert.deepEqual(lists.rest(), []);
+
+  const turns = new Turns([{ id: "tony", name: "Tony" }, { id: "bruce", name: "Bruce" }]);
+  const group = new Lists((line) => !turns.starts(line));
+  const said = ["Tony:", "- Day 1: beach", "Total: 5000", "Bruce > Tony: careful", "it adds up"].flatMap((line) => group.push(line));
+  assert.deepEqual([...said, ...group.rest()], ["Tony:\n- Day 1: beach\nTotal: 5000", "Bruce > Tony: careful\nit adds up"]);
+  assert.deepEqual(turns.take("Tony:\n- Day 1: beach\nTotal: 5000"), { by: "tony", to: undefined, text: "- Day 1: beach\nTotal: 5000" });
 });

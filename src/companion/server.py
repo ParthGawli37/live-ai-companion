@@ -41,7 +41,9 @@ from companion.painter import Painter
 from companion.personalities import (
     CALM_REMINDER,
     GROUP_CALL_REMINDER,
+    GROUP_HELP_REMINDER,
     GROUP_REMINDER,
+    HELP_REMINDER,
     Picture,
     big_group_reminder,
     card_pictures,
@@ -121,6 +123,7 @@ class ChatRequest(BaseModel):
     ] = []
     nudge: Literal["open", "quiet", "seen", "call"] | None = None
     calm: bool = False  # the person asked the group to talk less
+    help: bool = False  # the person asked for something to be done, lately or just now
     call: bool = False  # the reply will be spoken aloud
     voice: bool = False  # the reply may include voice messages
     share: bool = False  # the reply may include pictures and documents
@@ -290,6 +293,7 @@ def create_app(
             if members and request.nudge == "quiet":
                 nudge = nudge.format(theirs=last_said(messages))
             messages.append({"role": "user", "content": nudge})
+        helping = request.help and not request.call and not request.nudge
         style = SPOKEN_RULES if request.call else settings.texting
         if members and request.call:
             style += f"\n{GROUP_CALL_RULES}"
@@ -301,6 +305,8 @@ def create_app(
         rules = f"{settings.system_prompt.strip()}\n\n{style.strip()}".strip()
         if members:
             reminder = GROUP_CALL_REMINDER if request.call else GROUP_REMINDER
+            if helping:
+                reminder = GROUP_HELP_REMINDER
             if len(speaking) < len(members):
                 messages.append({"role": "user", "content": big_group_reminder(speaking)})
             messages.append({"role": "user", "content": reminder})
@@ -311,9 +317,11 @@ def create_app(
                     messages.append({"role": "user", "content": CALM_REMINDER})
         else:
             speaking = [person] if person else []
+            if helping:
+                messages.append({"role": "user", "content": HELP_REMINDER})
         # A message nobody asked for has nothing to score.
         if not request.nudge:
-            reminder = score_reminder(speaking, request.bonds, group=bool(members))
+            reminder = score_reminder(speaking, request.bonds, group=bool(members), help=helping)
             if reminder:
                 messages.append({"role": "user", "content": reminder})
         history = conversation(messages)

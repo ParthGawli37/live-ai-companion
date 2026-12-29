@@ -5,7 +5,7 @@ import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail, un
 import { cannotSee, documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, turnPictures } from "./library.js";
-import { CALM_FOR, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
+import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats, typingFor } from "./manners.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
 import { redrawReactors, showReactors, summary } from "./reactors.js";
 import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
@@ -44,6 +44,7 @@ const making = new Set(); // messages whose picture or document is being made no
 // Each chat is { log: [{ role, text, at, voice, by, to, quote }], unread } and, when they apply,
 // `draft` (text not sent yet), `colour` (of your messages), `pinned`, `favourite`, `marked` (as unread) and `kept`
 // (listed though empty). `calm` is until when a group talks less, because you told them to slow down.
+// `helping` is when you last asked for real help.
 // In a group `by` is who spoke, `to` is who they answered and `quote` is { by, text } of an earlier message.
 // A message with a picture or document has it in `file`; files.js says what that is.
 // A message that answers a status update has what it said in `status`. messages.js says what else can be on one.
@@ -1113,6 +1114,7 @@ async function reply(id, nudge = null) {
   let sent = 0;
   let limit = Infinity; // how many messages this answer may have
   let calm = false;
+  let help = false; // you asked for real help, so the answers may be longer
   let voiceNext = null; // the turn where [voice] came alone, so its words are on the next line
   let pictureNext = null; // the same for [picture]
   let files = 0; // sent in this reply
@@ -1212,6 +1214,8 @@ async function reply(id, nudge = null) {
   }
 
   const lines = new Lines();
+  // In a group all lines up to the next name are one message.
+  const lists = new Lists(turns ? (line) => !turns.starts(line) : undefined);
   const marks = new Marks();
   let said = "";
   let problem = "";
@@ -1237,6 +1241,10 @@ async function reply(id, nudge = null) {
         said = asked.filter((m) => m.text && !m.forwarded && !unseen.includes(m)).map((m) => m.text).join("\n");
       }
     }
+    if (!nudge) {
+      if (asksForHelp(said)) chat.helping = Date.now();
+      help = Date.now() - (chat.helping ?? 0) < HELPS_FOR;
+    }
     if (members) {
       const asked = waiting(id).filter((m) => !m.deleted);
       const last = asked.at(-1);
@@ -1244,7 +1252,7 @@ async function reply(id, nudge = null) {
       if (asksToGoOn(last?.text)) delete chat.calm;
       calm = chat.calm > Date.now();
       photo = asked.some((m) => m.file);
-      limit = most({ calm, nudge, photo, said });
+      limit = most({ calm, nudge, photo, help, said });
     }
     const files = await documentsIn(chat.log, said);
     const response = await fetch("/api/chat", {
@@ -1256,6 +1264,7 @@ async function reply(id, nudge = null) {
         ...answering(id),
         nudge,
         calm,
+        help,
         voice: !staysLocal(),
         share: true,
         files,
@@ -1273,11 +1282,14 @@ async function reply(id, nudge = null) {
           `Last reply: ${event.label}, started in ${seconds} s. ${switched.join(" ")}`;
       }
       if (event.type === "token") {
-        for (const line of lines.push(marks.push(event.text))) await deliver(line);
+        for (const line of lines.push(marks.push(event.text))) for (const whole of help ? lists.push(line) : [line]) await deliver(whole);
       }
       if (controller.signal.aborted) return;
     }
-    if (!problem) for (const line of [...lines.push(marks.rest()), ...lines.rest()]) await deliver(line);
+    if (!problem) {
+      const left = [...lines.push(marks.rest()), ...lines.rest()];
+      for (const line of help ? [...left.flatMap((one) => lists.push(one)), ...lists.rest()] : left) await deliver(line);
+    }
   } catch (error) {
     if (controller.signal.aborted) return;
     problem =

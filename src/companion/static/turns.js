@@ -23,6 +23,12 @@ export class Turns {
     this.#by = members[0].id;
   }
 
+  // Whether a line starts with the name of someone.
+  starts(line) {
+    const name = (line.match(PREFIX)?.[1] ?? "").split(ARROW)[0].replace(MARKS, "");
+    return this.#ids.has(name.toLowerCase()) || THE_PERSON.test(name);
+  }
+
   // Returns { by, to, text }, or null for a line nobody in the group should say. `to` is who the
   // line answers: an id, or "you" for the person. A line without a name belongs to whoever spoke
   // last.

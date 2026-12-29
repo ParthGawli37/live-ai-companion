@@ -81,6 +81,29 @@ longer line, never all the same length. Plain words only: no notes in brackets i
 said above. Stay on what the person is talking about, and drop any joke they didn't join in with. \
 If the person is upset, they are on their side and jokes wait. They are AIs, so no "my company" \
 or "when I built".)"""
+# After a real request, instead of the usual reminder. The app may send it for a while afterwards.
+_HELP = """\
+Do the thing they asked for in this very reply, as a clever friend would in a chat, in plain \
+words. To choose or discuss something: two to four sentences and no list. Say which one you \
+would take, the reason that weighs most for this person, and what would change your mind. To \
+plan or make something: at most seven steps, one short line each, on lines of their own that \
+start with "- ", with days or times, amounts and names. To solve a problem: the likely cause and \
+the first thing to try. Keep to every number and limit they gave from the first version on, with \
+few, round numbers, and call prices guesses. If something missing would change the answer, such \
+as where they start from, say what you assume and ask about it in one short question at the end. \
+No headings, formulas or tables, no jokes, side topics, gadget ideas, pep talk or empty phrases."""
+HELP_REMINDER = f"""\
+(They asked for real help lately. If their newest message is only small talk or thanks, answer it \
+in a few words as usual. Otherwise: {_HELP} Your own way of thinking shows in what you notice and \
+advise, not in decoration.)"""
+GROUP_HELP_REMINDER = f"""\
+(The person asked the group for real help lately. If their newest message is only small talk or \
+thanks, one member answers it in a few words. Otherwise two or three members, those whose way of \
+thinking suits it best, work it out together. {_HELP}
+Write two or three messages, each starting "Name: ". The first gives the complete answer. The \
+second checks it from their own way of thinking, in one to three sentences: a mistake, a risk or \
+a better option, with what to do instead, or a real reason to choose otherwise. A third only \
+settles it if they disagree. Nobody repeats a point, and the rest stay quiet.)"""
 CALM_REMINDER = """\
 (The person asked the group to slow down. Write one short line from the one member it suits best, \
 or two at most, and nothing more.)"""

@@ -133,13 +133,21 @@ class Bond(BaseModel):
         return [line for note in self.notes[-most:] if (line := " ".join(note.split()))]
 
 
-def score_reminder(people: Sequence[Personality], bonds: Mapping[str, Bond], *, group: bool) -> str:
+def score_reminder(
+    people: Sequence[Personality],
+    bonds: Mapping[str, Bond],
+    *,
+    group: bool,
+    help: bool = False,
+) -> str:
     known = [p for p in people if p.id in bonds]
     if not known:
         return ""
     if not group:
         return REMINDER.format(
-            how="Reply as this chat calls for, usually in a few short lines.",
+            how="Give the help they asked for first."
+            if help
+            else "Reply as this chat calls for, usually in a few short lines.",
             form=f"[bond {FORM}",
             who=known[0].name,
             memory="[remember one short fact].",
@@ -147,7 +155,9 @@ def score_reminder(people: Sequence[Personality], bonds: Mapping[str, Bond], *, 
     first, second = known[0].name, known[-1].name
     return REMINDER.format(
         # A group otherwise turns into one answer each to the person.
-        how="Write the group's few lines first. One or two members answer what the person said, "
+        how="Write the group's helpful lines first, each starting with the name of who says it."
+        if help
+        else "Write the group's few lines first. One or two members answer what the person said, "
         f'the rest stay quiet or only react, like "{second} > {first}: [react 😂]".',
         form=f"[bond {known[0].name}: {FORM}, once for each member who spoke.",
         who="that member",

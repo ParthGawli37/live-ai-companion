@@ -60,9 +60,57 @@ export function gap(last, text, calm = false) {
 }
 
 // The most messages in one answer of a group, not counting reactions.
-export function most({ calm = false, nudge = null, photo = false, said = "" } = {}) {
+export function most({ calm = false, nudge = null, photo = false, help = false, said = "" } = {}) {
+  if (help && !nudge) return calm ? 2 : 4;
   if (/\b(?:every(?:one|body)|all of you|each of you|you all|y'all|sab(?:hi)?)\b/i.test(said)) return calm ? 4 : 6;
   return calm || nudge || photo ? 2 : 3;
+}
+
+// ---- Real requests ----
+
+export const HELPS_FOR = 30 * 60_000; // how long after a request the answers may still belong to it
+
+const WORK = "plan|schedule|organi[sz]e|decide|choose|pick|discuss|compare|solve|fix|build|prepare|write|draft|improve|review|explain|teach|learn|figure out|work out|brainstorm|calculate|design|budget|summari[sz]e|suggest|recommend|list|find|debug|translate|research";
+const HELP = [
+  /\b(?:help (?:me|us)|need (?:your |some |a )?(?:help|advice|suggestions?|ideas?)|any (?:ideas|advice|suggestions|tips)|advise me|give (?:me|us) (?:some |a |an |your )?(?:plan|advice|ideas?|suggestions?|tips|steps|list|schedule|opinion)|pros and cons|step by step)\b/i,
+  new RegExp(`\\b(?:can|could|will|would) (?:you|u|someone|anyone|we)(?: guys| all| please| pls)* (?:${WORK})\\b`, "i"),
+  new RegExp(`\\b(?:let['’]?s|lets|we (?:need|have) to|i (?:need|have|want) to|i(?:['’]m| am) trying to|please|pls|plz) (?:${WORK})\\b`, "i"),
+  new RegExp(`^\\W*(?:[\\p{L}]+,? ){0,2}(?:${WORK}) (?:me|us|it|this|a|an|the|my|our|for|how|what|which|whether|between|about)\\b`, "iu"),
+  /\b(?:plan (?:it|this|that) (?:out )?for me|for me to (?:follow|start)|(?:what|which|where|how)(?: \p{L}+)? (?:should|shall|do|can) (?:i|we)\b(?! (?:care|know|say)\b)|should (?:i|we) \p{L}+.* or )/iu,
+  /\b(?:madad (?:karo|kar do|chahiye)|help (?:karo|kar do|chahiye|pahije)|plan (?:banao|bana do|karo|kar do)|(?:kya|kaise|kaisa) kar(?:u|oon|na chahiye)|batao kaise|samjhao|madat kara?)\b/i,
+];
+
+// Whether a message asks for something to be done or worked out, and is not just chat.
+export const asksForHelp = (text) => Boolean(text) && HELP.some((one) => one.test(text));
+
+const isStep = (line) => /^\s*(?:[-•*–]|\d{1,2}[.)])\s+\S/.test(line);
+
+// Puts the steps of a list back into the message they belong to, because each line is otherwise a
+// message of its own. `belongs` tells whether a line goes with the one before. A message comes out
+// once the next one has shown that it is complete.
+export class Lists {
+  #held = null;
+  #belongs;
+
+  constructor(belongs = isStep) {
+    this.#belongs = belongs;
+  }
+
+  push(line) {
+    if (this.#held !== null && !this.#held.includes("```") && this.#belongs(line)) {
+      this.#held += `\n${line.trim()}`;
+      return [];
+    }
+    const done = this.rest();
+    this.#held = line;
+    return done;
+  }
+
+  rest() {
+    const done = this.#held === null ? [] : [this.#held];
+    this.#held = null;
+    return done;
+  }
 }
 
 // ---- Stop ----

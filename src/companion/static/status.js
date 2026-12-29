@@ -2,7 +2,7 @@
 import { addressOf, makeStatusPicture } from "./files.js";
 import { el } from "./format.js";
 import { personRow, toast } from "./panels.js";
-import { DAY, due, photosFor, pickPhoto, wantsNew } from "./schedule.js";
+import { DAY, due, photosFor, pickPhoto, pictureFor } from "./schedule.js";
 import { on } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +22,7 @@ const saved = (() => {
 })();
 let app = {}; // people(), draw(node, person), describe(person), route(), when(at), reply(post, text)
 let writing = false;
+let noNew = 0; // until when no new pictures are tried, because the last one failed
 
 function save() {
   const now = Date.now();
@@ -46,6 +47,17 @@ const photoOf = (post) => photosFor(personOf(post.by)).find((p) => p.id === post
 
 // ---- Posting ----
 
+// When each saved picture was last posted.
+const usedAt = () => new Map(saved.posts.filter((p) => p.photo).sort(byTime).map((p) => [p.photo, p.at]));
+const madeToday = () => saved.posts.filter((p) => p.file && !p.asked && p.at > Date.now() - DAY).length;
+
+// How many new pictures can still be made by themselves now.
+async function newLeft() {
+  if (!on("status-pictures") || Date.now() < noNew) return 0;
+  const { cloudflare, nvidia } = await (await fetch("/api/sharing")).json();
+  return cloudflare || nvidia ? Math.max(0, NEW_A_DAY - madeToday()) : 0;
+}
+
 async function post() {
   if (writing || document.hidden || !on("statuses")) return;
   const { write, skip } = due(app.people(), Date.now(), saved.handled);
@@ -54,8 +66,12 @@ async function post() {
   writing = true;
   try {
     const lately = (id) => saved.posts.filter((p) => p.by === id).sort(byTime).map((p) => p.text).filter(Boolean).slice(-3);
-    const used = new Set(saved.posts.map((p) => p.photo));
-    for (const one of write) one.photo = pickPhoto(photosFor(personOf(one.by)).filter((p) => !used.has(p.id)), one.key)?.id;
+    const used = usedAt();
+    let left = await newLeft();
+    for (const one of write) {
+      Object.assign(one, pictureFor(personOf(one.by), one.key, { used, canMake: left > 0, now: Date.now() }));
+      if (one.fresh) left -= 1;
+    }
     const response = await fetch("/api/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -72,7 +88,7 @@ async function post() {
     }
     save();
     draw();
-    await illustrate(write.filter(({ photo, key }) => !photo && wantsNew(key)));
+    await illustrate(write.filter(({ fresh }) => fresh));
   } catch {
     // The app is not running, which the chats already say.
   } finally {
@@ -85,14 +101,14 @@ export const statusFiles = () => saved.posts.filter((post) => post.file).map(({ 
 
 // Gives new updates a new picture. The words are up already, so nothing is lost when it fails.
 async function illustrate(entries) {
-  if (!on("status-pictures")) return;
   for (const { by, at } of entries) {
     const post = saved.posts.find((p) => p.by === by && p.at === at);
-    if (!post?.text || saved.posts.filter((p) => p.file && !p.asked && p.at > Date.now() - DAY).length >= NEW_A_DAY) continue;
+    if (!post?.text) continue;
     try {
       post.file = await makeStatusPicture(by, post.text, app.route());
     } catch {
-      return; // there is no key, or today's free ones are used up
+      noNew = Date.now() + 6 * 3_600_000; // today's free ones may be used up; saved pictures go up meanwhile
+      return;
     }
     save();
     draw();
@@ -115,6 +131,27 @@ export async function postPicture(by) {
   } catch (error) {
     return error instanceof TypeError ? "There was no connection." : error.message;
   }
+  save();
+  draw();
+  return "";
+}
+
+// Has someone post one of their saved pictures, as it is, right now. Resolves to why not, or to "".
+export async function postSaved(by) {
+  const photo = pickPhoto(photosFor(personOf(by)), Math.random(), usedAt())?.id;
+  if (!photo) return "None of the saved pictures is for Status. Click one to change that.";
+  let text = "";
+  try {
+    const response = await fetch("/api/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ posters: [{ id: by, photo }], route: app.route() }),
+    });
+    text = (await response.json()).posts?.[0]?.text ?? "";
+  } catch {
+    // A picture can stand without a caption.
+  }
+  saved.posts.push({ by, text, at: Date.now(), photo, seen: false });
   save();
   draw();
   return "";

@@ -1,9 +1,9 @@
 """Pictures the user saved for each person, kept on this computer in ~/.companion/pictures.
 
 Each person has a folder with the pictures, a square cut of each for the profile, and
-`library.json`. The pictures are never sent anywhere, except a drawing the user picked as `model`
-for new Status pictures (see sharing.py). Only the note a user wrote with one can go to the service
-that writes captions (see status.py).
+`library.json`. Pictures of someone real are never sent to a service. One of a character is, once,
+to see whether it is a drawing; if so, new Status pictures are made after it (see sharing.py). The
+service that writes captions only gets the note a user wrote with one (see status.py).
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ class Saved(BaseModel):
     use: Use = "both"
     note: Note = ""
     model: bool = False  # a drawing that new Status pictures may be made after
+    checked: bool = False  # it was looked at for that, or the user decided
 
 
 class Shelf(BaseModel):
@@ -59,6 +60,18 @@ class Shelf(BaseModel):
     def show(self, picture: str, now: float) -> None:
         self.shown = picture
         self.until = now + random.uniform(*STAYS)
+
+
+def merged(here: bytes, coming: bytes) -> bytes:
+    """Two lists of the same person's pictures as one. What is `here` already stays as it is."""
+    try:
+        shelf, other = Shelf.model_validate_json(here), Shelf.model_validate_json(coming)
+    except ValueError:
+        return coming
+    shelf.pictures += [p for p in other.pictures if not shelf.find(p.id)]
+    if not shelf.shown:
+        shelf.shown, shelf.until = other.shown, other.until
+    return shelf.model_dump_json(indent=1).encode()
 
 
 class NewSaved(BaseModel):
@@ -146,13 +159,19 @@ class Library:
         except OSError:
             return None
 
+    def unchecked(self, person: str) -> str | None:
+        """A picture for Status that nobody has looked at yet, to see whether it is a drawing."""
+        new = [p.id for p in self.shelf(person).pictures if p.use != "profile" and not p.checked]
+        return random.choice(new) if new else None
+
     # ---- Changing ----
 
     def use_as_model(self, person: str, picture: str, yes: bool) -> None:
         self._check(person)
         with self._lock:
             shelf = self.shelf(person)
-            self._find(shelf, picture).model = yes
+            saved = self._find(shelf, picture)
+            saved.model, saved.checked = yes, True
             self._save(person, shelf)
 
     def add(self, person: str, new: NewSaved) -> dict:

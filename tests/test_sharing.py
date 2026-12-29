@@ -248,6 +248,31 @@ def test_a_photo_is_never_worked_from(app):
         assert not any(p["model"] for p in saved)
 
 
+def test_saved_drawings_are_found_by_themselves_and_photos_only_once_looked_at(app):
+    drawn = json.dumps({"drawing": True, "suggestive": False})
+    photo = json.dumps({"drawing": False, "suggestive": False})
+    services = Services(photo, FINE, FINE, drawn, FINE)
+    page = app(services)
+    save_picture(page, "sheldon")
+    assert post_picture(page, "sheldon").status_code == 200
+    assert b"input_image_0" not in services.painted[0].content
+    post_picture(page, "sheldon")  # the photo is not sent again
+    assert len(services.asked) == 3
+    save_picture(page, "sheldon")
+    post_picture(page, "sheldon")
+    assert b"input_image_0" in services.painted[2].content
+
+
+def test_a_picture_for_the_profile_only_or_switched_off_is_not_looked_at(app):
+    services = Services(FINE)
+    page = app(services)
+    one, two = save_picture(page, "sheldon"), save_picture(page, "sheldon")
+    page.put(f"/api/library/sheldon/{one}", json={"use": "profile"})
+    page.put(f"/api/library-model/sheldon/{two}", json={"yes": False})
+    assert post_picture(page, "sheldon").status_code == 200
+    assert len(services.asked) == 1
+
+
 def test_real_people_only_get_scenes_with_nobody_in_them(app, tmp_path):
     services = Services(FINE)
     page = app(services)

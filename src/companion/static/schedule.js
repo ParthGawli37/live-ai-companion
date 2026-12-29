@@ -31,15 +31,33 @@ export function plan(person, at) {
   return Array.from({ length: count }, () => morning + Math.floor(roll() * 15 * 3_600_000));
 }
 
-// The saved pictures someone may post, and which one goes with a post. Most posts stay text only.
-export const photosFor = (person) => (person?.library?.pictures ?? []).filter((p) => p.use !== "profile");
-export function pickPhoto(photos, key) {
-  const roll = dice(`photo ${key}`);
-  return roll() < 0.35 ? photos[Math.floor(roll() * photos.length)] : undefined;
+// The saved pictures someone may post. One whose file is not on this server (yet) has no address.
+export const photosFor = (person) => (person?.library?.pictures ?? []).filter((p) => p.use !== "profile" && p.whole !== null);
+
+// One of them: any that has not been up lately, or else the one that was up longest ago. `used` has when
+// each was last posted, and none is repeated within `rest`.
+export function pickPhoto(photos, roll, used = new Map(), rest = 0, now = Date.now()) {
+  const unused = photos.filter((p) => !used.has(p.id));
+  if (unused.length) return unused[Math.floor(roll * unused.length)];
+  const [oldest] = photos.toSorted((a, b) => used.get(a.id) - used.get(b.id));
+  return oldest && now - used.get(oldest.id) >= rest ? oldest : undefined;
 }
 
-// Whether a post without a saved picture gets a new one.
-export const wantsNew = (key) => dice(`new picture ${key}`)() < 0.4;
+// What goes with a post: { photo } for a saved picture as it is, { fresh: true } for a new one, or {} for
+// words alone. Someone with saved pictures mostly posts pictures. For a character with drawings about half
+// of those are new, made after the drawings. Photos, and everything of someone real, go up as they are.
+// `canMake` says whether new ones can be made now.
+export function pictureFor(person, key, { used, canMake, now }) {
+  const roll = dice(`photo ${key}`);
+  const photos = photosFor(person);
+  if (!photos.length) return canMake && roll() < 0.4 ? { fresh: true } : {};
+  if (roll() >= 0.8) return {};
+  const real = person.inspired_by && !person.character_from;
+  const drawings = !real && photos.some((p) => p.model || !p.checked);
+  if (canMake && drawings && roll() < 0.5) return { fresh: true };
+  const photo = pickPhoto(photos, roll(), used, 2 * DAY, now)?.id;
+  return photo ? { photo } : canMake ? { fresh: true } : {};
+}
 
 // What should have gone up in the last day and has not: the posts to write now, at most one for
 // each person, and the ones that are let go. `handled` has the keys of earlier ones.

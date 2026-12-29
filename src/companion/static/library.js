@@ -61,9 +61,9 @@ const button = (kind, text, act) => {
   return node;
 };
 
-// `status` posts an update with a new picture, and `route` is the service that answers.
+// `status` posts an update with a new picture, `postSaved` one with a saved picture, and `route` is the service that answers.
 // `changed` is called after every change, to load the person again.
-export function pictureCard(person, changed, { status, route }) {
+export function pictureCard(person, changed, { status, postSaved, route }) {
   const { pictures, switch: turning, shown } = person.library;
   const card = el("div", "card library");
   const run = async (act) => {
@@ -92,7 +92,7 @@ export function pictureCard(person, changed, { status, route }) {
 
   const about = pictures.length
     ? "Click a picture to choose where it is used, crop it or remove it."
-    : "Save a few pictures here. They take turns as the profile picture, and some go up as Status photos.";
+    : "Save a few pictures here. They take turns as the profile picture, and go up in Status.";
   card.append(el("h3", "", "Pictures"), el("p", "", about), shelf);
 
   if (pictures.length) {
@@ -108,19 +108,26 @@ export function pictureCard(person, changed, { status, route }) {
     row.append(words, flip);
     card.append(row);
   }
-  const make = button("plain", "Post a new Status picture", async () => {
-    make.disabled = true;
-    make.textContent = "Making it…";
-    const problem = await status(person.id);
-    toast(problem || `${person.name} posted a new picture. It is under Status.`);
-    make.disabled = false;
-    make.textContent = "Post a new Status picture";
-  });
+  const poster = (text, busy, act, kind) => {
+    const node = button("plain", text, async () => {
+      node.disabled = true;
+      node.textContent = busy;
+      const problem = await act(person.id);
+      toast(problem || `${person.name} posted a ${kind} picture. It is under Status.`);
+      node.disabled = false;
+      node.textContent = text;
+    });
+    return node;
+  };
+  const make = poster("Post a new Status picture", "Making it…", status, "new");
   const how = isReal(person)
     ? "Drawn by AI: a scene that fits a thought, never with the real person in it."
     : pictures.some((p) => p.model)
-      ? "Drawn by AI in a new scene and pose, after the drawings you picked."
-      : "Drawn by AI in a new scene and pose. To keep their look, click a saved drawing and pick it for this.";
+      ? "Drawn by AI in a new scene and pose, after their saved drawings."
+      : "Drawn by AI in a new scene and pose. To keep their look, save a drawing of them. Photos only go up as they are.";
+  if (pictures.some((p) => p.use !== "profile")) {
+    card.append(poster("Post a saved picture to Status", "Posting it…", postSaved, "saved"));
+  }
   card.append(make, el("p", "", how));
   return card;
 }
@@ -139,7 +146,7 @@ function edit(person, saved, run, route) {
   useRow.append(use);
   const note = Object.assign(el("input"), { type: "text", maxLength: 200, value: saved.note, autocomplete: "off" });
   const noteRow = el("label", "", "Note for captions (optional)");
-  noteRow.append(note, el("small", "", "Say what is in the picture, so a Status caption can fit it. Only the note is sent to the service that writes captions, never the picture."));
+  noteRow.append(note, el("small", "", "Say what is in the picture, so a Status caption can fit it. The caption is written from the note alone, not from the picture."));
 
   const model = Object.assign(el("input"), { type: "checkbox", checked: Boolean(saved.model) });
   model.setAttribute("role", "switch");
@@ -147,7 +154,7 @@ function edit(person, saved, run, route) {
   const modelWords = el("span");
   modelWords.append(
     el("strong", "", "Draw new Status pictures after this"),
-    el("small", "", "Only for drawings, never for photos of actors. The picture is then sent to the service that answers, which checks it, and to Cloudflare each time."),
+    el("small", "", "This turns on by itself for drawings, never for photos. A picture for Status is sent once to the service that answers, to check it, and a drawing also to Cloudflare each time. Switch it off to stop that."),
   );
   modelRow.append(modelWords, model);
 

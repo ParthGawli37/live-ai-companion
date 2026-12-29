@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DAY, due, photosFor, pickPhoto, plan } from "../src/companion/static/schedule.js";
+import { DAY, due, photosFor, pickPhoto, pictureFor, plan } from "../src/companion/static/schedule.js";
 
 const NOW = new Date(2026, 11, 25, 20).getTime();
 const days = Array.from({ length: 200 }, (_, i) => NOW + i * DAY);
@@ -32,14 +32,40 @@ test("one request writes for a few people, once each, and never twice", () => {
   assert.deepEqual(due(people, NOW, handled), { write: [], skip: [] });
 });
 
-test("some posts are photos, most are not, and only pictures meant for it are used", () => {
-  const person = { library: { pictures: [{ id: "a", use: "both" }, { id: "b", use: "status" }, { id: "c", use: "profile" }] } };
-  const photos = photosFor(person);
-  assert.deepEqual(photos.map((p) => p.id), ["a", "b"]);
-  const picked = Array.from({ length: 1000 }, (_, i) => pickPhoto(photos, `p ${i}`)?.id);
-  const some = picked.filter(Boolean);
-  assert.ok(some.length > 250 && some.length < 450);
-  assert.deepEqual(new Set(some), new Set(["a", "b"]));
-  assert.equal(pickPhoto([], "p 1"), undefined);
+const keys = Array.from({ length: 1000 }, (_, i) => `p ${i}`);
+const count = (person, about = {}) => {
+  const all = keys.map((key) => pictureFor(person, key, { used: new Map(), canMake: true, now: NOW, ...about }));
+  return { saved: all.filter((p) => p.photo).length, fresh: all.filter((p) => p.fresh).length, all };
+};
+const pictures = [{ id: "a", use: "both", checked: true }, { id: "b", use: "status", checked: true }, { id: "c", use: "profile" }];
+
+test("someone with saved pictures mostly posts those, and only the ones meant for it", () => {
+  assert.deepEqual(photosFor({ library: { pictures } }).map((p) => p.id), ["a", "b"]);
   assert.deepEqual(photosFor({}), []);
+  const { saved, fresh, all } = count({ library: { pictures } });
+  assert.ok(saved > 700 && saved < 900 && fresh === 0);
+  assert.deepEqual(new Set(all.map((p) => p.photo).filter(Boolean)), new Set(["a", "b"]));
+});
+
+test("new pictures come from saved drawings of characters, never from someone real", () => {
+  const drawn = { pictures: [{ id: "a", use: "both", checked: true, model: true }] };
+  const character = count({ inspired_by: "Zed", character_from: "A show", library: drawn });
+  assert.ok(character.fresh > 300 && character.saved > 300);
+  assert.equal(count({ inspired_by: "Someone", library: drawn }).fresh, 0);
+  assert.equal(count({ library: drawn }, { canMake: false }).fresh, 0);
+});
+
+test("without saved pictures some posts get a new one", () => {
+  const { fresh, saved } = count({});
+  assert.ok(fresh > 300 && fresh < 500 && saved === 0);
+  assert.equal(count({}, { canMake: false }).fresh, 0);
+});
+
+test("a saved picture rests before it is posted again", () => {
+  const photos = [{ id: "a" }, { id: "b" }];
+  const used = new Map([["a", NOW - 3 * DAY], ["b", NOW - 5 * DAY]]);
+  assert.equal(pickPhoto(photos, 0.1, new Map([["a", 1]]), 2 * DAY, NOW).id, "b");
+  assert.equal(pickPhoto(photos, 0.1, used, 2 * DAY, NOW).id, "b");
+  assert.equal(pickPhoto(photos, 0.1, used, 6 * DAY, NOW), undefined);
+  assert.equal(pickPhoto([], 0.1), undefined);
 });

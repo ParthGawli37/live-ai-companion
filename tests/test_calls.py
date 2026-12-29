@@ -150,7 +150,13 @@ def test_speaking_uses_the_free_model_and_a_designed_voice_that_fits(call):
 def test_picking_up_finds_the_voice_or_says_what_is_missing(call):
     page, sent = call({"/model": library(voice("m", "Ravi", ["male"]))}, 'voice="male"')
     status = page.get("/api/call", params={"personality": "zed"}).json()
-    assert status == {"listening": True, "voices": {"zed": "m"}, "problem": "", "pause_ms": 700}
+    assert status == {
+        "listening": True,
+        "voices": {"zed": "m"},
+        "problem": "",
+        "lasting": False,
+        "pause_ms": 700,
+    }
     page, _ = call({}, 'voice="male"', keys={})
     status = page.get("/api/call", params={"personality": "zed"}).json()
     assert status["listening"] is False
@@ -643,3 +649,13 @@ def test_the_page_is_told_how_fast_each_person_talks(call):
     assert page.post("/api/speak", json=SAY).headers["x-pace"] == "1"
     tried = page.post("/api/voices/zed/test", json={"voice": ""})
     assert tried.headers["x-said"].startswith("Hey%2C%20it%27s%20")
+
+
+@pytest.mark.parametrize(
+    ("status", "lasting"), [(429, False), (500, False), (401, True), (402, True)]
+)
+def test_the_page_is_told_whether_to_try_a_voice_again(call, status, lasting):
+    voices = library(voice("a", "Asha", ["female"]))
+    page, _ = call({"/model": voices, "/v1/tts": lambda r: httpx.Response(status)})
+    reply = page.post("/api/speak", json=SAY)
+    assert (reply.status_code, reply.json()["lasting"]) == (502, lasting)

@@ -66,3 +66,42 @@ export function edges(samples, rate) {
   while (to > from && !isSound(samples[to - 1])) to -= 1;
   return from < 0 ? [0, samples.length / rate] : [from / rate, to / rate];
 }
+
+// ---- Getting a voice ----
+
+const wait = (ms, signal) =>
+  new Promise((done) => {
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), done()), { once: true });
+  });
+
+// Has a personality say something, as { blob, pace }. Phones lose the connection for a moment and the
+// free voices are sometimes busy, so it tries again after each of the `waits` (ms). An error with
+// `lasting` will not go away by itself, such as a missing key.
+export async function getSpeech(text, personality, { signal, waits = [], limit = 45_000 } = {}) {
+  for (let i = 0; ; i++) {
+    const late = AbortSignal.timeout(limit);
+    try {
+      const response = await fetch("/api/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, personality }),
+        signal: signal ? AbortSignal.any([signal, late]) : late,
+      });
+      if (!response.ok) {
+        const { reason = "The voice could not be made", lasting = response.status < 429 } = await response.json().catch(() => ({}));
+        throw Object.assign(new Error(reason), { lasting });
+      }
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("The voice came back empty");
+      return { blob, pace: Number(response.headers.get("X-Pace")) || 1 };
+    } catch (error) {
+      if (late.aborted && !signal?.aborted) throw new Error("The voice took too long");
+      if (signal?.aborted || error.lasting || i >= waits.length) {
+        if (error instanceof TypeError) throw new Error("The connection was lost");
+        throw error;
+      }
+      await wait(waits[i], signal);
+    }
+  }
+}

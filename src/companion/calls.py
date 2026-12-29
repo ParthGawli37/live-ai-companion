@@ -66,12 +66,20 @@ stay typed."""
 class CallError(Exception):
     """Something the call needs did not work. The message is shown to the person."""
 
+    lasting = False  # whether trying again would only give the same answer
 
-class NotDesigned(CallError):
+
+class Lasting(CallError):
+    """Something that stays that way until the person changes it."""
+
+    lasting = True
+
+
+class NotDesigned(Lasting):
     """A voice that was asked for by its id must not or cannot be used."""
 
 
-class NeedsRights(CallError):
+class NeedsRights(Lasting):
     """A voice can be used once the person says why they may. `source` is whether to say whose."""
 
     def __init__(self, message: str, source: bool) -> None:
@@ -79,7 +87,7 @@ class NeedsRights(CallError):
         self.source = source
 
 
-class NoVoice(CallError):
+class NoVoice(Lasting):
     """Nothing on Fish Audio fits this one person."""
 
 
@@ -93,7 +101,8 @@ def _problem(service: str, response: httpx.Response) -> CallError:
     reason = reasons.get(
         response.status_code, f"service is having trouble ({response.status_code})"
     )
-    return CallError(f"{service}: {reason}")
+    kind = Lasting if response.status_code in (401, 402, 403) else CallError
+    return kind(f"{service}: {reason}")
 
 
 def test_line(person: Personality) -> str:
@@ -182,19 +191,20 @@ class Caller:
     async def pick_up(self, people: Sequence[Personality]) -> dict[str, Any]:
         """What the page needs to start a call. Finds the voice now, so the first words are fast."""
         voices: dict[str, str | None] = {}
-        problem = ""
+        problem, lasting = "", False
         for person in people:
             try:
                 voices[person.id] = (await self._voice(person))["id"]
             except CallError as exc:
                 voices[person.id] = None
-                problem = problem or str(exc)
+                problem, lasting = problem or str(exc), exc.lasting
                 if not isinstance(exc, NoVoice):
                     break  # the others would only wait for the same answer
         return {
             "listening": bool(self._groq),
             "voices": {p.id: voices.get(p.id) for p in people},
             "problem": problem,
+            "lasting": lasting,
             "pause_ms": self._settings.pause_ms,
         }
 
@@ -228,7 +238,7 @@ class Caller:
     async def _voice(self, person: Personality) -> dict[str, Any]:
         """Someone's voice: the one chosen for them, or the one the app gave them."""
         if not self._fish:
-            raise CallError("No Fish Audio key (FISH_API_KEY). Save one in Settings, under Voices")
+            raise Lasting("No Fish Audio key (FISH_API_KEY). Save one in Settings, under Voices")
         if exact := self._pinned(person):
             # A human-selected voice is authoritative. If it is unavailable or disallowed,
             # surface the failure; never replace it behind the user's back.
@@ -691,7 +701,7 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
 
     def failed(exc: CallError) -> JSONResponse:
         ask = {"ask_rights": True, "ask_source": exc.source} if isinstance(exc, NeedsRights) else {}
-        return JSONResponse({"reason": str(exc), **ask}, status_code=502)
+        return JSONResponse({"reason": str(exc), "lasting": exc.lasting, **ask}, status_code=502)
 
     @api.get("/call")
     async def pick_up(personality: Annotated[list[str], Query(max_length=MAX_GROUP)]) -> dict:

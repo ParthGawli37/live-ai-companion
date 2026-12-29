@@ -3,7 +3,7 @@ import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
 import { el } from "./format.js";
-import { captions, edges, naturalSeconds, playSpeed, soFar, spoken, takeSentences } from "./speech.js";
+import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, spoken, takeSentences } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +18,7 @@ const PAUSE_MS = 400;
 const TURN_MS = 700;
 const BUILT_IN_SPEED = 0.85; // computer voices are in a hurry
 
+const REST_MS = 8000;
 const NO_SOUND_MS = 5000;
 const NO_SOUND = "No sound is coming out. Check which speaker or headphones your computer uses.";
 
@@ -25,7 +26,7 @@ const NO_SOUND = "No sound is coming out. Check which speaker or headphones your
 class Speaker {
   constructor(onProblem) {
     this.onProblem = onProblem;
-    this.useFish = true;
+    this.restUntil = 0; // after a failure, when to try Fish Audio again
     this.voices = {};
     this.paused = false;
     this.pace = {}; // how fast each person has talked so far
@@ -41,42 +42,44 @@ class Speaker {
   }
 
   // `voices` holds the Fish Audio voice of each person, or null where there is none.
-  setVoices(voices) {
+  // With `lasting` those without one won't get one during this call.
+  setVoices(voices, lasting) {
     this.voices = voices;
+    this.lasting = lasting;
     this.order = Object.keys(voices);
   }
 
   // Returns something that can be played later, so the next sentence is ready in time. It is given
   // a function that gets how much has been heard so far, from 0 when the sound starts to 1.
   async prepare(text, by, signal) {
-    if (this.useFish && this.voices[by]) {
+    if (Date.now() >= this.restUntil && (this.voices[by] || !this.lasting)) {
       try {
-        const response = await fetch("/api/speak", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: spoken(text), personality: by }),
-          signal,
-        });
-        if (!response.ok) throw new Error((await response.json()).reason);
-        const sound = await response.blob();
-        const pace = await this.measure(sound, text, by, Number(response.headers.get("X-Pace")) || 1);
+        const { blob: sound, pace: own } = await getSpeech(spoken(text), by, { signal, waits: [500], limit: 15_000 });
+        const pace = await this.measure(sound, text, by, own);
+        if (this.failed) this.onProblem("");
+        this.failed = false;
         return async (heard) => {
           try {
             await this.playSound(sound, pace, signal, heard);
           } catch {
             if (signal.aborted) return;
-            this.useFish = false;
-            this.onProblem("The voice could not be played. Using this computer's own voice.");
+            this.fall(new Error("The voice could not be played"));
             await this.playBuiltIn(captions(text), by, signal, heard);
           }
         };
       } catch (error) {
         if (signal.aborted) throw error;
-        this.useFish = false;
-        this.onProblem(`${error.message}. Using this computer's own voice.`);
+        this.fall(error);
       }
     }
     return (heard) => this.playBuiltIn(captions(text), by, signal, heard);
+  }
+
+  // This sentence gets the computer's voice. The next ones try to have their own again soon.
+  fall(error) {
+    this.failed = true;
+    this.restUntil = error.lasting ? Infinity : Date.now() + REST_MS;
+    this.onProblem(`${error.message}. Using this computer's own voice.`);
   }
 
   // The speed this sentence needs to come out as fast as a person talks. It goes by everything they
@@ -322,7 +325,7 @@ class Call {
         "Calls need a free Groq key to hear you. Save it in Sentinel or the .env file, then restart.",
       );
     }
-    this.speaker.setVoices(setup.voices);
+    this.speaker.setVoices(setup.voices, setup.lasting);
     note(setup.problem ? `${setup.problem}. Using this computer's own voice.` : "");
     this.detector = new TurnDetector({ pauseMs: setup.pause_ms });
     this.input = new AudioContext({ sampleRate: RATE });

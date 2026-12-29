@@ -20,7 +20,7 @@ import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles } from "./status.js";
 import { Turns } from "./turns.js";
 import { setUpVoices, voiceCard } from "./voices.js";
-import { Recording, forModel, forget, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
+import { Recording, complete, forModel, forget, isMissing, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const APP = document.title;
@@ -421,7 +421,8 @@ function bubble(message, previous, index) {
     node.classList.add("gone");
     node.append(preview(message));
   } else if (message.voice) {
-    node.append(voiceBubble(message));
+    const chat = current;
+    node.append(voiceBubble(message, () => completeVoice(chat, message)));
   } else if (message.file) {
     const chat = current;
     node.append(fileBubble(message, { busy: making.has(message), again: () => make(chat, message) }));
@@ -2004,6 +2005,32 @@ function seen() {
   drawContacts();
 }
 document.addEventListener("visibilitychange", seen);
+// Voices that could not be made when the message came, for example because the phone went to sleep.
+async function completeVoice(id, message) {
+  const worked = await complete(message, message.by ?? id);
+  save();
+  if (id === current) changed(id);
+  return worked;
+}
+
+const RECENT = 3 * 24 * 60 * 60_000; // older ones are made when you play them
+let completing = false;
+async function completeVoices() {
+  if (completing || document.hidden || !navigator.onLine || staysLocal()) return;
+  completing = true;
+  const missing = Object.entries(chats)
+    .flatMap(([id, chat]) => chat.log.map((message) => ({ id, message })))
+    .filter(({ id, message }) => isMissing(message) && personOf(message.by ?? id) && Date.now() - message.at < RECENT)
+    .sort((a, b) => b.message.at - a.message.at);
+  for (const { id, message } of missing) {
+    if (document.hidden || (!(await completeVoice(id, message)) && isMissing(message))) break; // not now, so later
+  }
+  completing = false;
+}
+document.addEventListener("visibilitychange", completeVoices);
+addEventListener("online", completeVoices);
+setInterval(completeVoices, 2 * 60_000);
+
 // A phone may stop the app without a word once you leave it.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
@@ -2176,6 +2203,7 @@ async function start() {
     document.body.classList.toggle("in-chat", open.inChat);
   }
   setTimeout(() => workOutAll(people, minds), 6000);
+  setTimeout(completeVoices, 3000);
   for (const problem of cast.problems) notice(`Skipped a personality. ${problem}`);
   if (!routes.some((r) => r.configured && !r.local)) {
     notice(

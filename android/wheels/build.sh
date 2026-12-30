@@ -114,7 +114,8 @@ one() {
       CFLAGS="$CFLAGS -I$root/include/libxml2 -DLIBXML_STATIC -DLIBXSLT_STATIC -DLIBEXSLT_STATIC" wheel lxml ;;
     uharfbuzz)
       get uharfbuzz $(locked uharfbuzz); unpack uharfbuzz
-      wheel uharfbuzz ;;
+      # Android has no C++ library of its own for apps, so it goes inside.
+      LDFLAGS="$LDFLAGS -static-libstdc++" wheel uharfbuzz ;;
   esac
   echo "Made $1 for $abi"
 }

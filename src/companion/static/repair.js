@@ -96,13 +96,16 @@
 
   // ---- When the app does not start ----
 
-  const gone = () =>
-    document.documentElement.dataset.online
-      ? "There is no connection. Try again when you have signal."
-      : "TalkVerse is not running. Start it with talk, then try again.";
+  const gone = () => {
+    const { online, phone } = document.documentElement.dataset;
+    if (online) return "There is no connection. Try again when you have signal.";
+    if (phone) return "TalkVerse stopped. Close the app and open it again.";
+    return "TalkVerse is not running. Start it with talk, then try again.";
+  };
 
   let started = false;
   let bar = null;
+  let slow = false; // the bar only says that opening takes long
 
   // Its looks are written here because the style sheet may be the part that is missing.
   function help(text = "Something went wrong while opening TalkVerse.") {
@@ -137,7 +140,10 @@
     },
     true, // files that fail to load only show up on the way down
   );
-  const waiting = setTimeout(() => help("TalkVerse is taking long to open."), PATIENCE);
+  const waiting = setTimeout(() => {
+    slow = !bar;
+    help("TalkVerse is taking long to open.");
+  }, PATIENCE);
 
   addEventListener("keydown", (event) => {
     if (!event.ctrlKey || !event.altKey || event.code !== "KeyR") return;
@@ -153,6 +159,7 @@
     started() {
       started = true;
       clearTimeout(waiting);
+      if (slow) bar.remove();
     },
   };
 })();

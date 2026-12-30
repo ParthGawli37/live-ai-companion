@@ -1,7 +1,9 @@
 """The app that runs everything on the phone, and the backup file's half on the server."""
 
 import json
+import time
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -76,3 +78,19 @@ def test_the_lists_of_pictures_become_one(tmp_path):
     path.write_bytes(shelf("a", "b"))
     assert backup._bring(path, "pictures/zed/library.json", shelf("b", "c"))
     assert [p["id"] for p in json.loads(path.read_bytes())["pictures"]] == ["a", "b", "c"]
+
+
+class NoKeys:
+    def names(self):
+        return []
+
+
+def test_a_start_that_took_too_long_can_be_tried_again(tmp_path):
+    with pytest.raises(RuntimeError):
+        phone.start(str(tmp_path), NoKeys(), wait=0)
+    time.sleep(1)
+    password = phone.start(str(tmp_path), NoKeys())
+    page = httpx.get(
+        "http://127.0.0.1:18420/", cookies={"talkverse-app": password}, trust_env=False
+    )
+    assert page.status_code == 200

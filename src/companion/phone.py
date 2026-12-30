@@ -100,7 +100,7 @@ def make_app(
     return app
 
 
-def start(folder: str, keys: object, wait: float = 60) -> str:
+def start(folder: str, keys: object, wait: float = 180) -> str:
     """Called by the app (Server.java), with its Keys.java. Returns the password for the page once
     the server answers. Raises OSError when something else on the phone has the port."""
     line = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -128,4 +128,7 @@ def start(folder: str, keys: object, wait: float = 60) -> str:
             return password
         if ended.wait(0.02):
             break
+    # The person can try again, which needs the port.
+    server.should_exit = True
+    line.close()
     raise RuntimeError("TalkVerse did not start")

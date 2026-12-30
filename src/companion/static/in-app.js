@@ -124,6 +124,55 @@ function takeOverFiles() {
     });
 }
 
+// ---- Notifications ----
+
+const notes = new Map(); // number → the notification, until it is tapped
+let answered = () => {};
+
+// The face of who wrote, small and round, as the letters Bridge.java reads. Empty when it has none.
+async function face(address) {
+  if (!address) return "";
+  try {
+    const image = await createImageBitmap(await (await fetch(address)).blob());
+    const canvas = Object.assign(document.createElement("canvas"), { width: 128, height: 128 });
+    const [context, side] = [canvas.getContext("2d"), Math.min(image.width, image.height)];
+    context.arc(64, 64, 64, 0, 7);
+    context.clip();
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128);
+    return canvas.toDataURL("image/png").split(",")[1];
+  } catch {
+    return "";
+  }
+}
+
+// Works like the Notification of a browser, as far as settings.js uses it.
+class Note extends EventTarget {
+  static get permission() {
+    return app.mayNotify() ? "granted" : "default";
+  }
+
+  static requestPermission() {
+    return new Promise((resolve) => {
+      answered = () => resolve(Note.permission);
+      app.askNotify();
+    });
+  }
+
+  // `tag` is who it is about: a newer message of theirs takes the place of the last.
+  constructor(title, { body = "", icon = "", tag = title } = {}) {
+    super();
+    this.number = [...tag].reduce((sum, letter) => (Math.imul(sum, 31) + letter.codePointAt(0)) | 0, 7);
+    notes.set(this.number, this);
+    face(icon).then((picture) => notes.get(this.number) === this && document.hidden && app.notify(this.number, title, body, picture));
+  }
+
+  close() {
+    if (notes.get(this.number) !== this) return;
+    notes.delete(this.number);
+    app.unnotify(this.number);
+  }
+}
+
 if (app) {
   document.documentElement.dataset.app = "yes";
 
@@ -134,6 +183,12 @@ if (app) {
     globalThis.phoneVoice = (...news) => voice.news(...news);
   }
   if (app.fileStart) takeOverFiles();
+
+  if (app.notify) {
+    globalThis.Notification = Note;
+    globalThis.phoneAllowed = () => answered();
+    globalThis.phoneTapped = (number) => notes.get(number)?.dispatchEvent(new Event("click"));
+  }
 
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const look = () => {

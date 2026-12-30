@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import replace
 from http.cookies import CookieError, SimpleCookie
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
@@ -35,7 +35,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from companion import clock
 from companion.config import find_places, load
-from companion.files import write
+from companion.files import FOLDERS, SAVED, SOUND, SOUNDS, allowed_file, write
 from companion.keys import CALL_KEYS, PICTURE_KEYS
 from companion.library import merged
 from companion.server import STATIC, create_app
@@ -54,18 +54,10 @@ COOKIE = "__Host-talkverse"
 
 # Needed to sign in, and to show the app's name and picture before that. Nothing here is private.
 OPEN = {"/login", "/api/login", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
-FOLDERS = ("personalities", "pictures")  # what is kept of the app's own folder
 # There can be hundreds of saved pictures. A server that just started does not wait for them: each
 # is an empty file until something needs it.
 LATER = "file:pictures/%.jpg"
-KINDS = {".toml", ".txt", ".json", ".jpg", ".jpeg", ".png", ".webp", ".svg"}
 MAX_FILE = 4_200_000
-SAVED = re.compile(
-    r"(chats|bonds|rewards)/.{1,200}|groups|calls|status|route|theme|text-size|doodles"
-    r"|enter-sends|texts-first|statuses|status-pictures|my-name|my-picture"
-)
-SOUND = re.compile(r"[0-9a-f-]{36}")
-SOUNDS = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"}
 HEADERS = [
     (b"x-frame-options", b"DENY"),
     (b"x-content-type-options", b"nosniff"),
@@ -112,18 +104,6 @@ class Lock:
             return self._box.decrypt(value[:12], value[12:], name.encode()).decode()
         except (InvalidTag, ValueError):
             return None
-
-
-def allowed_file(name: str) -> bool:
-    path = PurePosixPath(name)
-    parts = path.parts
-    return (
-        2 <= len(parts) <= 3
-        and str(path) == name
-        and parts[0] in FOLDERS
-        and path.suffix.lower() in KINDS
-        and not any(p.startswith((".", "_new-")) or re.search(r"[\\:\x00-\x1f]", p) for p in parts)
-    )
 
 
 class Shelf:

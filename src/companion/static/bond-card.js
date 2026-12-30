@@ -157,7 +157,7 @@ export function bondCards(person, on) {
             return row;
           })
         : [el("p", "next", "Nothing yet. Things you tell them about yourself appear here.")]),
-      el("p", "small", "Kept in this browser, and sent with your messages to the service that answers."),
+      el("p", "small", "Kept with your chats, and sent with your messages to the service that answers."),
     );
   }
   update();

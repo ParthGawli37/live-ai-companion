@@ -39,6 +39,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -50,11 +51,15 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/** Shows the online TalkVerse as an app. The page does everything; this only has to know where it is. */
+/**
+ * Shows TalkVerse as an app. The page does everything. Home.java says where it is: online, or for the app
+ * in android/phone, in the app itself.
+ */
 public final class MainActivity extends Activity {
     private static final String ADDRESS = "address";
     private static final int MICROPHONE = 1;
     private static final int FILE = 2;
+    private static final int OTHER = 3;
 
     private FrameLayout screen;
     private WebView web;
@@ -64,6 +69,7 @@ public final class MainActivity extends Activity {
     private long opened;
     private boolean dark; // the theme of the page, which can differ from the phone's
     private PermissionRequest asking;
+    private Runnable asked; // what goes on after another permission was given or not
     private ValueCallback<Uri[]> picking;
     private File photo; // where the camera puts it
 
@@ -72,6 +78,7 @@ public final class MainActivity extends Activity {
     }
 
     private String address() {
+        if (Home.ADDRESS != null) return Home.ADDRESS;
         String home = getString(R.string.home);
         return saved().getString(ADDRESS, home.isEmpty() ? null : home);
     }
@@ -130,11 +137,33 @@ public final class MainActivity extends Activity {
 
     // ---- The page ----
 
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void open() {
         closeCard();
         closePage();
         failed = false;
+        Home.start(this, this::show, this::stopped);
+    }
+
+    /** The logo, while Home gets ready. */
+    void showWaiting(int words) {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setGravity(Gravity.CENTER);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.bubble);
+        logo.setColorFilter(getColor(R.color.logo));
+        list.addView(logo, new LinearLayout.LayoutParams(dp(168), dp(168)));
+        TextView note = text(getString(words), 16, R.color.soft);
+        note.setGravity(Gravity.CENTER);
+        list.addView(note);
+        cover(list);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void show() {
+        if (isDestroyed()) return;
+        closeCard();
+        closePage();
         opened = SystemClock.elapsedRealtime();
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
@@ -145,7 +174,7 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        bridge = new Bridge(this, web);
+        bridge = Home.bridge(this, web);
         web.addJavascriptInterface(bridge, "TalkVerseApp");
         web.setWebViewClient(new Page());
         web.setWebChromeClient(new Asks());
@@ -155,9 +184,16 @@ public final class MainActivity extends Activity {
     }
 
     private void stopped() {
+        if (isDestroyed()) return;
         failed = true;
-        web.stopLoading();
-        web.setVisibility(View.INVISIBLE); // Android's own error page
+        if (web != null) {
+            web.stopLoading();
+            web.setVisibility(View.INVISIBLE); // Android's own error page
+        }
+        if (Home.ADDRESS != null) {
+            showCard(R.string.offline_title, R.string.offline_text, null, button(R.string.again, true, v -> open()));
+            return;
+        }
         showCard(R.string.offline_title, R.string.offline_text, null,
                 button(R.string.again, true, v -> open()),
                 button(R.string.other_address, false, v -> askAddress()));
@@ -175,7 +211,7 @@ public final class MainActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri to = request.getUrl();
-            if (Address.owns(address(), to.toString())) return false;
+            if (Home.owns(address(), to.toString())) return false;
             // Only the person's own TalkVerse opens in the app. Everything else goes to the browser.
             if ("https".equals(to.getScheme()) && request.hasGesture()) {
                 try {
@@ -211,7 +247,7 @@ public final class MainActivity extends Activity {
             for (String what : request.getResources()) {
                 microphone |= PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(what);
             }
-            if (!microphone || !Address.owns(address(), request.getOrigin().toString())) {
+            if (!microphone || !Home.owns(address(), request.getOrigin().toString())) {
                 request.deny();
             } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
@@ -273,8 +309,8 @@ public final class MainActivity extends Activity {
             photo = null;
             return null;
         }
-        Intent take = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, Files.uri(photo));
-        take.setClipData(ClipData.newRawUri("", Files.uri(photo)));
+        Intent take = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, Files.uri(this, photo));
+        take.setClipData(ClipData.newRawUri("", Files.uri(this, photo)));
         return take.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
     }
 
@@ -282,11 +318,11 @@ public final class MainActivity extends Activity {
     void hand(File file, String type, String text) {
         Intent to = new Intent(text == null ? Intent.ACTION_VIEW : Intent.ACTION_SEND);
         if (text == null) {
-            to.setDataAndType(Files.uri(file), type);
+            to.setDataAndType(Files.uri(this, file), type);
         } else {
-            to.setType(type).putExtra(Intent.EXTRA_STREAM, Files.uri(file));
+            to.setType(type).putExtra(Intent.EXTRA_STREAM, Files.uri(this, file));
             if (!text.isEmpty()) to.putExtra(Intent.EXTRA_TEXT, text);
-            to.setClipData(ClipData.newRawUri(file.getName(), Files.uri(file)));
+            to.setClipData(ClipData.newRawUri(file.getName(), Files.uri(this, file)));
         }
         to.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
@@ -300,8 +336,18 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, words, Toast.LENGTH_LONG).show();
     }
 
+    void ask(String permission, Runnable then) {
+        asked = then;
+        requestPermissions(new String[] {permission}, OTHER);
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code == OTHER && asked != null) {
+            Runnable then = asked;
+            asked = null;
+            then.run();
+        }
         if (code != MICROPHONE || asking == null) return;
         PermissionRequest request = asking;
         asking = null;
@@ -317,7 +363,7 @@ public final class MainActivity extends Activity {
         if (code != FILE || picking == null) return;
         Uri[] files = null;
         if (photo != null) {
-            if (result == RESULT_OK && photo.length() > 0) files = new Uri[] {Files.uri(photo)};
+            if (result == RESULT_OK && photo.length() > 0) files = new Uri[] {Files.uri(this, photo)};
             photo = null;
         } else if (result == RESULT_OK && data != null && data.getClipData() != null) {
             files = new Uri[data.getClipData().getItemCount()];
@@ -344,6 +390,18 @@ public final class MainActivity extends Activity {
         // static/phone.js adds a step whenever there is something to close.
         else if (card == null && web != null && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (bridge != null && web != null) bridge.seen();
+    }
+
+    @Override
+    protected void onNewIntent(Intent how) {
+        super.onNewIntent(how);
+        if (bridge != null && web != null) bridge.opened(how);
     }
 
     @Override
@@ -418,8 +476,13 @@ public final class MainActivity extends Activity {
         scroll.setClickable(true); // nothing goes through to the page
         scroll.setDefaultFocusHighlightEnabled(false);
         scroll.addView(list);
-        card = scroll;
-        screen.addView(scroll);
+        cover(scroll);
+    }
+
+    private void cover(View view) {
+        closeCard();
+        card = view;
+        screen.addView(view);
         paint(isNight()); // these cards follow the phone
         screen.setBackgroundColor(getColor(R.color.back));
     }

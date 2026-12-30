@@ -2,7 +2,7 @@
 import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
-import { el } from "./format.js";
+import { DEVICE, el } from "./format.js";
 import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, spoken, takeSentences } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
@@ -79,7 +79,7 @@ class Speaker {
   fall(error) {
     this.failed = true;
     this.restUntil = error.lasting ? Infinity : Date.now() + REST_MS;
-    this.onProblem(`${error.message}. Using this computer's own voice.`);
+    this.onProblem(`${error.message}. Using this ${DEVICE}'s own voice.`);
   }
 
   // The speed this sentence needs to come out as fast as a person talks. It goes by everything they
@@ -203,7 +203,7 @@ class Speaker {
       const mute = () => {
         clearTimeout(late);
         heard(1);
-        this.onProblem("This computer's own voice is not working, so you can only read them.");
+        this.onProblem(`The voice of this ${DEVICE} is not working, so you can only read them.`);
         resolve();
       };
       let late;
@@ -326,7 +326,7 @@ class Call {
       );
     }
     this.speaker.setVoices(setup.voices, setup.lasting);
-    note(setup.problem ? `${setup.problem}. Using this computer's own voice.` : "");
+    note(setup.problem ? `${setup.problem}. Using this ${DEVICE}'s own voice.` : "");
     this.detector = new TurnDetector({ pauseMs: setup.pause_ms });
     this.input = new AudioContext({ sampleRate: RATE });
     await this.input.audioWorklet.addModule("mic-worklet.js");

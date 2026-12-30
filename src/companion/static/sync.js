@@ -222,6 +222,17 @@ export async function trade(store, synced, send, ready = () => true, both = comb
   }
 }
 
+// ---- With GitHub. See github.js ----
+
+// Where the last sync ended, or the beginning when the repository is another one or went back in time.
+export function markFor(there, mark) {
+  const same = mark?.items && mark.id === there.id && mark.rev <= there.rev;
+  return same ? { rev: mark.rev, items: mark.items, known: true } : { rev: 0, items: {}, known: false };
+}
+
+const DAY = 24 * 3_600_000;
+export const isDue = (mark, now) => Boolean(mark?.at) && (now - mark.at >= DAY || mark.at > now);
+
 // ---- In the page ----
 
 const setItem = globalThis.Storage?.prototype.setItem;
@@ -272,6 +283,9 @@ function taken(values) {
   document.dispatchEvent(new CustomEvent("news-taken", { detail }));
 }
 
+// Trades what this browser has with another place than the online TalkVerse. See github.js.
+export const tradeHere = (mark, send, both) => trade(store, mark, send, ready, both, taken);
+
 function sync() {
   if (frozen) return running;
   clearTimeout(timer);
@@ -285,6 +299,31 @@ function sync() {
     .catch(remember) // No connection. The next look sends it.
     .finally(() => (running = null));
   return running;
+}
+
+// Whether a name in a backup is something this app keeps.
+export const isKept = (name) => {
+  const [list, id] = [name.split("/")[0], name.slice(name.indexOf("/") + 1)];
+  return SPLIT.includes(list) ? name.includes("/") && id.length > 0 && id.length <= 200 : [...LISTS, ...PLAIN].includes(name);
+};
+
+// Puts values from a backup in place, as if another device had sent them. `make` says which, once the
+// app has saved what it was busy with. When there is no room, everything stays as it was.
+export async function takeHere(make) {
+  if (!ready()) throw new Error("Someone is still writing. Wait until they are done, then try again.");
+  const values = make();
+  const before = copyOf(localStorage);
+  try {
+    put(localStorage, values); // seen by keepInSync, so an online copy gets it too
+  } catch (error) {
+    for (const name of kept) {
+      const value = before.getItem(name);
+      if (value === null) localStorage.removeItem(name);
+      else localStorage.setItem(name, value);
+    }
+    throw error;
+  }
+  taken(values);
 }
 
 // Runs when the app is there to take in news.
@@ -318,6 +357,11 @@ export function keepInSync() {
 // opens with what it has, and what is new comes in after that. One that has nothing yet has to wait, and
 // this fails when it cannot get it.
 export async function openSync() {
+  // The app that needs no other computer. Nothing is kept anywhere else.
+  if (globalThis.TalkVerseApp?.alone?.()) {
+    document.cookie = `zone=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
+    return false;
+  }
   const before = parse(store.getItem("synced"));
   if (before?.items) synced = before;
   document.cookie = `zone=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;

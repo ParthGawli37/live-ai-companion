@@ -259,6 +259,20 @@ export async function savedFiles() {
   return Promise.all(ids.map(async (id) => [id, await store("readonly", "files", (list) => list.get(id))]));
 }
 
+// Files from a backup, as [id, how to get it]. What is here already stays.
+export async function putFiles(list) {
+  const here = new Set(await store("readonly", "files", (all) => all.getAllKeys()));
+  for (const [id, get] of list) {
+    if (here.has(id)) continue;
+    const blob = await get();
+    await store("readwrite", "files", (all) => all.put(blob, id));
+    if (online()) localStorage.setItem(UNSENT, JSON.stringify([...unsent(), id]));
+  }
+}
+
+// Puts one here that another computer has. See github.js.
+export const takeFile = (id, blob) => store("readwrite", "files", (list) => list.put(blob, id));
+
 // Deletes the files of messages that are gone. Takes every message that still exists.
 export async function forgetFiles(messages) {
   const used = new Set(messages.map((m) => m.file?.id));

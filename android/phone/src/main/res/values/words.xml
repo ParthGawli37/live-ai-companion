@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what differs from the other app. The rest comes from android/app. -->
+<resources>
+    <string name="app_name">TalkVerse Phone</string>
+    <string name="starting">Getting your chats ready…</string>
+    <string name="messages">Messages</string>
+</resources>

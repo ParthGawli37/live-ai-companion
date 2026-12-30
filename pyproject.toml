@@ -30,7 +30,11 @@ talk = "companion.server:main"
 companion = "companion.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8.3", "ruff>=0.8"]
+dev = [
+    "dulwich>=1.2.22",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
 
 [build-system]
 requires = ["hatchling"]

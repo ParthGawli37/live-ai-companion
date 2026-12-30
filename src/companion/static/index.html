@@ -25,6 +25,9 @@
   <!-- All of the app's files at once, instead of one after the other. A test checks this list. -->
   <link rel="modulepreload" href="start.js">
   <link rel="modulepreload" href="sync.js">
+  <link rel="modulepreload" href="backup.js">
+  <link rel="modulepreload" href="backup-file.js">
+  <link rel="modulepreload" href="zip.js">
   <link rel="modulepreload" href="in-app.js">
   <link rel="modulepreload" href="app.js">
   <link rel="modulepreload" href="bond-card.js">
@@ -67,6 +70,7 @@
   <link rel="modulepreload" href="vad.js">
   <link rel="modulepreload" href="phone.js">
   <link rel="modulepreload" href="move.js">
+  <link rel="modulepreload" href="github.js">
 </head>
 <body>
   <div id="opening"><svg viewBox="104 130 304 284" aria-label="TalkVerse is opening" role="img"><path fill="#17a34f" fill-rule="evenodd" d="M168,130H344a64,64 0,0 1,64 64V282a64,64 0,0 1,-32 55.4V414L296,346H168a64,64 0,0 1,-64 -64V194a64,64 0,0 1,64 -64zM146,179V213H177V301H211V213H242V179zM254,179L295,301H329L370,179H333L312,250L291,179z"/></svg></div>
@@ -276,9 +280,11 @@
         <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Everyone's voices, Fish Audio key</span></button>
         <button type="button" class="item" data-go="pictures"><svg aria-hidden="true"><use href="#i-picture"/></svg><strong>Pictures</strong><span>Let them make pictures, free key</span></button>
         <button type="button" class="item" data-go="phone"><svg aria-hidden="true"><use href="#i-mobile"/></svg><strong>Use on your phone</strong><span data-online-text="Add it to your home screen, sign out">Send everything to your online TalkVerse</span></button>
+        <button type="button" class="item" data-go="backup"><svg aria-hidden="true"><use href="#i-save"/></svg><strong>Backup</strong><span>Save everything in one file, or bring it in</span></button>
+        <button type="button" class="item" data-go="github"><svg aria-hidden="true"><use href="#i-refresh"/></svg><strong>GitHub</strong><span>Sync your chats, share your contacts</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
-        <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span>Message notifications</span></button>
+        <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span data-online-text="New messages">New messages, GitHub sync</span></button>
         <button type="button" class="item" data-go="shortcuts"><svg aria-hidden="true"><use href="#i-keys"/></svg><strong>Keyboard shortcuts</strong><span>Quick actions</span></button>
         <button type="button" class="item" data-go="repair"><svg aria-hidden="true"><use href="#i-refresh"/></svg><strong>Fix problems</strong><span>Refresh or reset a broken screen</span></button>
         <button type="button" class="item" data-go="help"><svg aria-hidden="true"><use href="#i-help"/></svg><strong>Help</strong><span>About TalkVerse, photo credits</span></button>
@@ -295,7 +301,7 @@
           </div>
         </div>
         <label>Your name<input id="my-name-input" type="text" maxlength="60" autocomplete="off" placeholder="What should they call you?"></label>
-        <p>The people you chat with use this name. It is sent with your messages to the service that answers. <span data-online-text="Your picture is only saved with your chats.">Your picture stays in this browser.</span></p>
+        <p>The people you chat with use this name. It is sent with your messages to the service that answers. <span data-online-text="Your picture is only saved with your chats." data-phone-text="Your picture stays on this phone.">Your picture stays in this browser.</span></p>
         <button type="submit" class="main">Save</button>
       </form>
     </section>
@@ -309,8 +315,8 @@
         <p>Each service needs its own free key. Check them here, and put in a new one when a service refuses it.</p>
         <ul id="route-keys" aria-labelledby="route-keys-title"></ul>
         <div class="buttons"><button id="route-keys-check" type="button" class="plain">Check all keys</button></div>
-        <p><span data-online-text="Keys are kept encrypted in your online database, not in the browser. One you put in here stays when your computer sends everything again.">Keys are kept in this computer's protected place for passwords, not in the browser.</span></p>
-        <p>Automatic moves to the next service when one is slow or has reached its free limit. With This computer, nothing leaves your computer, and calls and voice messages are off.</p>
+        <p><span data-online-text="Keys are kept encrypted in your online database, not in the browser. One you put in here stays when your computer sends everything again." data-phone-text="Keys are kept encrypted on this phone. They are never in a backup.">Keys are kept in this computer's protected place for passwords, not in the browser.</span></p>
+        <p>Automatic moves to the next service when one is slow or has reached its free limit.<span data-phone-text=""> With This computer, nothing leaves your computer, and calls and voice messages are off.</span></p>
       </div>
     </section>
 
@@ -323,7 +329,7 @@
           <div class="buttons"><button id="fish-save" type="submit" class="main">Save</button><button id="fish-remove" type="button" class="plain" hidden>Remove key</button></div>
         </form>
         <p id="fish-hint" role="status"></p>
-        <p>Create a key on <a href="https://fish.audio/app/api-keys" target="_blank" rel="noopener">Fish Audio's API keys page</a>. <span data-online-text="It is kept encrypted in your online database, not in the browser,">It is kept in this computer's protected place for passwords, not in the browser,</span> and only ever sent to Fish Audio.</p>
+        <p>Create a key on <a href="https://fish.audio/app/api-keys" target="_blank" rel="noopener">Fish Audio's API keys page</a>. <span data-online-text="It is kept encrypted in your online database, not in the browser," data-phone-text="It is kept encrypted on this phone,">It is kept in this computer's protected place for passwords, not in the browser,</span> and only ever sent to Fish Audio.</p>
         <p>The app selects a designed voice for anyone without a saved choice. Its matching uses the character's voice description, gender, age, language, accent, pitch and speaking style. Choose Change voice to preview and save your own Fish Audio voice; your choice takes priority and is never silently replaced. To change it, save another voice.</p>
         <h2 id="everyone-title">Everyone's voices</h2>
         <p id="everyone-state" role="status"></p>
@@ -349,7 +355,7 @@
           <li>Choose <strong>Create a Workers AI API Token</strong>, then <strong>Create API Token</strong>, and copy it.</li>
           <li>Copy the <strong>Account ID</strong> on the same page, and put both above.</li>
         </ol>
-        <p>On Cloudflare's free plan that is about 95 pictures a day. After that it stops until the next day and charges nothing. <span data-online-text="The key is kept encrypted in your online database,">The key is kept in this computer's protected place for passwords,</span> and only ever sent to Cloudflare.</p>
+        <p>On Cloudflare's free plan that is about 95 pictures a day. After that it stops until the next day and charges nothing. <span data-online-text="The key is kept encrypted in your online database," data-phone-text="The key is kept encrypted on this phone,">The key is kept in this computer's protected place for passwords,</span> and only ever sent to Cloudflare.</p>
         <p>They never make pictures of real people. Characters from films and shows appear as drawn cartoons. In Status, people based on someone real only get scenes with nobody in them.</p>
       </div>
     </section>
@@ -380,12 +386,71 @@
       </div>
     </section>
 
+    <section id="backup" class="panel" aria-labelledby="backup-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="backup-title">Backup</h1></header>
+      <div class="scroll page">
+        <p>One file with your chats, groups, contacts, pictures, voice messages, levels and settings. API keys are left out.</p>
+        <p id="backup-last"></p>
+        <div class="buttons">
+          <button id="backup-save" type="button" class="main">Save a backup</button>
+          <button id="backup-share" type="button" class="plain in-app">Send to Google Drive...</button>
+        </div>
+        <h2>Bring in a backup</h2>
+        <p>It is put together with what is here. Nothing here is deleted.</p>
+        <div class="buttons"><label class="plain">Choose the file<input id="backup-open" type="file" accept=".zip"></label></div>
+        <p id="backup-hint" role="status"></p>
+      </div>
+    </section>
+
+    <section id="github" class="panel" aria-labelledby="github-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="github-title">GitHub</h1></header>
+      <div class="scroll page">
+        <h2>Private copy</h2>
+        <p>Keeps your chats, groups, contacts, levels, memories, pictures, voice messages, shared files and settings in a private repository. On another computer, the same button brings everything there. After the first time it also syncs by itself once a day while TalkVerse is open, or the next time you open it.</p>
+        <p id="github-first">The first time: <a id="github-create" target="_blank" rel="noopener">create the repository on GitHub</a>. Leave it on <strong>Private</strong> and press <strong>Create repository</strong>. Then come back here.</p>
+        <form id="token-form" class="fields in-phone">
+          <p id="token-state"></p>
+          <details id="token-how">
+            <summary>How to let this phone in</summary>
+            <ol>
+              <li>Create the repository first, with the link above.</li>
+              <li>Open <a id="token-create" target="_blank" rel="noopener">GitHub's page for a token</a>. The name and permission are filled in.</li>
+              <li>Under <strong>Repository access</strong> press <strong>Only select repositories</strong> and choose your TalkVerse repository.</li>
+              <li>Press <strong>Generate token</strong>, copy it and paste it here.</li>
+            </ol>
+          </details>
+          <label>GitHub token<input id="token" type="password" maxlength="500" autocomplete="off" spellcheck="false" placeholder="github_pat_..." required></label>
+          <div class="buttons"><button id="token-save" type="submit" class="plain">Save the token</button><button id="token-remove" type="button" class="plain">Remove it</button></div>
+          <p id="token-hint" role="status"></p>
+        </form>
+        <form id="github-form" class="fields">
+          <label>Private repository<input id="github-address" type="text" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" required></label>
+          <div class="buttons"><button id="github-sync" type="submit" class="main">Sync with GitHub</button></div>
+        </form>
+        <p id="github-hint" role="status"></p>
+        <button id="github-show" type="button" class="plain" hidden>Show what came in</button>
+        <p>Your API keys never go to GitHub. If the repository is public, nothing is sent. What you delete here goes from the newest copy, but GitHub keeps older ones until you delete the repository.</p>
+        <hr>
+        <h2>Public contacts and levels</h2>
+        <p>A page anyone on the internet can read, in a repository of its own. It has only the name, the short description, who they are based on and your level. Chats, memories, pictures and voices are never on it. It only changes when you press the button here.</p>
+        <button id="public-choose" type="button" class="plain">Choose who is on it</button>
+        <form id="public-form" class="fields" hidden>
+          <p>This is all that will be public. People you added who are not from a film, show or book start without a tick, in case they are private.</p>
+          <ul id="public-list"></ul>
+          <p><a id="public-create" target="_blank" rel="noopener">Create the public repository on GitHub</a> the first time.</p>
+          <label>Public repository<input id="public-address" type="text" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" required></label>
+          <div class="buttons"><button id="public-send" type="submit" class="main">Make these public</button></div>
+        </form>
+        <p id="public-hint" role="status"></p>
+      </div>
+    </section>
+
     <section id="privacy" class="panel" aria-labelledby="privacy-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="privacy-title">Privacy</h1></header>
       <div class="scroll">
         <button type="button" class="item" data-go="deleted"><svg aria-hidden="true"><use href="#i-person"/></svg><strong>Deleted contacts</strong><span><span id="deleted-count"></span></span></button>
         <div class="page">
-          <p><span data-online-text="Chats, groups, calls and what people remember about you are saved in your own online database, and on each device where you signed in.">Chats, groups, calls and what people remember about you are saved in this browser only.</span> Click someone's name in their chat to see or delete what they remember. Online services see the messages you send through them.</p>
+          <p><span data-online-text="Chats, groups, calls and what people remember about you are saved in your own online database, and on each device where you signed in." data-phone-text="Chats, groups, calls and what people remember about you are saved on this phone, and on GitHub if you sync them. Without that, make a backup now and then, because removing the app deletes them.">Chats, groups, calls and what people remember about you are saved in this browser, and on GitHub if you sync them.</span> Click someone's name in their chat to see or delete what they remember. Online services see the messages you send through them.</p>
         </div>
       </div>
     </section>
@@ -426,7 +491,7 @@
     <section id="notifications" class="panel" aria-labelledby="notifications-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="notifications-title">Notifications</h1></header>
       <div class="scroll page">
-        <label class="switch"><span><strong>Message notifications</strong><small>Shown when TalkVerse is not the page you are looking at</small></span><input id="notify" type="checkbox" role="switch"></label>
+        <label class="switch"><span><strong>Show notifications</strong><small><span data-online-text="For new messages.">For new messages and the GitHub sync.</span> Shown when TalkVerse is not the page you are looking at</small></span><input id="notify" type="checkbox" role="switch"></label>
         <p id="notify-hint" role="status"></p>
       </div>
     </section>
@@ -466,7 +531,7 @@
       <h2>TalkVerse</h2>
       <p>Pick a chat on the left, or start a new one.</p>
       <button id="intro-new" type="button" class="main">New chat</button>
-      <p class="foot"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-online-text="Your chats are saved online, behind your password">Your chats are saved in this browser only</span></p>
+      <p class="foot"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-online-text="Your chats are saved online, behind your password" data-phone-text="Your chats are saved on this phone">Your chats are saved in this browser</span></p>
     </div>
     <header>
       <button id="back" type="button" class="icon" aria-label="Back to chats" title="Back to chats"><svg aria-hidden="true"><use href="#i-back"/></svg></button>

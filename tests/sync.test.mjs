@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { batch, changes, combine, copyOf, fingerprint, join, parts, put, trade } from "../src/companion/static/sync.js";
+import { batch, changes, combine, copyOf, fingerprint, isDue, join, markFor, parts, put, trade } from "../src/companion/static/sync.js";
 
 // A browser's storage, and a server that keeps rows the way vault.py does.
 const browser = (saved = {}) => {
@@ -223,4 +223,19 @@ test("the open app is told what changed, once it is in place", async () => {
   await trade(phone.store, phone.synced, online.send, () => true, combine, taken);
   await trade(phone.store, phone.synced, online.send, () => true, combine, taken);
   assert.deepEqual(told, [[["chats/nami", "theme"], "dark"]]);
+});
+
+test("a sync goes on where it was, unless the repository is another one or went back", () => {
+  const mark = { id: "a", rev: 5, items: { theme: [5, "x"] }, at: 1 };
+  assert.equal(markFor({ id: "a", rev: 7 }, mark).known, true);
+  for (const there of [{ id: "b", rev: 7 }, { id: "a", rev: 4 }]) assert.deepEqual(markFor(there, mark), { rev: 0, items: {}, known: false });
+  assert.equal(markFor({ id: "a", rev: 7 }, null).known, false);
+});
+
+test("the daily sync waits a day and never starts by itself before the first one", () => {
+  const hour = 3_600_000;
+  assert.equal(isDue(null, 50 * hour), false);
+  assert.equal(isDue({ at: hour }, 24 * hour), false);
+  assert.equal(isDue({ at: hour }, 25 * hour), true);
+  assert.equal(isDue({ at: 9 * hour }, hour), true); // the clock was wrong
 });

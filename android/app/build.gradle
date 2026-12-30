@@ -16,6 +16,7 @@ android {
         versionCode = 1 // one higher for every version that is given out
         versionName = "1.0"
     }
+    sourceSets.main.java.srcDir "src/online/java"
     if (signing) {
         signingConfigs {
             release {

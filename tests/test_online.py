@@ -467,3 +467,27 @@ def test_a_photo_from_the_phone_reaches_the_look(empty, tmp_path):
     photo = {"content": b"\xff\xd8\xff" + b"0" * 900_000, "headers": {"content-type": "image/jpeg"}}
     answer = page.post("/api/see", **photo)
     assert answer.status_code == 502 and "pictures" in answer.json()["reason"]
+
+
+@needs_db
+def test_a_backup_has_pictures_this_server_never_fetched(empty, tmp_path):
+    one, text = signed_in(tmp_path / "one"), base64.b64encode(JPEG).decode()
+    new = {"id": "0" * 12, "picture": text, "face": text}
+    assert one.post("/api/library/nami/several", json={"pictures": [new]}).status_code == 201
+    two = signed_in(tmp_path / "two")
+    files = {
+        name: two.get("/api/backup/file", params={"name": name})
+        for name in two.get("/api/backup").json()
+    }
+    assert f"pictures/nami/{'0' * 12}.jpg" in files
+    assert all(answer.status_code == 200 and answer.content for answer in files.values())
+
+    # One that is brought in is also there for the next server.
+    with psycopg.connect(DB, autocommit=True) as db:
+        db.execute("drop table talkverse, talkverse_tries")
+    three = signed_in(tmp_path / "three")
+    for name, answer in files.items():
+        put = three.put("/api/backup/file", params={"name": name}, content=answer.content)
+        assert put.json() == {"added": True}
+    four = signed_in(tmp_path / "four")
+    assert four.get(f"/api/library/nami/{'0' * 12}/whole").content == JPEG

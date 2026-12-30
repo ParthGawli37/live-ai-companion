@@ -153,6 +153,17 @@ def test_saved_things_are_traded(empty, tmp_path):
 
 
 @needs_db
+def test_a_device_notices_another_database(empty, tmp_path):
+    client = signed_in(tmp_path)
+    item = {"name": "theme", "value": "dark"}
+    answer = client.post("/api/saved", json={"since": 900, "items": [item], "id": ""}).json()
+    assert list(answer) == ["other"] and len(answer["other"]) == 36
+    body = {"since": 0, "items": [item], "id": answer["other"]}
+    assert client.post("/api/saved", json=body).json()["written"] == {"theme": 1}
+    assert signed_in(tmp_path / "two").post("/api/saved", json=body).json()["rev"] == 1
+
+
+@needs_db
 def test_much_news_comes_in_pages(empty, tmp_path):
     client = signed_in(tmp_path)
     for name in "abcd":
@@ -247,7 +258,7 @@ def test_a_database_that_refuses_says_why(empty, tmp_path, monkeypatch):
         monkeypatch.setattr(Vault, "_db", property(lambda _: None, lambda *_: None), raising=False)
 
     quota = "Your project has exceeded the data transfer quota."
-    failing(f'connection to server at "secret-host", port 5432 failed: ERROR:  {quota}')
+    failing(f"connection to server failed: ERROR:  {quota} - host: 'secret-host', port: None")
     for answer in (
         client.post("/api/library/turn", json={}),
         client.post("/api/saved", json={}),

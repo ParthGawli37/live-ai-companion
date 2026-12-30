@@ -227,7 +227,7 @@ def why(problem: psycopg.Error) -> str:
     log.error("The database failed: %s: %s", type(problem).__name__, text)
     # A free database that used up its month refuses everything until the next one.
     if re.search(r"quota|limit|exceeded", text, re.I):
-        said = re.split(r"(?:ERROR|FATAL):\s*", text)[-1][:200]
+        said = re.split(r"(?:ERROR|FATAL):\s*", text)[-1].split(" - host:")[0][:200]
         return f"The online database has reached a limit of its free plan. It says: {said}"
     if re.search(r"password authentication|does not exist", text, re.I):
         return "The online database refused the connection. Check its address in Vercel."
@@ -355,6 +355,7 @@ class Item(BaseModel):
 class Trade(BaseModel):
     since: Annotated[int, Field(ge=0, lt=2**62)] = 0
     items: Annotated[list[Item], Field(max_length=2000)] = []
+    id: Annotated[str, Field(max_length=50)] | None = None  # the database it traded with last
 
 
 class NewKeys(BaseModel):
@@ -396,6 +397,9 @@ def online_routes(
     def saved(trade: Trade) -> Response:
         if not all(SAVED.fullmatch(item.name) for item in trade.items):
             raise HTTPException(422, "Unknown name")
+        # The numbers of another database mean nothing here, so that device starts over with this one.
+        if trade.id is not None and trade.id != vault.id():
+            return JSONResponse({"other": vault.id()}, headers={"Cache-Control": "no-store"})
         changes = {
             f"saved:{i.name}": (None if i.value is None else i.value.encode(), i.base)
             for i in trade.items

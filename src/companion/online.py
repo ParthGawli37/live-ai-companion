@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import replace
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 import psycopg
@@ -52,6 +52,9 @@ COOKIE = "__Host-talkverse"
 # Needed to sign in, and to show the app's name and picture before that. Nothing here is private.
 OPEN = {"/login", "/api/login", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"}
 FOLDERS = ("personalities", "pictures")  # what is kept of the app's own folder
+# There can be hundreds of saved pictures. A server that just started does not wait for them: each
+# is an empty file until something needs it.
+LATER = "file:pictures/%.jpg"
 KINDS = {".toml", ".txt", ".json", ".jpg", ".jpeg", ".png", ".webp", ".svg"}
 MAX_FILE = 4_200_000
 SAVED = re.compile(
@@ -158,7 +161,10 @@ class Shelf:
 
     def _save(self) -> None:
         present = self._files()
-        changed = [name for name, about in present.items() if self._seen.get(name) != about]
+        # An empty file stands for a picture that is still only in the database.
+        changed = [
+            name for name, about in present.items() if about[1] and self._seen.get(name) != about
+        ]
         gone = [name for name in self._seen if name not in present]
         if not changed and not gone:
             return
@@ -180,9 +186,10 @@ class Shelf:
             for kind, take in (("file:", self._take_file), ("key:", self._take_key)):
                 more = True
                 while more:
-                    news = self._vault.news(kind, self._rev[kind])
+                    news = self._vault.news(kind, self._rev[kind], LATER)
                     for row in news.rows:
-                        take(row.name.removeprefix(kind), row.value, row.rev)
+                        value = b"" if row.held else row.value
+                        take(row.name.removeprefix(kind), value, row.rev)
                     self._rev[kind], more = news.rev, news.more
             self._checked = time.monotonic()
 
@@ -195,6 +202,19 @@ class Shelf:
             return
         write(self._folder / name, value)
         self._stamp(name, rev)
+
+    def fetch(self, path: Path) -> None:
+        """Gets a picture that is not in the folder yet."""
+        name = path.relative_to(self._folder).as_posix()
+        if path.stat().st_size:
+            return
+        value = self._vault.get(f"file:{name}")
+        if not value:
+            raise FileNotFoundError(name)
+        with self._busy:
+            if name in self._seen and path.is_file() and not path.stat().st_size:
+                write(path, value)
+                self._stamp(name, self._seen[name][0] // 10**9)
 
     def _take_key(self, name: str, value: bytes | None, _: int) -> None:
         key = self._lock.open(name, value) if value else None
@@ -289,7 +309,10 @@ class Door:
             extra.append((b"set-cookie", fresh.encode()))
         if "zone" in cookies and re.fullmatch(r"-?[0-9]{1,3}", cookies["zone"].value):
             clock.ahead.set(int(cookies["zone"].value))
-        if not api or path.startswith(("/api/saved", "/api/sounds/", "/api/files/", "/api/moved")):
+        straight = path.startswith(("/api/saved", "/api/sounds/", "/api/files/", "/api/moved")) or (
+            scope["method"] == "GET" and path.startswith("/api/library/")
+        )
+        if not api or straight:
             return await self._app(scope, receive, answer)
 
         shelf = self._shelf
@@ -339,7 +362,11 @@ class NewKeys(BaseModel):
     keys: dict[str, Annotated[str, StringConstraints(pattern=r"^[\x21-\x7e]{8,500}$")]]
 
 
-def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[str]) -> APIRouter:
+def online_routes(
+    vault: Vault, pictures: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[str]
+) -> APIRouter:
+    """`pictures` is a line to the database of its own, so that showing one never waits for a chat
+    or an upload that is being saved."""
     api = APIRouter()
 
     @api.get("/login")
@@ -417,6 +444,18 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
     def drop_sound(id: str) -> None:
         vault.put({sound_name(id): None})
 
+    # A saved picture comes straight from the database, without asking what else is new: its address
+    # changes when the picture does.
+
+    @api.get("/api/library/{person}/{picture}/{kind}")
+    def saved_picture(person: str, picture: str, kind: Literal["whole", "face"]) -> Response:
+        name = f"pictures/{person}/{picture}{'-face' if kind == 'face' else ''}.jpg"
+        found = pictures.get(f"file:{name}") if allowed_file(name) else None
+        if not found:
+            raise HTTPException(404)
+        headers = {"Cache-Control": "private, max-age=31536000, immutable"}
+        return Response(found, media_type="image/jpeg", headers=headers)
+
     # Pictures and documents from chats. They only ever go out as a download, so a web page someone
     # shared can never run here.
 
@@ -435,7 +474,7 @@ def online_routes(vault: Vault, lock: Lock, shelf: Shelf, key_names: frozenset[s
 
     @api.get("/api/files/{id}")
     def one_file(id: str) -> Response:
-        found = vault.get(file_name(id))
+        found = pictures.get(file_name(id))
         if not found:
             raise HTTPException(404)
         headers = {"Cache-Control": "no-store", "Content-Disposition": "attachment"}
@@ -523,7 +562,8 @@ def make_app(
         "app",
         picture_source="app",
         keep_key=shelf.keep_own,
-        extra=[online_routes(vault, lock, shelf, frozenset(names))],
+        fetch_picture=shelf.fetch,
+        extra=[online_routes(vault, make_vault(url), lock, shelf, frozenset(names))],
         hosts=(),
     )
     app.add_middleware(Door, lock=lock, shelf=shelf, missing="")

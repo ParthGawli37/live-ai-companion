@@ -2,12 +2,13 @@ import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail, unseen } from "./file-view.js";
-import { cannotSee, documentsIn, forgetFiles, keepFile, makeFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
+import { cannotSee, documentsIn, forgetFiles, isPicture, keepSoon, makeFile, pictureFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
-import { addPictures, pictureCard, turnPictures } from "./library.js";
+import { addPictures, pictureCard, sendWaiting, startWaiting, turnPictures, withWaiting } from "./library.js";
 import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
 import { redrawReactors, showReactors, summary } from "./reactors.js";
+import { ahead } from "./ahead.js";
 import { back, closeMenu, covered, go, iconButton, inSettings, openMenu, personRow, place, sure, toast } from "./panels.js";
 import { mindCard, setPlaces, workOut, workOutAll } from "./agent.js";
 import { deletePerson, drawDeleted, editPerson, originalPicture } from "./people.js";
@@ -17,7 +18,7 @@ import { drawMeeting, halt, inMeeting, isRunning, pause, planMeeting, setUpMeeti
 import { takeNews } from "./news.js";
 import "./route-keys.js";
 import { SHORTCUTS, me, notify, on } from "./settings.js";
-import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles } from "./status.js";
+import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles, statusPictures } from "./status.js";
 import { Turns } from "./turns.js";
 import { setUpVoices, voiceCard } from "./voices.js";
 import { Recording, complete, forModel, forget, isMissing, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
@@ -1401,6 +1402,7 @@ function drawStaged() {
         const picture = el("img");
         picture.alt = one.file.name;
         picture.src = one.address ??= URL.createObjectURL(one.blob);
+        picture.addEventListener("load", () => (one.sides = [picture.naturalWidth, picture.naturalHeight]));
         node.append(picture);
       } else {
         node.append(el("span", "", `${one.file.name}, ${sizeOf(one.file.size)}`));
@@ -1415,6 +1417,8 @@ function drawStaged() {
   );
 }
 
+let preparing = Promise.resolve();
+
 async function stage(chosen) {
   const id = current;
   if (!id || !chosen.length) return;
@@ -1424,12 +1428,23 @@ async function stage(chosen) {
       toast(`You can send up to ${MOST_STAGED} files at once`);
       break;
     }
-    try {
-      const ready = await prepare(one);
-      (runOf(id).staged ??= []).push(ready); // sending in the meantime starts a new list
-    } catch (error) {
-      toast(error.message);
+    const next = { file: { name: one.name || "file", size: one.size, kind: "document" } };
+    if (isPicture(one)) {
+      // It shows at once, and is made smaller while you look at it or write something with it.
+      Object.assign(next, { address: URL.createObjectURL(one) });
+      next.file.kind = "picture";
     }
+    // One after another, because a phone has no room for many large pictures at the same time.
+    next.ready = preparing = preparing.catch(() => {}).then(() => prepare(one)).then((ready) => Object.assign(next, ready));
+    next.ready.then(
+      () => next.file.kind !== "picture" && id === current && drawStaged(),
+      (error) => {
+        toast(error.message);
+        runOf(id).staged = runOf(id).staged.filter((other) => other !== next);
+        if (id === current) drawStaged();
+      },
+    );
+    (runOf(id).staged ??= []).push(next); // sending in the meantime starts a new list
     if (id === current) drawStaged();
   }
   if (id === current && !TOUCH.matches) input.focus();
@@ -1440,21 +1455,33 @@ async function sendFiles(id, staged, text) {
   drawStaged();
   let quote = takeQuote(id);
   while (staged.length) {
-    const { blob, file, address } = staged[0];
-    try {
-      file.id = await keepFile(blob);
-    } catch {
-      // What was not sent goes back above the box.
-      runOf(id).staged = [...staged, ...runOf(id).staged];
-      if (id === current) {
-        if (text && !input.value) input.value = text;
-        drawStaged();
+    const one = staged.shift();
+    if (!one.blob && !one.sides) {
+      try {
+        await one.ready;
+      } catch {
+        continue; // The reason was shown already.
       }
-      return toast("There is no room left on this device for that file");
     }
-    staged.shift();
-    URL.revokeObjectURL(address);
+    // The message is there at once. Making the picture smaller and keeping it go on behind it.
+    const file = one.blob ? one.file : pictureFile(one.file.name, ...one.sides);
+    const { id: fileId, kept } = keepSoon(one.ready, file.kind === "picture" && one.address);
+    file.id = fileId;
     send(text, { id, file, quote });
+    kept.then(
+      () => {
+        // News from another device may have put another copy of the message there.
+        const there = chatOf(id).log.find((m) => m.file?.id === fileId)?.file;
+        if (there) Object.assign(there, one.file, { id: fileId });
+        save();
+      },
+      () => {
+        chatOf(id).log = chatOf(id).log.filter((m) => m.file?.id !== fileId);
+        save();
+        changed(id);
+        toast("There is no room left on this device for that file");
+      },
+    );
     text = "";
     quote = undefined;
   }
@@ -1656,8 +1683,9 @@ function openDrawer(what) {
 }
 
 // Loads everyone again after a picture changed, and draws what shows them.
-async function redrawPictures() {
-  await loadPeople();
+async function redrawPictures({ load = true } = {}) {
+  if (load) await loadPeople();
+  else withWaiting(people);
   if (current) {
     portrait($("avatar"), contactOf(current));
     drawChat();
@@ -1673,9 +1701,7 @@ async function redrawPictures() {
 async function choosePicture(p, files = []) {
   // A picture chosen here shows at once. More than one goes into their pictures.
   const show = files.length < 2;
-  if (!(await addPictures(p, { files, several: !show, show }))) return;
-  await redrawPictures();
-  toast("Saved on this computer only");
+  await addPictures(p, { files, several: !show, show });
 }
 
 async function firstPicture(p) {
@@ -1787,6 +1813,7 @@ function drawInfo() {
       },
     });
     moveBond = move;
+    ahead(p.library.pictures.map((one) => one.face).concat(p.library.pictures.map((one) => one.whole)));
     nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, postSaved, route: chosenRoute }), voiceCard(p, staysLocal), mindCard(p, minds), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
@@ -1917,13 +1944,25 @@ $("new-meeting").addEventListener("click", () => planMeeting());
 
 async function loadPeople() {
   const cast = await (await fetch("/api/personalities")).json();
-  people = cast.personalities;
+  people = withWaiting(cast.personalities);
+  fetchAhead();
   gone = cast.deleted;
   setPlaces(cast.places);
   drawCredits();
   drawDeleted(gone, personEvents);
   loadRewards();
   return cast;
+}
+
+// Has the pictures you are likely to open next on this device already.
+function fetchAhead() {
+  const recent = Object.values(chats).sort((a, b) => (b.log.at(-1)?.at ?? 0) - (a.log.at(-1)?.at ?? 0)).slice(0, 10);
+  const files = recent.flatMap(({ log }) => log.filter((m) => m.file?.id && m.file.kind === "picture").slice(-6).map((m) => m.file));
+  const now = statusPictures();
+  ahead(
+    [...people.map((p) => p.picture), ...now.addresses, ...people.flatMap((p) => p.library.pictures.map((one) => one.face))],
+    [...now.files, ...files],
+  );
 }
 
 // What agent.js needs to work out how someone thinks.
@@ -2162,6 +2201,7 @@ function notice(text) {
 }
 
 async function start() {
+  await startWaiting(redrawPictures);
   const [cast, status] = await Promise.all([loadPeople(), fetch("/api/routes").then((r) => r.json())]);
   routes = status;
   const open = TOUCH.matches && wasOpen(); // before anything is drawn, which notes what is open now
@@ -2180,6 +2220,7 @@ async function start() {
       send(text, { status: saidIn(post) });
     },
   });
+  sendWaiting();
   const turn = async () => (await turnPictures()) && !covered() && redrawPictures();
   turn();
   setInterval(turn, 30 * 60_000);

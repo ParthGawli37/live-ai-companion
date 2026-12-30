@@ -1,5 +1,6 @@
 // Settings > Use on your phone: sends everything on this computer to your online TalkVerse.
 import { savedFiles, shareUnsent } from "./files.js";
+import { allSaved } from "./library.js";
 import { toast } from "./panels.js";
 import { copyOf, join, signOut, trade } from "./sync.js";
 import { savedSounds } from "./voice.js";
@@ -107,6 +108,6 @@ $("move-stop").addEventListener("click", async () => {
 
 $("sign-out").addEventListener("click", async () => {
   $("sign-out").disabled = true;
-  await shareUnsent().then(signOut).catch(() => toast("Your latest messages are not online yet. Try again when you have signal."));
+  await Promise.all([shareUnsent(), allSaved()]).then(signOut).catch(() => toast("Your latest messages are not online yet. Try again when you have signal."));
   $("sign-out").disabled = false;
 });

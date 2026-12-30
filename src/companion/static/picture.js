@@ -39,18 +39,28 @@ function painted(image, { x, y, width, height }, wide, high) {
   pen.fillStyle = "#fff";
   pen.fillRect(0, 0, wide, high);
   pen.drawImage(image, x, y, width, height);
-  return canvas.toDataURL("image/jpeg", 0.88);
+  return canvas;
 }
 function whole(image) {
   const scale = Math.min(1, WHOLE / Math.max(image.width, image.height));
   const width = Math.max(1, Math.round(image.width * scale));
   const height = Math.max(1, Math.round(image.height * scale));
-  return painted(image, { x: 0, y: 0, width, height }, width, height);
+  const canvas = painted(image, { x: 0, y: 0, width, height }, width, height);
+  return new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8));
 }
 const face = (image, at) => {
   const by = SIDE / VIEW;
-  return painted(image, { x: at.x * by, y: at.y * by, width: at.width * by, height: at.height * by }, SIDE, SIDE);
+  return painted(image, { x: at.x * by, y: at.y * by, width: at.width * by, height: at.height * by }, SIDE, SIDE).toDataURL("image/jpeg", 0.88);
 };
+// A picture file as it is saved: the whole of it, and its middle as the face.
+export async function cut(file) {
+  const image = await createImageBitmap(file);
+  try {
+    return { picture: await whole(image), face: face(image, start(image)) };
+  } finally {
+    image.close();
+  }
+}
 const button = (kind, text, act) => {
   const node = el("button", kind, text);
   node.type = "button";
@@ -119,7 +129,10 @@ export function pickPicture(name, { files = [], several = false } = {}) {
     frame.hidden = save.hidden = !image;
   }
   async function open(all) {
-    if (several && all.length > 1) return openAll(all);
+    if (several && all.length > 1) {
+      result.push(...all.map((file) => ({ file })));
+      return dialog.close();
+    }
     const [picked] = all;
     if (!picked) {
       hint.textContent = "That was not a picture. Right-click it, choose Copy image, then press Ctrl+V here.";
@@ -137,21 +150,6 @@ export function pickPicture(name, { files = [], several = false } = {}) {
     step();
     show(start(image));
     canvas.focus({ preventScroll: true });
-  }
-
-  async function openAll(all) {
-    hint.textContent = `Adding ${all.length} pictures…`;
-    for (const file of all) {
-      try {
-        const opened = await createImageBitmap(file);
-        result.push({ picture: whole(opened), face: face(opened, start(opened)) });
-        opened.close();
-      } catch {
-        // The others are still added.
-      }
-    }
-    if (result.length) dialog.close();
-    else hint.textContent = "Those pictures could not be opened. Try JPG or PNG.";
   }
 
   input.addEventListener("change", () => input.files.length && open([...input.files]));

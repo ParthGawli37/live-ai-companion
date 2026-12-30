@@ -4,6 +4,7 @@
 // Such a message has `file: { id, name, type, size, kind }` added, and its `text` is the caption.
 //   kind: "picture", "video", "audio" or "document"
 //   width, height: of a picture
+//   tiny: the picture in a few letters, to show until it is there
 //   seen: what a picture shows, in words, so that every model can talk about it
 //   unread: why they could not look at it or read it, and `tries` how often that was
 //   about: what someone wanted to send, when they made it. Without an `id` it is not there (yet), and
@@ -12,6 +13,10 @@
 import { openStore } from "./store.js";
 
 const LONGEST_SIDE = 1600; // of a picture that is sent
+// What a service gets to look at. The server makes a larger one this small too (see sharing.py), and
+// sending it small is much quicker on a phone.
+const ENOUGH_TO_SEE = 130_000;
+const TO_SEE = [[1280, 0.82], [1024, 0.76], [896, 0.68]];
 const ROOM = 7000; // letters of documents that go along with a message
 const LATELY = 12; // messages in which a document still counts as being talked about
 let most = 4_000_000; // bytes in a file; the server can say something else
@@ -154,6 +159,7 @@ async function shareOnline(id, blob) {
     method: "PUT",
     headers: { "Content-Type": "application/octet-stream" },
     body: blob,
+    priority: "low",
   });
   // A file the server will never take is not sent again.
   if (response.ok || response.status === 413) sent(id);
@@ -173,23 +179,52 @@ if (online()) {
 
 const urls = new Map(); // id → address of the file in this page
 const fresh = new Set(); // just kept, so the message that has it may not be there yet
+const keeping = new Map(); // id → what ends when the file is kept
 
-export async function keepFile(blob, words) {
+function newId() {
   const id = crypto.randomUUID();
   fresh.add(id);
   setTimeout(() => fresh.delete(id), 60_000);
+  return id;
+}
+
+async function keep(id, blob, words) {
   await store("readwrite", "files", (list) => list.put(blob, id));
   if (words) await store("readwrite", "words", (list) => list.put(words, id));
   if (online()) {
     localStorage.setItem(UNSENT, JSON.stringify([...unsent(), id]));
     shareOnline(id, blob).catch(() => {}); // tried again when the app opens or the signal is back
   }
+}
+
+export async function keepFile(blob, words) {
+  const id = newId();
+  await keep(id, blob, words);
   return id;
+}
+
+// Gives a file its id right away, so that its message can show while the rest is still going on.
+// `ready` resolves to { blob }, and until then the file shows from `address`. `kept` fails when
+// there was no room.
+export function keepSoon(ready, address) {
+  const id = newId();
+  if (address) urls.set(id, address);
+  const kept = ready.then(async ({ blob }) => {
+    await keep(id, blob);
+    if (!address) return;
+    // The smaller one from now on. What is on the screen has the first one already.
+    urls.set(id, URL.createObjectURL(blob));
+    setTimeout(() => URL.revokeObjectURL(address), 30_000);
+  });
+  const done = kept.catch(() => {}).then(() => keeping.delete(id));
+  keeping.set(id, done);
+  return { id, kept };
 }
 
 // The file of a message, also when it came from another device. Null when it cannot be had.
 export async function fileOf({ id, type, size }) {
   if (!id) return null;
+  await keeping.get(id);
   const blob = await store("readonly", "files", (list) => list.get(id));
   if (blob || !online()) return blob ?? null;
   const response = await fetch(`/api/files/${id}`);
@@ -234,9 +269,9 @@ export async function forgetFiles(messages) {
 // ---- Getting a file ready to send ----
 
 // Painting a picture again makes it smaller and drops what cameras hide in it, such as the place.
-async function painted(blob) {
+async function painted(blob, longest = LONGEST_SIDE, quality = 0.8) {
   const image = await createImageBitmap(blob);
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(image.width, image.height));
+  const scale = Math.min(1, longest / Math.max(image.width, image.height));
   const width = Math.max(1, Math.round(image.width * scale));
   const height = Math.max(1, Math.round(image.height * scale));
   const canvas = Object.assign(document.createElement("canvas"), { width, height });
@@ -246,19 +281,42 @@ async function painted(blob) {
   pen.fillRect(0, 0, width, height);
   pen.drawImage(image, 0, 0, width, height);
   image.close();
-  const smaller = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.88));
-  return { blob: smaller, width, height };
+  const smaller = await new Promise((done) => canvas.toBlob(done, "image/jpeg", quality));
+  const small = Object.assign(document.createElement("canvas"), { width: 16, height: Math.max(1, Math.round((16 * height) / width)) });
+  if (small.height < 200) small.getContext("2d").drawImage(canvas, 0, 0, 16, small.height);
+  const tiny = small.toDataURL("image/webp", 0.5);
+  return { blob: smaller, width, height, ...(tiny.length < 2000 && { tiny }) };
+}
+
+// The picture small enough to be sent quickly, with its words still readable.
+async function lighter(blob) {
+  let out = blob;
+  for (const [side, quality] of TO_SEE) {
+    if (out.size <= ENOUGH_TO_SEE) break;
+    ({ blob: out } = await painted(blob, side, quality));
+  }
+  return out;
+}
+
+// Some phones do not say what type a file is.
+export const isPicture = ({ name = "", type }) =>
+  type ? /^image\/(?!svg)/.test(type) : /^(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/.test(endingOf(name));
+const asJpeg = (name) => name.replace(/\.[^.]*$/, "") + ".jpg";
+
+// What is known about a picture before it is made smaller, from its size on the screen.
+export function pictureFile(name, wide, high) {
+  const scale = Math.min(1, LONGEST_SIDE / Math.max(wide, high));
+  const [width, height] = [wide, high].map((side) => Math.max(1, Math.round(side * scale)));
+  return { name: asJpeg(name), type: "image/jpeg", size: 0, kind: "picture", width, height };
 }
 
 // Turns a chosen file into { blob, file }. Throws with a reason to show.
 export async function prepare(chosen) {
   const name = chosen.name || "file";
-  // Some phones do not say what type a file is.
-  const image = chosen.type ? /^image\//.test(chosen.type) : /^(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/.test(endingOf(name));
-  if (image && !/svg/.test(chosen.type)) {
+  if (isPicture(chosen)) {
     try {
-      const { blob, width, height } = await painted(chosen);
-      const file = { name: name.replace(/\.[^.]*$/, "") + ".jpg", type: blob.type, size: blob.size, kind: "picture", width, height };
+      const { blob, ...about } = await painted(chosen);
+      const file = { name: asJpeg(name), type: blob.type, size: blob.size, kind: "picture", ...about };
       return { blob, file };
     } catch {
       // A picture this browser cannot open still goes as a document.
@@ -319,8 +377,9 @@ export async function takeIn(message, { route, local, signal }) {
   try {
     if (file.kind === "picture") {
       if (file.seen) return;
-      const blob = await fileOf(file);
-      if (!blob) throw new Error("The picture is not on this device.");
+      const kept = await fileOf(file);
+      if (!kept) throw new Error("The picture is not on this device.");
+      const blob = await lighter(kept).catch(() => kept);
       const asked = new URLSearchParams({ note: text.slice(0, 500), ...(route && { route }) });
       const response = await fetch(`/api/see?${asked}`, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob, signal });
       file.seen = (await answerOf(response)).seen.slice(0, 2500);
@@ -355,8 +414,8 @@ const unpack = (data, type) => new Blob([Uint8Array.from(atob(data), (letter) =>
 // Makes a new picture for a status update. Resolves to a `file`, where `about` is what it shows.
 export async function makeStatusPicture(personality, text, route) {
   const made = await answerOf(await post("/api/make/status-picture", { personality, text: text.slice(0, 280), route }));
-  const { blob, width, height } = await painted(unpack(made.data, made.type));
-  return { id: await keepFile(blob), name: "AI picture.jpg", type: blob.type, size: blob.size, kind: "picture", width, height, about: made.shows.slice(0, 600) };
+  const { blob, ...size } = await painted(unpack(made.data, made.type));
+  return { id: await keepFile(blob), name: "AI picture.jpg", type: blob.type, size: blob.size, kind: "picture", ...size, about: made.shows.slice(0, 600) };
 }
 
 const post = (path, body) =>
@@ -367,8 +426,8 @@ export async function makeFile({ kind, name, about }, { personality, route, mess
   if (kind === "picture") {
     const response = await post("/api/make/picture", { about: about.slice(0, 1500), personality, route });
     if (!response.ok) await answerOf(response);
-    const { blob, width, height } = await painted(await response.blob());
-    return { id: await keepFile(blob), name, type: blob.type, size: blob.size, kind, width, height, about, seen: about };
+    const { blob, ...size } = await painted(await response.blob());
+    return { id: await keepFile(blob), name, type: blob.type, size: blob.size, kind, ...size, about, seen: about };
   }
   const made = await answerOf(
     await post("/api/make/document", { name: name.slice(0, 200), about: about.slice(0, 1500), personality, route, messages, files }),

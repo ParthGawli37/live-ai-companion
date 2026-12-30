@@ -13,18 +13,24 @@ const PICTURES = ["/api/pictures/", "/api/cards/", "/api/library/"]; // their ad
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-async function fresh(request) {
+async function fresh(request, picture) {
   const response = await fetch(request);
   if (response.ok && response.type === "basic" && !response.redirected) {
     const copy = response.clone();
-    caches.open(KEPT).then((cache) => cache.put(request, copy)).catch(() => {});
+    const keep = async () => {
+      const cache = await caches.open(KEPT);
+      // Only the newest of a picture that changed.
+      if (picture) await cache.delete(request, { ignoreSearch: true });
+      await cache.put(request, copy);
+    };
+    keep().catch(() => {});
   }
   return response;
 }
 
 async function answer(request, picture) {
   const kept = await caches.match(request);
-  if (!kept) return fresh(request);
+  if (!kept) return fresh(request, picture);
   if (picture) return kept;
   if (request.mode === "navigate") [opened, slow] = [Date.now(), false];
   const opening = Date.now() - opened < OPENING;

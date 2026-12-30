@@ -2,7 +2,8 @@
 import { el, icon } from "./format.js";
 import { isReal } from "./bonds.js";
 import { sure, toast } from "./panels.js";
-import { pickPicture } from "./picture.js";
+import { cut, pickPicture } from "./picture.js";
+import { openStore } from "./store.js";
 
 const USES = [
   ["both", "Profile and Status"],
@@ -24,20 +25,160 @@ async function ask(method, path, body) {
 const path = (person, picture) => [person.id, picture].filter(Boolean).map(encodeURIComponent).join("/");
 const data = (address) => address.split(",")[1];
 
-// Asks for pictures and saves them. Returns how many were added.
+// ---- Adding pictures ----
+
+// A picture shows at once and is saved behind it. Until then it waits in the browser, so nothing is
+// lost when the app is closed or there is no signal. Each is { id, person, use, show, picture, face }:
+// `picture` is a blob and `face` a data address. In this page `address` shows it, and `links` are its
+// addresses on the server once it is there.
+const store = openStore("saving", ["pictures"]);
+const AT_ONCE = 3_000_000; // letters in one request; the host allows 4.5 MB
+const waiting = new Map(); // id → picture
+const added = new Map(); // the same, once it is saved; its own addresses need no loading
+let redraw = async () => {};
+let sending = null;
+let again;
+
+const newId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+// Takes the pictures that were still waiting when the app was closed.
+export async function startWaiting(draw) {
+  redraw = draw;
+  const kept = await store("readonly", "pictures", (list) => list.getAll()).catch(() => []);
+  for (const one of kept) waiting.set(one.id, { ...one, address: URL.createObjectURL(one.picture) });
+  globalThis.addEventListener("online", sendWaiting);
+}
+
+// Adds the pictures that are still on their way to `people`, as if they were saved.
+export function withWaiting(people) {
+  for (const person of people) {
+    const { library } = person;
+    if (!library) continue;
+    library.pictures = library.pictures.filter((one) => !one.waiting);
+    for (const one of library.pictures) {
+      const own = waiting.get(one.id) ?? added.get(one.id);
+      if (!own) continue;
+      own.links ??= { face: one.face, whole: one.whole };
+      // Loading what is already in this page would only take time. A new crop does come from the server.
+      if (own.links.face === one.face) one.face = own.face;
+      if (own.links.whole === one.whole) one.whole = own.address;
+      if (library.shown === one.id && person.picture === own.links.face) person.picture = own.face;
+    }
+    for (const one of waiting.values()) {
+      if (one.person !== person.id || library.pictures.some(({ id }) => id === one.id)) continue;
+      const face = one.face ?? one.address;
+      library.pictures.push({ id: one.id, use: one.use, note: "", face, whole: one.address, waiting: true });
+      if (!one.show && (!library.switch || library.shown)) continue;
+      library.shown = one.id;
+      person.picture = face;
+    }
+  }
+  return people;
+}
+
+// Asks for pictures and adds them.
 export async function addPictures(person, { files, several = true, show = false } = {}) {
   const chosen = await pickPicture(person.name, { files, several });
-  let added = 0;
-  try {
-    for (const { picture, face } of chosen) {
-      const use = show ? "profile" : "both";
-      await ask("POST", path(person), { picture: data(picture), face: data(face), use, show });
-      added += 1;
+  const all = chosen.map(({ file, picture, face }) => ({
+    id: newId(), person: person.id, use: show ? "profile" : "both", show, face,
+    address: file ? URL.createObjectURL(file) : face, make: () => (file ? cut(file) : picture.then((blob) => ({ picture: blob, face }))),
+  }));
+  if (!all.length) return;
+  for (const one of all) waiting.set(one.id, one);
+  await redraw({ load: false });
+  let failed = 0;
+  for (const one of all) {
+    try {
+      const { make, ...rest } = one;
+      Object.assign(one, await make());
+      const { address, ...kept } = { ...rest, picture: one.picture, face: one.face };
+      await store("readwrite", "pictures", (list) => list.put(kept, one.id)).catch(() => {});
+      one.address = URL.createObjectURL(one.picture);
+      if (address.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(address), 30_000);
+      sendWaiting(); // the first ones go while the others are made ready
+    } catch {
+      failed += 1;
+      waiting.delete(one.id);
     }
-  } catch (error) {
-    toast(added ? `${added} added. ${error.message}` : error.message);
   }
-  return added;
+  if (failed) {
+    toast(failed === 1 ? "One picture could not be opened. Try JPG or PNG." : `${failed} pictures could not be opened. Try JPG or PNG.`);
+    await redraw().catch(() => {});
+  }
+}
+
+const letters = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(data(reader.result));
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});
+
+const drop = (ones) => Promise.all(ones.map((one) => {
+  waiting.delete(one.id);
+  return store("readwrite", "pictures", (list) => list.delete(one.id)).catch(() => {});
+}));
+
+// Sends some of the waiting pictures of one person. One request at a time, so that the server never
+// saves two lists at once.
+async function sendSome() {
+  const ready = [...waiting.values()].filter((one) => one.picture);
+  const mine = [];
+  const pictures = [];
+  let room = AT_ONCE;
+  for (const one of ready.filter(({ person }) => person === ready[0].person)) {
+    const [picture, face] = [await letters(one.picture), data(one.face)];
+    room -= picture.length + face.length;
+    if ((room < 0 && mine.length) || mine.length === 20) break;
+    mine.push(one);
+    pictures.push({ id: one.id, picture, face, use: one.use, show: one.show });
+  }
+  const response = await fetch(`/api/library/${encodeURIComponent(mine[0].person)}/several`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pictures }),
+  });
+  if (response.status === 401 || response.status >= 500) throw new Error("not now");
+  if (!response.ok) {
+    const { detail } = await response.json().catch(() => ({}));
+    toast(typeof detail === "string" ? detail : "That picture could not be saved.");
+    await drop(mine);
+    return redraw();
+  }
+  for (const one of mine) added.set(one.id, one);
+  await drop(mine);
+  await redraw().catch(() => {});
+  await Promise.all(mine.map(keepHere)).catch(() => {});
+}
+
+// Puts a saved picture where sw.js keeps pictures, so this device never has to load it.
+async function keepHere({ links, face, picture }) {
+  if (!links || !navigator.serviceWorker?.controller) return;
+  const cache = await caches.open("talkverse-1");
+  const headers = { "Content-Type": "image/jpeg" };
+  await cache.put(links.face, new Response(await (await fetch(face)).blob(), { headers }));
+  await cache.put(links.whole, new Response(picture, { headers }));
+}
+
+export function sendWaiting() {
+  clearTimeout(again);
+  sending ??= (async () => {
+    await null; // so that `sending` is set before it is cleared
+    try {
+      while ([...waiting.values()].some((one) => one.picture)) await sendSome();
+    } catch {
+      again = setTimeout(sendWaiting, 20_000); // no signal, or the server is busy
+    } finally {
+      sending = null;
+    }
+  })();
+  return sending;
+}
+
+// Before signing out, which deletes everything on this device.
+export async function allSaved() {
+  await sendWaiting();
+  if (waiting.size) throw new Error("not saved");
 }
 
 // Asks the server to give everyone who is due another profile picture. True when someone changed.
@@ -78,14 +219,15 @@ export function pictureCard(person, changed, { status, postSaved, route }) {
   const shelf = el("div", "shelf");
   for (const saved of pictures) {
     const one = button("", "", () => edit(person, saved, run, route));
-    const image = Object.assign(el("img"), { src: saved.face, alt: "", loading: "lazy" });
+    const image = Object.assign(el("img"), { src: saved.face, alt: "", decoding: "async" });
     one.append(image);
-    const label = saved.id === shown ? "On profile" : saved.use === "status" ? "Status" : "";
+    one.disabled = Boolean(saved.waiting);
+    const label = saved.waiting ? "Saving…" : saved.id === shown ? "On profile" : saved.use === "status" ? "Status" : "";
     if (label) one.append(el("span", "", label));
     one.ariaLabel = [saved.note || `Picture ${pictures.indexOf(saved) + 1}`, label].filter(Boolean).join(", ");
     shelf.append(one);
   }
-  const add = button("add", "", () => run(() => addPictures(person)));
+  const add = button("add", "", () => addPictures(person));
   add.append(icon("camera"), "Add");
   add.ariaLabel = "Add pictures";
   shelf.append(add);
@@ -139,6 +281,7 @@ function edit(person, saved, run, route) {
   const title = el("h2", "", `Picture for ${person.name}`);
   title.id = "editor-title";
   const image = Object.assign(el("img"), { src: saved.whole, alt: "" });
+  image.style.background = `url("${saved.face}") center / cover`; // until it is there
 
   const use = el("select");
   use.append(...USES.map(([value, text]) => Object.assign(el("option", "", text), { value, selected: value === saved.use })));

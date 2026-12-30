@@ -7,8 +7,15 @@ import { toast } from "./panels.js";
 // Puts a picture, video or sound in `node` once it is there. One already open shows at once.
 function show(node, file, missing) {
   const known = knownAddress(file);
-  if (known) node.src = known;
-  else addressOf(file).then((address) => (address ? (node.src = address) : missing()), missing);
+  if (known) return void (node.src = known);
+  // One that was sent on another device a moment ago can still be on its way.
+  const get = (waits) =>
+    addressOf(file).catch(() => null).then((address) => {
+      if (address) node.src = address;
+      else if (waits.length && navigator.onLine) setTimeout(() => node.isConnected && get(waits.slice(1)), waits[0]);
+      else missing();
+    });
+  get(document.documentElement.dataset.online ? [3000, 10_000, 30_000] : []);
 }
 
 const kindLabel = ({ name, size }) => [endingOf(name).toUpperCase(), size && sizeOf(size)].filter(Boolean).join(" · ");
@@ -58,6 +65,7 @@ export function fileBubble(message, { busy, again }) {
     button.style.aspectRatio = `${file.width} / ${file.height}`;
     // A tall picture stays narrow enough to fit.
     button.style.width = `${Math.round(Math.min(330, (380 * file.width) / file.height))}px`;
+    if (file.tiny?.startsWith("data:image/")) button.style.background = `url("${file.tiny}") center / cover`;
     button.append(thumbnail(file));
     button.addEventListener("click", () => openFile(message));
     return button;

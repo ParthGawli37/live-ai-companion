@@ -142,6 +142,7 @@ def create_app(
     picture_source: str | None = None,
     keep_key: Callable[[str, str | None], bool] | None = None,
     key_sources: Mapping[str, str] | None = None,
+    fetch_picture: Callable[[Path], None] = lambda _: None,
     extra: Sequence[APIRouter] = (),
     hosts: Sequence[str] = ("127.0.0.1", "localhost"),
 ) -> FastAPI:
@@ -373,10 +374,13 @@ def create_app(
             lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
         )
 
+    for routes_too in extra:  # first, so that they can answer in another way
+        app.include_router(routes_too)
     app.include_router(key_routes(settings, router, env, key_sources or {}, keep_key))
     library = Library(
         folders[-1].parent / "pictures" if folders else None,
         lambda: read_all(folders, include_deleted=True)[0],
+        fetch_picture,
     )
     app.include_router(cast_routes(Cast(folders, settings.personality, library, caller.unchoose), router))
     app.include_router(library_routes(library))
@@ -394,8 +398,6 @@ def create_app(
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
     app.include_router(meeting_routes(router, lambda: read_all(folders)[0]))
     app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
-    for routes_too in extra:
-        app.include_router(routes_too)
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
 

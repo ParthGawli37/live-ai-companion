@@ -31,6 +31,7 @@ class Row:
     name: str
     value: bytes | None  # None: it was deleted
     rev: int
+    held: bool = False  # there is a value, but it was left out because it is big; `get` has it
 
 
 @dataclass(frozen=True)
@@ -72,24 +73,31 @@ class Vault:
                     if not again:
                         raise
 
-    def news(self, kind: str, since: int) -> News:
-        """What changed after `since` among the names that start with `kind`, oldest first."""
-        return self._run(lambda cursor: self._news(cursor, kind, since, ()))
+    def news(self, kind: str, since: int, hold: str = "") -> News:
+        """What changed after `since` among the names that start with `kind`, oldest first. Names
+        that match `hold`, a pattern for `like`, come without their value."""
+        return self._run(lambda cursor: self._news(cursor, kind, since, (), hold))
 
     @staticmethod
-    def _news(cursor: psycopg.Cursor, kind: str, since: int, but: Sequence[str]) -> News:
+    def _news(
+        cursor: psycopg.Cursor, kind: str, since: int, but: Sequence[str], hold: str = ""
+    ) -> News:
         cursor.execute("select coalesce(max(rev), 0) from talkverse")
         newest = cursor.fetchone()[0]
         cursor.execute(
-            """select name, value, rev from (
-                select name, value, rev,
-                    sum(coalesce(length(value), 0) + 100) over (order by rev)
-                    - coalesce(length(value), 0) as before
-                from talkverse where rev > %s and starts_with(name, %s) and name <> all(%s)
+            """select name, case when held then null else value end, rev, held from (
+                select name, value, rev, held,
+                    sum(case when held then 100 else coalesce(length(value), 0) + 100 end)
+                        over (order by rev)
+                    - case when held then 0 else coalesce(length(value), 0) end as before
+                from (
+                    select name, value, rev, value is not null and name like %s as held
+                    from talkverse where rev > %s and starts_with(name, %s) and name <> all(%s)
+                ) as new
             ) as found where before <= %s order by rev""",
-            (since, kind, list(but), PAGE),
+            (hold, since, kind, list(but), PAGE),
         )
-        rows = [Row(name, value, rev) for name, value, rev in cursor.fetchall()]
+        rows = [Row(*row) for row in cursor.fetchall()]
         last = rows[-1].rev if rows else since
         cursor.execute(
             """select exists (select 1 from talkverse

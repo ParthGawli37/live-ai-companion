@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from companion.files import decode_picture, write
 
@@ -75,11 +75,17 @@ def merged(here: bytes, coming: bytes) -> bytes:
 
 
 class NewSaved(BaseModel):
+    # Chosen by the page, so that a picture sent again after a lost answer is not added twice.
+    id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")] | None = None
     picture: str  # the whole picture, a JPEG in base64
     face: str  # the square for the profile, in the same form
     use: Use = "both"
     note: Note = ""
     show: bool = False  # put it on the profile at once
+
+
+class Several(BaseModel):
+    pictures: Annotated[list[NewSaved], Field(min_length=1, max_length=20)]
 
 
 class Change(BaseModel):
@@ -94,8 +100,16 @@ class Choice(BaseModel):
 
 
 class Library:
-    def __init__(self, root: Path | None, known: Callable[[], object]) -> None:
+    """`fetch` gets the file of a picture there when it is not in the folder yet (see online.py)."""
+
+    def __init__(
+        self,
+        root: Path | None,
+        known: Callable[[], object],
+        fetch: Callable[[Path], None] = lambda _: None,
+    ) -> None:
         self._root = root
+        self._fetch = fetch
         self._known = known  # everyone's ids, so that no other folder can be reached
         self._lock = threading.Lock()
 
@@ -149,7 +163,9 @@ class Library:
     def whole(self, person: str, picture: str) -> bytes:
         self._check(person)
         self._find(self.shelf(person), picture)
-        return self._path(person, picture, "whole").read_bytes()
+        path = self._path(person, picture, "whole")
+        self._fetch(path)
+        return path.read_bytes()
 
     def model(self, person: str) -> bytes | None:
         """One of the drawings that new pictures of them may be made after."""
@@ -179,9 +195,11 @@ class Library:
         whole, face = decode_picture(new.picture), decode_picture(new.face)
         with self._lock:
             shelf = self.shelf(person)
+            if new.id and shelf.find(new.id):
+                return {"id": new.id}
             if len(shelf.pictures) >= MOST:
                 raise HTTPException(409, f"There is room for {MOST} pictures. Remove some first.")
-            saved = Saved(id=secrets.token_hex(6), use=new.use, note=new.note)
+            saved = Saved(id=new.id or secrets.token_hex(6), use=new.use, note=new.note)
             write(self._path(person, saved.id, "whole"), whole)
             write(self._path(person, saved.id, "face"), face)
             shelf.pictures.append(saved)
@@ -290,6 +308,11 @@ def library_routes(library: Library) -> APIRouter:
     @api.post("/{person}", status_code=201)
     def add(person: str, new: NewSaved) -> dict:
         return library.add(person, new)
+
+    @api.post("/{person}/several", status_code=201)
+    def add_several(person: str, new: Several) -> dict:
+        # In one request, because two at the same time could each save a list without the other's.
+        return {"ids": [library.add(person, one)["id"] for one in new.pictures]}
 
     @api.put("/{person}", status_code=204)
     def choose(person: str, choice: Choice) -> None:

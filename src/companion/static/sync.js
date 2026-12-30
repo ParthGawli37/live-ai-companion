@@ -335,7 +335,7 @@ export async function signOut() {
   frozen = true;
   localStorage.clear();
   sessionStorage.clear();
-  for (const name of ["voice", "files"]) {
+  for (const name of ["voice", "files", "saving"]) {
     await new Promise((done) => {
       const gone = indexedDB.deleteDatabase(name);
       gone.onsuccess = gone.onerror = gone.onblocked = done;

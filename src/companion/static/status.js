@@ -100,6 +100,14 @@ async function post() {
 }
 
 // Every file that an update still uses.
+// The pictures in the updates that are up now.
+export function statusPictures() {
+  const posts = saved.posts.filter((post) => post.at > Date.now() - DAY);
+  return {
+    addresses: posts.map((post) => post.photo && photoOf(post)?.whole),
+    files: posts.filter((post) => post.file).map((post) => post.file),
+  };
+}
 export const statusFiles = () => saved.posts.filter((post) => post.file).map(({ file }) => ({ file }));
 
 // Gives new updates a new picture. The words are up already, so nothing is lost when it fails.
@@ -247,6 +255,9 @@ function show() {
   viewer.classList.toggle("photo", Boolean(photo));
   $("viewer-photo").hidden = !photo;
   if (photo) $("viewer-photo").removeAttribute("src"); // never the last person's picture
+  // Something to see while the picture is on its way.
+  const soon = post.file ? post.file.tiny : photo?.face;
+  $("viewer-photo").style.background = soon ? `url("${soon}") center / cover` : "";
   if (post.file) {
     addressOf(post.file).then((address) => {
       if (address && now() === post) $("viewer-photo").src = address;

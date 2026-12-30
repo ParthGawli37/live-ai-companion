@@ -1,6 +1,7 @@
 """The online copy against a real Postgres. Set TALKVERSE_TEST_DB to an empty database to run it."""
 
 import asyncio
+import base64
 import json
 import os
 import re
@@ -16,7 +17,7 @@ from companion.move import Destination, Mover, tidy
 pytest.importorskip("psycopg", reason="only installed where the online copy runs")
 import psycopg  # noqa: E402
 
-from companion.online import COOKIE, PASSWORD, STAYS, Lock, allowed_file, make_app  # noqa: E402
+from companion.online import COOKIE, PASSWORD, STAYS, Lock, Shelf, allowed_file, make_app  # noqa: E402
 from companion.vault import Vault  # noqa: E402
 
 DB = os.environ.get("TALKVERSE_TEST_DB")
@@ -191,6 +192,47 @@ def test_another_server_has_the_same_contacts_pictures_and_keys(empty, tmp_path)
     with psycopg.connect(DB) as db:
         rows = db.execute("select value from talkverse where name like 'key:%'").fetchall()
     assert rows and b"gsk_123456789" not in rows[0][0]
+
+
+@needs_db
+def test_a_new_server_does_not_wait_for_saved_pictures(empty, tmp_path):
+    text = base64.b64encode(JPEG).decode()
+    new = [{"id": f"{i:012x}", "picture": text, "face": text} for i in range(3)]
+    one = signed_in(tmp_path / "one")
+    path = "/api/library/nami/several"
+    assert one.post(path, json={"pictures": new[:2]}).status_code == 201
+    # Sent again after a lost answer, with one more.
+    assert one.post(path, json={"pictures": new}).json()["ids"] == [n["id"] for n in new]
+
+    def saved(client):
+        people = client.get("/api/personalities").json()["personalities"]
+        return next(p for p in people if p["id"] == "nami")["library"]["pictures"]
+
+    two = signed_in(tmp_path / "two")
+    assert saved(two) == saved(one) and len(saved(two)) == 3
+    here = tmp_path / "two/.companion/pictures/nami/000000000000.jpg"
+    assert here.stat().st_size == 0  # it is there, but still only in the database
+    answer = two.get(saved(two)[0]["whole"])
+    assert answer.content == JPEG and "immutable" in answer.headers["cache-control"]
+    assert two.get("/api/library/nami/ffffffffffff/whole").status_code == 404
+    assert two.get("/api/library/..%2Fpersonalities/x/whole").status_code == 404
+
+    # A change on the server without the pictures leaves them as they are, also after a restart.
+    assert two.put("/api/library/nami/000000000000", json={"note": "hi"}).status_code == 204
+    again = signed_in(tmp_path / "two")
+    assert again.put("/api/library/nami/000000000001", json={"note": "ho"}).status_code == 204
+    assert [one.get(p["whole"]).content for p in saved(one)] == [JPEG] * 3
+    vault = Vault(DB)
+    keys = {}
+    shelf = Shelf(vault, Lock(SECRET), tmp_path / "three", keys)
+    shelf.load(True)
+    path = tmp_path / "three/pictures/nami/000000000000.jpg"
+    shelf.fetch(path)
+    before = vault.names("file:"), vault.news("file:", 0).rev
+    shelf.save()
+    assert path.read_bytes() == JPEG and (vault.names("file:"), vault.news("file:", 0).rev) == before
+    assert two.delete("/api/library/nami/000000000000").status_code == 204
+    assert one.get("/api/library/nami/000000000000/whole").status_code == 404
 
 
 @needs_db

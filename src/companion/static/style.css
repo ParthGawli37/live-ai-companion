@@ -712,6 +712,16 @@ body.in-settings .panel:not(#settings) h1 { font-size: 1.45rem; font-weight: 700
 /* The online TalkVerse and the one on a computer each have their own page about the phone. */
 [data-online] #move-here, html:not([data-online]) #move-online { display: none; }
 [data-phone] #settings [data-go="phone"], html:not([data-app]) .in-app, [data-app] .in-chrome { display: none; }
+html:not([data-phone]) .in-phone { display: none; }
+#github ol { padding-left: 1.2rem; font-size: 0.9rem; }
+#github .page { grid-template-columns: minmax(0, 1fr); }
+/* The copy on GitHub is made with the Git of a computer, which the online one does not have. */
+[data-online] [data-go="github"] { display: none; }
+#public-list { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; }
+#public-list label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; font-weight: normal; }
+#public-list small { display: block; opacity: .75; }
+#github .buttons { margin-block: 12px; }
+html:not([data-app]) .in-app, [data-app] .in-chrome { display: none; }
 #phone h2 { font-size: 1.05rem; }
 #phone .plain { justify-self: start; }
 #move-done .plain { margin-top: 0.8rem; }

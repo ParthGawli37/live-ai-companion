@@ -25,6 +25,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from companion import clock
 from companion.config import find_places, load
+from companion.github import GitHub, github_routes
+from companion.github_phone import TOKEN, PhoneCopy, token_routes
 from companion.server import create_app
 
 # The page's storage belongs to this address, port included. Changing it would lose every chat.
@@ -79,6 +81,11 @@ def make_app(
     settings = load(places.config)
     # There is no Ollama on a phone.
     settings = replace(settings, routes=tuple(r for r in settings.routes if not r.local))
+    github = GitHub(
+        places.personalities,
+        keys,
+        copy=lambda place: PhoneCopy(place, lambda: keys.get(TOKEN, "")),
+    )
     app = create_app(
         settings,
         keys,
@@ -86,7 +93,7 @@ def make_app(
         "app",
         picture_source="app",
         keep_key=keep_key,
-        extra=[phone_routes()],
+        extra=[phone_routes(), token_routes(keys, keep_key), github_routes(github)],
         hosts=("127.0.0.1",),
     )
     app.add_middleware(Door, password=password)

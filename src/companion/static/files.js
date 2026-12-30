@@ -263,6 +263,9 @@ export async function putFiles(list) {
   }
 }
 
+// Puts one here that another computer has. See github.js.
+export const takeFile = (id, blob) => store("readwrite", "files", (list) => list.put(blob, id));
+
 // Deletes the files of messages that are gone. Takes every message that still exists.
 export async function forgetFiles(messages) {
   const used = new Set(messages.map((m) => m.file?.id));

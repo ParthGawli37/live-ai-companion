@@ -7,36 +7,20 @@ never in it.
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
-from companion.files import write
+from companion.files import FOLDERS, allowed_file, write
 from companion.library import merged
 
-FOLDERS = ("personalities", "pictures")
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
-KINDS = {".toml", ".txt", ".json", *IMAGES}
 MOST = 4_200_000  # bytes in one file, as in online.py
 
 log = logging.getLogger(__name__)
-
-
-def allowed(name: str) -> bool:
-    path = PurePosixPath(name)
-    return (
-        2 <= len(path.parts) <= 3
-        and str(path) == name
-        and path.parts[0] in FOLDERS
-        and path.suffix.lower() in KINDS
-        and not any(
-            p.startswith((".", "_new-")) or re.search(r"[\\:\x00-\x1f]", p) for p in path.parts
-        )
-    )
 
 
 def backup_routes(folder: Path | None, fetch: Callable[[Path], None] = lambda _: None) -> APIRouter:
@@ -53,7 +37,7 @@ def backup_routes(folder: Path | None, fetch: Callable[[Path], None] = lambda _:
             if path.is_file()
         ]
         # The lists of pictures go last, so that they never name one that is not there yet.
-        return sorted(filter(allowed, found), key=lambda name: name.endswith("/library.json"))
+        return sorted(filter(allowed_file, found), key=lambda name: name.endswith("/library.json"))
 
     @api.get("")
     def every() -> list[str]:
@@ -79,7 +63,7 @@ def backup_routes(folder: Path | None, fetch: Callable[[Path], None] = lambda _:
     @api.put("/file")
     async def bring(name: str, request: Request) -> dict:
         """What is here already stays, but two lists of someone's pictures become one."""
-        if folder is None or not allowed(name):
+        if folder is None or not allowed_file(name):
             raise HTTPException(422, "Not a file this app makes")
         content = await request.body()
         if not content or len(content) > MOST:

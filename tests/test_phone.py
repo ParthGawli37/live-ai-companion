@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from companion import backup, phone
+from companion.files import allowed_file
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def test_a_backup_brings_contacts_and_pictures_to_another_phone(client):
 )
 def test_a_backup_cannot_write_anywhere_else(client, name):
     client.cookies.set("talkverse-app", "secret")
-    assert not backup.allowed(name)
+    assert not allowed_file(name)
     answer = client.put("/api/backup/file", params={"name": name}, content=b"x")
     assert answer.status_code == 422
     assert client.get("/api/backup/file", params={"name": name}).status_code == 404

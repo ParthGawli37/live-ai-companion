@@ -215,6 +215,17 @@ export async function trade(store, synced, send, ready = () => true, both = comb
   }
 }
 
+// ---- With GitHub. See github.js ----
+
+// Where the last sync ended, or the beginning when the repository is another one or went back in time.
+export function markFor(there, mark) {
+  const same = mark?.items && mark.id === there.id && mark.rev <= there.rev;
+  return same ? { rev: mark.rev, items: mark.items, known: true } : { rev: 0, items: {}, known: false };
+}
+
+const DAY = 24 * 3_600_000;
+export const isDue = (mark, now) => Boolean(mark?.at) && (now - mark.at >= DAY || mark.at > now);
+
 // ---- In the page ----
 
 const setItem = globalThis.Storage?.prototype.setItem;
@@ -263,6 +274,9 @@ function taken(values) {
   document.dispatchEvent(new CustomEvent("news", { detail }));
   document.dispatchEvent(new CustomEvent("news-taken", { detail }));
 }
+
+// Trades what this browser has with another place than the online TalkVerse. See github.js.
+export const tradeHere = (mark, send, both) => trade(store, mark, send, ready, both, taken);
 
 function sync() {
   if (frozen) return running;

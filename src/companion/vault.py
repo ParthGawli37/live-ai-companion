@@ -22,6 +22,11 @@ create table if not exists talkverse_tries (
     who text not null, at timestamptz not null default now()
 );
 """
+# Which database this is, so that a device notices when it talks to a new one. It is no news to anyone.
+MARK = """
+insert into talkverse (name, value, rev)
+values ('about:id', convert_to(gen_random_uuid()::text, 'UTF8'), 0) on conflict do nothing;
+"""
 LOCK = 7_425_533  # any number, the same for every server
 PAGE = 3_000_000  # bytes per answer; the host allows 4.5 MB
 
@@ -47,6 +52,7 @@ class Vault:
         self._lock = threading.Lock()
         self._db: psycopg.Connection | None = None
         self._ready = False
+        self._id = ""
 
     def _run(self, act: Callable[[psycopg.Cursor], Any]) -> Any:
         """Runs `act` as one change. A free database sleeps and drops its connections, so a lost
@@ -63,6 +69,7 @@ class Vault:
                         if not self._ready:
                             cursor.execute("select pg_advisory_xact_lock(%s)", (LOCK,))
                             cursor.execute(SETUP)
+                            cursor.execute(MARK)
                         result = act(cursor)
                     self._ready = True
                     return result
@@ -175,6 +182,11 @@ class Vault:
             return row and row[0]
 
         return self._run(act)
+
+    def id(self) -> str:
+        if not self._id:
+            self._id = (self.get("about:id") or b"").decode()
+        return self._id
 
     def names(self, kind: str) -> list[str]:
         def act(cursor: psycopg.Cursor) -> list[str]:

@@ -93,6 +93,29 @@ test("what is written while a request is out is kept", async () => {
   assert.equal(JSON.parse(online.rows.get("chats/a").value).log.length, 2);
 });
 
+test("a new database gets everything, and nothing on a device is lost", async () => {
+  const known = (id) => {
+    const one = server();
+    return { ...one, send: async (body) => (body.id === id ? one.send(body) : { other: id }) };
+  };
+  const [old, fresh] = [known("old"), known("fresh")];
+  const phone = device({ chats: { a: chat(message(1, "hi")), p: chat(message(5, "phone")) }, theme: "dark" });
+  const laptop = device({ chats: { a: chat(message(1, "hi"), message(2, "laptop")) } });
+  let moves = 0;
+  const go = (one, to) => trade(one.store, one.synced, to.send, undefined, undefined, undefined, () => (moves += 1));
+  await go(phone, old);
+  await go(phone, old);
+  assert.equal(moves, 1);
+  await go(laptop, fresh);
+  await go(phone, fresh);
+  await go(laptop, fresh);
+  for (const { store } of [phone, laptop]) {
+    const { a, p } = store.read("chats");
+    assert.deepEqual([a.log.length, p.log.length], [2, 1]);
+  }
+  assert.equal(fresh.rows.get("theme").value, "dark");
+});
+
 test("deleting a chat or a setting reaches the other device", async () => {
   const online = server();
   const [laptop, phone] = [device({ chats: { a: chat(message(1, "x")), b: chat() }, theme: "dark" }), device()];

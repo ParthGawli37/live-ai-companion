@@ -88,6 +88,13 @@ async function shareUnsent() {
 if (online()) {
   shareUnsent().catch(() => {});
   addEventListener("online", () => shareUnsent().catch(() => {}));
+  // A new database (see sync.js) gets the sounds it does not have.
+  document.addEventListener("moved", async () => {
+    const there = (await (await fetch("/api/moved")).json()).sounds;
+    const here = await sounds("readonly", (store) => store.getAllKeys());
+    setUnsent([...new Set([...unsent(), ...here.filter((id) => !there.includes(id))])]);
+    await shareUnsent();
+  });
 }
 
 // Every sound this browser has, as [id, blob].

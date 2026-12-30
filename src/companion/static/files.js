@@ -175,6 +175,13 @@ export async function shareUnsent() {
 if (online()) {
   shareUnsent().catch(() => {});
   addEventListener("online", () => shareUnsent().catch(() => {}));
+  // A new database (see sync.js) gets the files it does not have.
+  document.addEventListener("moved", async () => {
+    const { shared } = await (await fetch("/api/moved")).json();
+    const here = await store("readonly", "files", (list) => list.getAllKeys());
+    localStorage.setItem(UNSENT, JSON.stringify([...new Set([...unsent(), ...here.filter((id) => !shared.includes(id))])]));
+    await shareUnsent();
+  });
 }
 
 const urls = new Map(); // id → address of the file in this page

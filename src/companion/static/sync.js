@@ -176,13 +176,20 @@ export function batch(changed) {
 // Trades until both sides have everything. `send` posts one request and returns the answer.
 // `ready` is asked before anything here is replaced, and `taken` is told right after, before anything
 // else can happen. Returns "same", "changed" or "later".
+// `moved` is told when the other side is a new one.
 // `both` makes one value of two, when each side has its own.
-export async function trade(store, synced, send, ready = () => true, both = combine, taken = () => {}) {
+export async function trade(store, synced, send, ready = () => true, both = combine, taken = () => {}, moved = () => {}) {
   let result = "same";
   for (;;) {
     const changed = changes(store, synced);
     const sent = batch(changed);
-    const answer = await send({ since: synced.rev, items: sent });
+    const answer = await send({ since: synced.rev, items: sent, id: synced.id ?? "" });
+    if (answer.other) {
+      // The online TalkVerse has another database now. Everything here goes there, and is combined.
+      Object.assign(synced, { id: answer.other, rev: 0, items: {} });
+      moved();
+      continue;
+    }
     for (const { name, value } of sent) {
       if (name in answer.written) synced.items[name] = [answer.written[name], value === null ? "" : fingerprint(value)];
     }
@@ -227,6 +234,7 @@ const store = {
 const kept = new Set([...SPLIT, ...LISTS, ...PLAIN]);
 
 let synced = { rev: 0, items: {} };
+let movedTo = false; // the online TalkVerse got a new database, which has no files yet
 let frozen = false; // signed out, so nothing is saved or sent any more
 let timer = null;
 let running = null;
@@ -267,9 +275,11 @@ function taken(values) {
 function sync() {
   if (frozen) return running;
   clearTimeout(timer);
-  running ??= trade(store, synced, send, ready, combine, taken)
+  running ??= trade(store, synced, send, ready, combine, taken, () => (movedTo = true))
     .then((result) => {
       remember();
+      if (movedTo) document.dispatchEvent(new Event("moved"));
+      movedTo = false;
       if (result === "later") soon(5000);
     })
     .catch(remember) // No connection. The next look sends it.

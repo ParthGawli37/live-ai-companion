@@ -35,8 +35,9 @@ export function thumbnail(file) {
   return picture;
 }
 
-// What goes inside a bubble. `busy` says whether it is being made right now, and `again` makes it again.
-export function fileBubble(message, { busy, again }) {
+// What goes inside a bubble. `busy` says whether it is being made right now, `again` makes it again, and
+// `open` shows a picture large.
+export function fileBubble(message, { busy, again, open }) {
   const { file } = message;
   if (!file.id) {
     const node = el("div", `file waiting ${file.kind}`);
@@ -67,7 +68,7 @@ export function fileBubble(message, { busy, again }) {
     button.style.width = `${Math.round(Math.min(330, (380 * file.width) / file.height))}px`;
     if (file.tiny?.startsWith("data:image/")) button.style.background = `url("${file.tiny}") center / cover`;
     button.append(thumbnail(file));
-    button.addEventListener("click", () => openFile(message));
+    button.addEventListener("click", open);
     return button;
   }
   if (file.kind === "video" || file.kind === "audio") {
@@ -101,12 +102,17 @@ export function unseen(file, busy, again) {
   return node;
 }
 
+const AWAY = "That file is not on this device yet. Try again when both devices are online.";
+
 export async function saveFile(file) {
-  const address = await addressOf(file).catch(() => null);
-  if (!address) return toast("That file is not on this device yet. Try again when both devices are online.");
+  saveAddress(await addressOf(file).catch(() => null), file.name);
+}
+
+export function saveAddress(address, name) {
+  if (!address) return toast(AWAY);
   const link = el("a");
   link.href = address;
-  link.download = file.name;
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
@@ -114,11 +120,14 @@ export async function saveFile(file) {
 
 // Opens the share window of the phone or computer, with WhatsApp, mail and the like in it.
 export async function shareFile(file, text = "") {
-  const blob = await fileOf(file).catch(() => null);
-  if (!blob) return toast("That file is not on this device yet. Try again when both devices are online.");
-  const what = { files: [new File([blob], file.name, { type: blob.type })], ...(text && { text }) };
+  await shareBlob(await fileOf(file).catch(() => null), file.name, text);
+}
+
+export async function shareBlob(blob, name, text = "") {
+  if (!blob) return toast(AWAY);
+  const what = { files: [new File([blob], name, { type: blob.type })], ...(text && { text }) };
   if (!navigator.canShare?.(what)) {
-    await saveFile(file);
+    saveAddress(URL.createObjectURL(blob), name);
     return toast("This browser can't share that file, so it was saved instead");
   }
   await navigator.share(what).catch((error) => {
@@ -129,18 +138,14 @@ export async function shareFile(file, text = "") {
 let opened = null; // the message whose file is open
 
 async function openFile(message) {
-  const { file, text } = message;
+  const { file } = message;
   const dialog = document.getElementById("file-viewer");
   const body = document.getElementById("file-body");
   opened = message;
-  document.getElementById("file-name").textContent = file.kind === "picture" ? text || "Photo" : file.name;
+  document.getElementById("file-name").textContent = file.name;
   document.getElementById("file-about").textContent = kindLabel(file);
   document.getElementById("file-open").hidden = file.type !== PDF;
   body.className = file.kind;
-  if (file.kind === "picture") {
-    body.replaceChildren(thumbnail(file));
-    return dialog.showModal();
-  }
   body.replaceChildren(el("p", "file-note", "Opening…"));
   dialog.showModal();
   let shown;

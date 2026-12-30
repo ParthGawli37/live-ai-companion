@@ -2,6 +2,7 @@
 import { el, icon } from "./format.js";
 import { isReal } from "./bonds.js";
 import { sure, toast } from "./panels.js";
+import { closeGallery, openGallery, toSave, toShare } from "./gallery.js";
 import { cut, pickPicture } from "./picture.js";
 import { openStore } from "./store.js";
 
@@ -204,7 +205,7 @@ const button = (kind, text, act) => {
 
 // `status` posts an update with a new picture, `postSaved` one with a saved picture, and `route` is the service that answers.
 // `changed` is called after every change, to load the person again.
-export function pictureCard(person, changed, { status, postSaved, route }) {
+export function pictureCard(person, changed, { status, postSaved, route, forward }) {
   const { pictures, switch: turning, shown } = person.library;
   const card = el("div", "card library");
   const run = async (act) => {
@@ -218,7 +219,7 @@ export function pictureCard(person, changed, { status, postSaved, route }) {
 
   const shelf = el("div", "shelf");
   for (const saved of pictures) {
-    const one = button("", "", () => edit(person, saved, run, route));
+    const one = button("", "", () => openSaved(person, saved, { run, route, forward }));
     const image = Object.assign(el("img"), { src: saved.face, alt: "", decoding: "async" });
     one.append(image);
     one.disabled = Boolean(saved.waiting);
@@ -233,7 +234,7 @@ export function pictureCard(person, changed, { status, postSaved, route }) {
   shelf.append(add);
 
   const about = pictures.length
-    ? "Click a picture to choose where it is used, crop it or remove it."
+    ? "Tap a picture to see it large, save or share it, or choose where it is used."
     : "Save a few pictures here. They take turns as the profile picture, and go up in Status.";
   card.append(el("h3", "", "Pictures"), el("p", "", about), shelf);
 
@@ -272,6 +273,43 @@ export function pictureCard(person, changed, { status, postSaved, route }) {
   }
   card.append(make, el("p", "", how));
   return card;
+}
+
+// One of the saved pictures over the whole screen, with the others next to it.
+function openSaved(person, saved, { run, route, forward }) {
+  const gone = new Set();
+  const photo = (one) => {
+    const name = `${person.name}.jpg`;
+    const { shown } = person.library;
+    return {
+      key: one.id, name: person.name, text: one.note, soon: one.face,
+      about: one.id === shown ? "On profile" : USES.find(([use]) => use === one.use)?.[1] ?? "",
+      address: async () => one.whole,
+      tools: [["sent-on", "Forward", () => forward(one.whole, name)]],
+      buttons: [
+        one.id !== shown && one.use !== "status" && ["person", "Set as profile picture", async () => {
+          await run(async () => {
+            await ask("PUT", path(person), { shown: one.id });
+            person.library.shown = one.id;
+            toast("This is the profile picture now");
+          });
+        }],
+        ["pencil", "Edit", () => (closeGallery(), edit(person, one, run, route))],
+      ],
+      menu: [
+        toSave(async () => one.whole, name),
+        toShare(async () => (await fetch(one.whole)).blob().catch(() => null), name),
+        ["Delete", async () => {
+          if (!(await sure("Delete this picture?", "It is deleted from TalkVerse. A Status photo made with it goes too.", "Delete"))) return;
+          await run(async () => {
+            await ask("DELETE", path(person, one.id));
+            gone.add(one.id);
+          });
+        }, true],
+      ],
+    };
+  };
+  openGallery(() => person.library.pictures.filter((one) => !one.waiting && !gone.has(one.id)).map(photo), saved.id);
 }
 
 function edit(person, saved, run, route) {

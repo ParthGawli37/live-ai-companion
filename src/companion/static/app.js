@@ -2,7 +2,8 @@ import { bondCards, celebrate } from "./bond-card.js";
 import { COLOURS_FROM, Marks, PLACES, bestOf, bondOf, eraseBond, forServer, giveUpPlace, isLimited, isReal, learn, readMarks, resetBond, ringAt, titleOf } from "./bonds.js";
 import { Lines, el, format, icon, onlyEmoji, plain } from "./format.js";
 import { chooseFiles, fileBubble, saveFile, setUpFiles, shareFile, thumbnail, unseen } from "./file-view.js";
-import { cannotSee, documentsIn, forgetFiles, isPicture, keepSoon, makeFile, pictureFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
+import { addressOf, cannotSee, documentsIn, fileOf, forgetFiles, isPicture, keepFile, keepSoon, makeFile, pictureFile, prepare, sizeOf, splitShared, takeIn, takeShared, toTakeIn } from "./files.js";
+import { closeGallery, openGallery, toSave, toShare } from "./gallery.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, sendWaiting, startWaiting, turnPictures, withWaiting } from "./library.js";
 import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
@@ -426,7 +427,7 @@ function bubble(message, previous, index) {
     node.append(voiceBubble(message, () => completeVoice(chat, message)));
   } else if (message.file) {
     const chat = current;
-    node.append(fileBubble(message, { busy: making.has(message), again: () => make(chat, message) }));
+    node.append(fileBubble(message, { busy: making.has(message), again: () => make(chat, message), open: () => openPictures(message) }));
     if (message.role === "user" && message.file.kind === "picture" && message.file.unread) {
       node.append(unseen(message.file, making.has(message), () => lookAgain(chat, message)));
     }
@@ -545,16 +546,72 @@ function messageMenu(message, at) {
           pin(chatOf(current).log, message, ms);
           keep();
         }]))],
-    [
-      message.starred ? "Unstar" : "Star",
-      () => {
-        if (message.starred) delete message.starred;
-        else message.starred = true;
-        keep();
-      },
-    ],
+    [message.starred ? "Unstar" : "Star", () => star(message)],
     ["Delete", () => deleteMessage(message), true],
   ];
+}
+
+// ---- Pictures over the whole screen ----
+
+const isPhoto = (message) => message.file?.id && message.file.kind === "picture" && !message.deleted;
+// To the chat, from a picture that was opened there or on the contact page.
+function toChat() {
+  closeGallery();
+  if (drawer && matchMedia(NARROW).matches) closeDrawer();
+}
+
+// Opens a picture of the open chat. The others of the chat are next to it.
+function openPictures(message) {
+  const chat = current;
+  const photo = (one) => {
+    const { file, text } = one;
+    return {
+      key: file.id, name: one.role === "user" ? "You" : nameOf(one.by ?? chat), about: `${day(one.at)}, ${clock(one.at)}`, text,
+      address: () => addressOf(file), soon: file.tiny, width: file.width, height: file.height,
+      tools: [
+        ["star", one.starred ? "Unstar" : "Star", () => star(one), one.starred],
+        ["sent-on", "Forward", () => (closeGallery(), forward(one))],
+      ],
+      buttons: [["reply", "Reply", () => (toChat(), replyTo(one))]],
+      menu: [
+        ["Show in chat", () => (toChat(), jumpTo(chatOf(chat).log.indexOf(one)))],
+        toSave(() => addressOf(file).catch(() => null), file.name),
+        toShare(() => fileOf(file).catch(() => null), file.name, text),
+        ["Delete", () => deleteMessage(one), true],
+      ],
+    };
+  };
+  openGallery(() => chatOf(chat).log.filter(isPhoto).map(photo), message.file.id);
+}
+
+// Sends a picture that is saved for someone to a chat, as a photo from you.
+async function forwardPicture(address, name) {
+  closeGallery();
+  try {
+    const blob = await (await fetch(address)).blob();
+    const { blob: smaller, file } = await prepare(new File([blob], name, { type: blob.type }));
+    file.id = await keepFile(smaller);
+    await forward({ role: "user", text: "", file });
+  } catch {
+    toast("That picture is not on this device yet. Try again when you have signal.");
+  }
+}
+
+// The profile picture on its own.
+function openProfile(p) {
+  const name = `${p.name}.jpg`;
+  const blob = async () => (await fetch(p.picture)).blob();
+  openGallery(() => [{
+    key: p.id, name: p.name, about: "Profile picture", address: async () => p.picture,
+    buttons: [["camera", "Change picture", () => (closeGallery(), choosePicture(p))]],
+    menu: [toSave(async () => p.picture, name), toShare(() => blob().catch(() => null), name)],
+  }], p.id);
+}
+
+function star(message) {
+  if (message.starred) delete message.starred;
+  else message.starred = true;
+  keep();
 }
 
 async function deleteMessage(message) {
@@ -1742,13 +1799,28 @@ function sharedCard(p) {
     return node;
   };
   const shelf = el("div", "strip");
-  for (const message of all.filter((m) => m.file.kind === "picture").slice(0, 9)) {
-    const button = el("button", "snap");
-    button.ariaLabel = `Photo from ${when(message.at)}`;
-    button.append(thumbnail(message.file));
-    shelf.append(goTo(button, message));
+  const photos = all.filter(isPhoto);
+  const show = (some) =>
+    shelf.append(...some.map((message) => {
+      const button = el("button", "snap");
+      button.type = "button";
+      button.ariaLabel = `Photo from ${when(message.at)}`;
+      if (message.file.tiny?.startsWith("data:image/")) button.style.background = `url("${message.file.tiny}") center / cover`;
+      button.append(thumbnail(message.file));
+      button.addEventListener("click", () => openPictures(message));
+      return button;
+    }));
+  show(photos.slice(0, 9));
+  if (photos.length) card.append(shelf);
+  if (photos.length > 9) {
+    const rest = el("button", "plain", `See all ${photos.length}`);
+    rest.type = "button";
+    rest.addEventListener("click", () => {
+      show(photos.slice(9));
+      rest.remove();
+    });
+    card.append(rest);
   }
-  if (shelf.children.length) card.append(shelf);
   for (const message of all.filter((m) => m.file.kind !== "picture").slice(0, 5)) {
     const row = el("button", "result");
     row.append(el("strong", "", message.file.name), timeTag(message.at, when(message.at)), el("span", "last", sizeOf(message.file.size)));
@@ -1766,6 +1838,12 @@ function drawInfo() {
   const top = el("div", "card");
   const picture = el("span", "avatar");
   portrait(picture, p);
+  if (p.picture) {
+    picture.classList.add("opens");
+    Object.assign(picture, { role: "button", tabIndex: 0, ariaLabel: `Open the picture of ${p.name}` });
+    picture.addEventListener("click", () => openProfile(p));
+    picture.addEventListener("keydown", (event) => event.key === "Enter" && openProfile(p));
+  }
   top.append(picture, el("h2", "", p.name), el("p", "", p.members ? `Group, ${membersOf(p.id).length} people and you` : describe(p)));
   if (!p.members) {
     top.append(pictureButtons(p));
@@ -1814,7 +1892,7 @@ function drawInfo() {
     });
     moveBond = move;
     ahead(p.library.pictures.map((one) => one.face).concat(p.library.pictures.map((one) => one.whole)));
-    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, postSaved, route: chosenRoute }), voiceCard(p, staysLocal), mindCard(p, minds), ...cards);
+    nodes.push(about, ...sharedCard(p), pictureCard(p, redrawPictures, { status: postPicture, postSaved, route: chosenRoute, forward: forwardPicture }), voiceCard(p, staysLocal), mindCard(p, minds), ...cards);
     const shared = groups.filter((g) => g.members.includes(p.id));
     if (shared.length) {
       const list = el("div", "card list");

@@ -29,6 +29,28 @@ export function start(image, view = VIEW) {
   return placed(image, { x: (view - width) / 2, y: (view - height) / 4, zoom: 1 }, view);
 }
 
+// ---- A picture over the whole screen (gallery.js) ----
+
+const MOST_ZOOM = 5;
+
+// Where a zoomed picture may be: never so far that there is an empty edge next to it.
+export function within({ x, y, zoom }, box, picture) {
+  const inside = (at, all, shown) => {
+    const room = Math.max(0, (shown * zoom - all) / 2);
+    return Math.min(room, Math.max(-room, at)) || 0;
+  };
+  return { x: inside(x, box.width, picture.width), y: inside(y, box.height, picture.height), zoom };
+}
+
+// Zooms around a point, seen from the middle of the box, so that what is under it stays there.
+export function zoomAt({ x, y, zoom }, to, point) {
+  const next = Math.min(MOST_ZOOM, Math.max(1, to));
+  const by = next / zoom;
+  return { x: point.x - (point.x - x) * by, y: point.y - (point.y - y) * by, zoom: next };
+}
+
+// ---- Choosing one ----
+
 const picturesIn = (data) => [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
 
 // Painting it again also drops what cameras hide in a file, such as the place it was taken.

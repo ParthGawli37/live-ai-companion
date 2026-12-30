@@ -96,6 +96,17 @@ export async function savedSounds() {
   return Promise.all(ids.map(async (id) => [id, await sounds("readonly", (store) => store.get(id))]));
 }
 
+// Sounds from a backup, as [id, how to get it]. What is here already stays.
+export async function putSounds(list) {
+  const here = new Set(await sounds("readonly", (store) => store.getAllKeys()));
+  for (const [id, get] of list) {
+    if (here.has(id)) continue;
+    const blob = await get();
+    await sounds("readwrite", (store) => store.put(blob, id));
+    if (online()) setUnsent([...unsent(), id]);
+  }
+}
+
 // A sound by its id, also when it was made on another device.
 async function soundOf(id) {
   const blob = await sounds("readonly", (store) => store.get(id));

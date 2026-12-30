@@ -1,5 +1,6 @@
 package io.github.parthgawli37.talkverse;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -15,9 +16,9 @@ import java.io.OutputStream;
  * What a page cannot do inside an app but can in Chrome: keep the screen on, speak with the phone's
  * own voice, and save, open and share files. static/in-app.js is the other half. Nothing here gives the page any data.
  */
-final class Bridge {
-    private final MainActivity app;
-    private final WebView web;
+class Bridge {
+    protected final MainActivity app;
+    protected final WebView web;
     private TextToSpeech voice;
     private boolean ready;
     private Runnable waiting; // the line asked for before the voice was ready
@@ -169,6 +170,12 @@ final class Bridge {
         String call = "globalThis.phoneVoice?.(" + id + ", '" + what + "', " + place + ")";
         web.post(() -> web.evaluateJavascript(call, null));
     }
+
+    /** The person came back to the app. */
+    void seen() {}
+
+    /** The app was opened by tapping something it showed outside. */
+    void opened(Intent how) {}
 
     void close() {
         waiting = null;

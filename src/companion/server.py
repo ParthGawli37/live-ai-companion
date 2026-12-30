@@ -26,6 +26,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from companion import COMMAND, NAME, ollama
 from companion.agents import DEBATE_ALONE, THEM, Scene, group_events, wants_debate
+from companion.backup import backup_routes
 from companion.bonds import Bond, bond_prompt, score_reminder
 from companion.calls import SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.cast import Cast, cast_routes
@@ -384,6 +385,7 @@ def create_app(
     )
     app.include_router(cast_routes(Cast(folders, settings.personality, library, caller.unchoose), router))
     app.include_router(library_routes(library))
+    app.include_router(backup_routes(folders[-1].parent if folders else None, fetch_picture))
     app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
     app.include_router(
         share_routes(

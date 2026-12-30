@@ -2328,7 +2328,9 @@ async function start() {
     notice(
       ONLINE
         ? "No API keys here yet. On your computer, type talk --here, then open Settings, Use on your phone, and press Send."
-        : "No API keys found, so only the model on this computer can answer. Put a key in under Settings, Replies.",
+        : document.documentElement.dataset.phone
+          ? "To get replies, put in a free API key under Settings, Replies."
+          : "No API keys found, so only the model on this computer can answer. Put a key in under Settings, Replies.",
     );
   }
 }

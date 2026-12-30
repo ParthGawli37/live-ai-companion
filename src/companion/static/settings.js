@@ -10,7 +10,7 @@ const read = (name) => localStorage.getItem(name) ?? "";
 // ---- Switches and lists ----
 
 // Each switch is saved as "yes" or "no". Reading `on(name)` gives what is chosen now.
-const SWITCHES = { doodles: true, "enter-sends": true, "texts-first": true, statuses: true, "status-pictures": true, notify: false };
+const SWITCHES = { doodles: true, "enter-sends": true, "texts-first": true, statuses: true, "status-pictures": true, notify: Boolean(globalThis.TalkVerseApp?.alone?.()) };
 export const on = (name) => (read(name) || (SWITCHES[name] ? "yes" : "no")) === "yes";
 
 function look() {
@@ -43,14 +43,20 @@ function allowed() {
   $("notify").checked = false;
   localStorage.setItem("notify", "no");
 }
-allowed();
+// The app on the phone asks once, like any messenger. After that the switch says what was chosen.
+if (globalThis.TalkVerseApp?.alone?.() && !read("notify")) {
+  globalThis.Notification?.requestPermission().then((answer) => {
+    localStorage.setItem("notify", answer === "granted" ? "yes" : "no");
+    $("notify").checked = on("notify");
+  });
+} else allowed();
 
 $("notify").addEventListener("change", async () => {
   $("notify-hint").textContent = "";
   if (!on("notify")) return;
   await globalThis.Notification?.requestPermission();
   allowed();
-  if (!on("notify")) $("notify-hint").textContent = "Your browser blocks notifications for this page. Allow them there first.";
+  if (!on("notify")) $("notify-hint").textContent = globalThis.TalkVerseApp ? "Android blocks notifications for TalkVerse. Allow them in the phone's Settings, under Apps." : "Your browser blocks notifications for this page. Allow them there first.";
 });
 
 // Tells you about a message while you are looking at something else.

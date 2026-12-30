@@ -25,8 +25,6 @@ import java.util.UUID;
  * app sees only the one file it was handed.
  */
 public final class Files extends ContentProvider {
-    private static final String PLACE = "io.github.parthgawli37.talkverse.files";
-
     /** An empty file with this name, or the nearest name that is safe. */
     static File make(Context context, String name) throws IOException {
         String safe = name.replaceAll("[\\p{Cntrl}/\\\\:*?\"<>|]", "_").replaceAll("^\\.+", "").trim();
@@ -37,8 +35,8 @@ public final class Files extends ContentProvider {
         return file;
     }
 
-    static Uri uri(File file) {
-        return new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(PLACE)
+    static Uri uri(Context context, File file) {
+        return new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(context.getPackageName() + ".files")
                 .appendPath(file.getParentFile().getName()).appendPath(file.getName()).build();
     }
 

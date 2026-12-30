@@ -1,5 +1,8 @@
 // Turns message text into page elements. Text only ever becomes text nodes, never HTML.
 
+// What the person holds, in the words of the app.
+export const DEVICE = globalThis.TalkVerseApp ? "phone" : "computer";
+
 export function el(tag, className = "", text = "") {
   const node = document.createElement(tag);
   if (className) node.className = className;

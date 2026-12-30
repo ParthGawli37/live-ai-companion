@@ -1,5 +1,5 @@
 // Choosing a Fish Audio voice for someone, and saving the Fish Audio key.
-import { el } from "./format.js";
+import { DEVICE, el } from "./format.js";
 import { go, sure, toast } from "./panels.js";
 import { asTable, kind, sharing, state } from "./voice-list.js";
 import { silence, speedFor } from "./voice.js";
@@ -173,13 +173,13 @@ export function voiceCard(person, isLocal) {
 // ---- The key, in Settings ----
 
 const SOURCES = {
-  app: "Your key is saved on this computer.",
+  app: `Your key is saved on this ${DEVICE}.`,
   ".env": "Your key comes from the .env file. Change it there.",
   "environment variable": "Your key was found on this computer, saved with setx. A key saved here is used instead of it.",
 };
 
 function drawKey({ saved, source }) {
-  $("fish-state").textContent = saved ? (SOURCES[source] ?? "A key is saved.") : "No key yet, so people use your computer's own voice.";
+  $("fish-state").textContent = saved ? (SOURCES[source] ?? "A key is saved.") : `No key yet, so people use your ${DEVICE}'s own voice.`;
   $("fish-form").hidden = source === ".env";
   $("fish-remove").hidden = source !== "app";
 }
@@ -219,7 +219,7 @@ $("fish-form").addEventListener("submit", async (event) => {
 });
 
 $("fish-remove").addEventListener("click", async () => {
-  if (!(await sure("Remove the Fish Audio key?", "People then use your computer's own voice.", "Remove key"))) return;
+  if (!(await sure("Remove the Fish Audio key?", `People then use your ${DEVICE}'s own voice.`, "Remove key"))) return;
   try {
     drawKey(await send("DELETE", "fish-key"));
     drawEveryone();

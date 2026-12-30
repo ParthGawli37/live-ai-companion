@@ -272,7 +272,11 @@ aside h1 { flex: 1; font-size: 1.1rem; font-weight: 600; }
 .portrait label { position: relative; display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
 .portrait label svg { width: 1.2rem; height: 1.2rem; }
 .portrait label:focus-within { outline: 2px solid var(--lamp); outline-offset: 2px; }
-.portrait input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#backup .page { grid-template-columns: minmax(0, 1fr); }
+#backup .buttons { justify-content: flex-start; }
+#backup label { position: relative; cursor: pointer; }
+#backup label:focus-within { outline: 2px solid var(--lamp); outline-offset: 2px; }
+:is(.portrait, #backup) input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .switch { display: flex; align-items: center; gap: 1rem; padding: 0.2rem 0; cursor: pointer; }
 .switch > span { flex: 1; }
@@ -707,7 +711,7 @@ body.in-settings .panel:not(#settings) h1 { font-size: 1.45rem; font-weight: 700
 
 /* The online TalkVerse and the one on a computer each have their own page about the phone. */
 [data-online] #move-here, html:not([data-online]) #move-online { display: none; }
-html:not([data-app]) .in-app, [data-app] .in-chrome { display: none; }
+[data-phone] #settings [data-go="phone"], html:not([data-app]) .in-app, [data-app] .in-chrome { display: none; }
 #phone h2 { font-size: 1.05rem; }
 #phone .plain { justify-self: start; }
 #move-done .plain { margin-top: 0.8rem; }

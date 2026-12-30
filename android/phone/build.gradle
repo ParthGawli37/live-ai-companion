@@ -1,0 +1,63 @@
+// TalkVerse with nothing outside the phone: the app in android/app, plus the program that otherwise
+// runs on a computer or online. It has a name of its own, so both apps fit on one phone.
+plugins {
+    id "com.android.application" version "9.5.3"
+    id "com.chaquo.python" version "17.2.0"
+}
+
+def signing = System.getenv("TALKVERSE_KEYSTORE")
+// "arm64-v8a" is every phone of the last years. "x86_64" is for the simulator.
+def kinds = (findProperty("kinds") ?: "arm64-v8a").split(",") as List
+
+android {
+    namespace = "io.github.parthgawli37.talkverse"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "io.github.parthgawli37.talkverse.phone"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1 // one higher for every version that is given out
+        versionName = "1.0"
+        ndk { abiFilters.addAll(kinds) }
+    }
+    sourceSets.main {
+        java.srcDir "../app/src/main/java"
+        res.srcDir "../app/src/main/res"
+    }
+    if (signing) {
+        signingConfigs {
+            release {
+                storeFile = file(signing)
+                storePassword = System.getenv("TALKVERSE_KEYSTORE_PASSWORD")
+                keyAlias = "talkverse"
+                keyPassword = System.getenv("TALKVERSE_KEYSTORE_PASSWORD")
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+}
+
+// The program as `companion` has it when installed, without the parts for a server.
+def program = layout.buildDirectory.dir("program")
+def gather = tasks.register("gatherProgram", Sync) {
+    into program
+    into("companion") {
+        from("../../src/companion") { exclude "__pycache__", "online.py", "vault.py" }
+        from("../../config.toml") { rename { "default_config.toml" } }
+    }
+    into("companion/personalities") { from "../../personalities" }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+        buildPython System.getenv("TALKVERSE_PYTHON") ?: "python3.13"
+        pip {
+            // The versions of uv.lock, made or fetched by ../wheels/build.sh.
+            options "--no-deps", "--no-index", "--find-links", file("../wheels").path
+            install "-r", "requirements.txt"
+        }
+    }
+    sourceSets.main.srcDirs = [program.get().asFile]
+}
+tasks.configureEach { if (name.endsWith("PythonSources")) dependsOn gather }

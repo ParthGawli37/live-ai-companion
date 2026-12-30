@@ -277,6 +277,31 @@ function sync() {
   return running;
 }
 
+// Whether a name in a backup is something this app keeps.
+export const isKept = (name) => {
+  const [list, id] = [name.split("/")[0], name.slice(name.indexOf("/") + 1)];
+  return SPLIT.includes(list) ? name.includes("/") && id.length > 0 && id.length <= 200 : [...LISTS, ...PLAIN].includes(name);
+};
+
+// Puts values from a backup in place, as if another device had sent them. `make` says which, once the
+// app has saved what it was busy with. When there is no room, everything stays as it was.
+export async function takeHere(make) {
+  if (!ready()) throw new Error("Someone is still writing. Wait until they are done, then try again.");
+  const values = make();
+  const before = copyOf(localStorage);
+  try {
+    put(localStorage, values); // seen by keepInSync, so an online copy gets it too
+  } catch (error) {
+    for (const name of kept) {
+      const value = before.getItem(name);
+      if (value === null) localStorage.removeItem(name);
+      else localStorage.setItem(name, value);
+    }
+    throw error;
+  }
+  taken(values);
+}
+
 // Runs when the app is there to take in news.
 export function keepInSync() {
   Storage.prototype.setItem = function (name, value) {
@@ -308,6 +333,11 @@ export function keepInSync() {
 // opens with what it has, and what is new comes in after that. One that has nothing yet has to wait, and
 // this fails when it cannot get it.
 export async function openSync() {
+  // The app that needs no other computer. Nothing is kept anywhere else.
+  if (globalThis.TalkVerseApp?.alone?.()) {
+    document.cookie = `zone=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
+    return false;
+  }
   const before = parse(store.getItem("synced"));
   if (before?.items) synced = before;
   document.cookie = `zone=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;

@@ -53,10 +53,16 @@ $("notify").addEventListener("change", async () => {
   if (!on("notify")) $("notify-hint").textContent = "Your browser blocks notifications for this page. Allow them there first.";
 });
 
-// Tells you about a message while you are looking at something else.
+// Tells you about a message, or a sync, while you are looking at something else. That can also be another
+// window next to this one.
 export function notify(title, text, picture, open) {
-  if (!document.hidden || !on("notify")) return;
-  const note = new Notification(title, { body: text, icon: picture, tag: title });
+  if ((!document.hidden && document.hasFocus()) || !on("notify")) return;
+  let note;
+  try {
+    note = new Notification(title, { body: text, icon: picture, tag: title, renotify: true });
+  } catch {
+    return; // Chrome on a phone has no such notifications
+  }
   note.addEventListener("click", () => {
     window.focus();
     note.close();

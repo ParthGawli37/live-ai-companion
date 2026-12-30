@@ -54,7 +54,15 @@ From then on `talk` opens the online one. `talk --here` opens the copy on your c
 
 The online copy follows the `main` branch. The server part is `src/companion/online.py` and `vault.py`, and `static/sync.js` keeps the devices the same.
 
-### The Android app
+### Keep a copy on GitHub
+
+**Settings, GitHub** in the copy on your computer (`talk --here`) syncs your chats, groups, contacts, levels, memories, pictures, voice messages, shared files and settings with a private repository. It uses the Git that is already signed in on your computer. Create an empty private repository once, press **Sync with GitHub**, and do the same on another computer to have everything there. When two computers changed the same chat, all messages are kept. After the first time it also syncs once a day while TalkVerse is open, or the next time it opens. API keys are never sent, and nothing is sent to a repository that is public. What you delete stays in the repository's older versions.
+
+On the same page you can put a list of contacts with your levels in a second, public repository. You choose who is on it, and it only changes when you press the button. Chats, memories, pictures and voices are never on it.
+
+The files are described at the top of `src/companion/github.py`.
+
+## The Android app
 
 `android/` holds an app that opens your online TalkVerse. The address is `home` in `android/app/src/main/res/values/words.xml` and can be changed in the app under **Settings, Use on your phone**. After you sign in it has the same chats, settings and keys. It needs Android 10 or newer. To make the app file, install the [Android command line tools](https://developer.android.com/tools), set `ANDROID_HOME`, `TALKVERSE_KEYSTORE` and `TALKVERSE_KEYSTORE_PASSWORD`, raise `versionCode` in `android/app/build.gradle`, and run `./gradlew assembleRelease` there. Keep the signing key out of the project, and keep it safe: a phone only takes an update signed with the same one.
 

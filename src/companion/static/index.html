@@ -67,6 +67,7 @@
   <link rel="modulepreload" href="vad.js">
   <link rel="modulepreload" href="phone.js">
   <link rel="modulepreload" href="move.js">
+  <link rel="modulepreload" href="github.js">
 </head>
 <body>
   <div id="opening"><svg viewBox="104 130 304 284" aria-label="TalkVerse is opening" role="img"><path fill="#17a34f" fill-rule="evenodd" d="M168,130H344a64,64 0,0 1,64 64V282a64,64 0,0 1,-32 55.4V414L296,346H168a64,64 0,0 1,-64 -64V194a64,64 0,0 1,64 -64zM146,179V213H177V301H211V213H242V179zM254,179L295,301H329L370,179H333L312,250L291,179z"/></svg></div>
@@ -276,9 +277,10 @@
         <button type="button" class="item" data-go="voices"><svg aria-hidden="true"><use href="#i-mic"/></svg><strong>Voices</strong><span>Everyone's voices, Fish Audio key</span></button>
         <button type="button" class="item" data-go="pictures"><svg aria-hidden="true"><use href="#i-picture"/></svg><strong>Pictures</strong><span>Let them make pictures, free key</span></button>
         <button type="button" class="item" data-go="phone"><svg aria-hidden="true"><use href="#i-mobile"/></svg><strong>Use on your phone</strong><span data-online-text="Add it to your home screen, sign out">Send everything to your online TalkVerse</span></button>
+        <button type="button" class="item" data-go="github"><svg aria-hidden="true"><use href="#i-refresh"/></svg><strong>GitHub</strong><span>Sync your chats, share your contacts</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
-        <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span>Message notifications</span></button>
+        <button type="button" class="item" data-go="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><strong>Notifications</strong><span data-online-text="New messages">New messages, GitHub sync</span></button>
         <button type="button" class="item" data-go="shortcuts"><svg aria-hidden="true"><use href="#i-keys"/></svg><strong>Keyboard shortcuts</strong><span>Quick actions</span></button>
         <button type="button" class="item" data-go="repair"><svg aria-hidden="true"><use href="#i-refresh"/></svg><strong>Fix problems</strong><span>Refresh or reset a broken screen</span></button>
         <button type="button" class="item" data-go="help"><svg aria-hidden="true"><use href="#i-help"/></svg><strong>Help</strong><span>About TalkVerse, photo credits</span></button>
@@ -380,12 +382,40 @@
       </div>
     </section>
 
+    <section id="github" class="panel" aria-labelledby="github-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="github-title">GitHub</h1></header>
+      <div class="scroll page">
+        <h2>Private copy</h2>
+        <p>Keeps your chats, groups, contacts, levels, memories, pictures, voice messages, shared files and settings in a private repository. On another computer, the same button brings everything there. After the first time it also syncs by itself once a day while TalkVerse is open, or the next time you open it.</p>
+        <p id="github-first">The first time: <a id="github-create" target="_blank" rel="noopener">create the repository on GitHub</a>. Leave it on <strong>Private</strong> and press <strong>Create repository</strong>. Then come back here.</p>
+        <form id="github-form" class="fields">
+          <label>Private repository<input id="github-address" type="text" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" required></label>
+          <div class="buttons"><button id="github-sync" type="submit" class="main">Sync with GitHub</button></div>
+        </form>
+        <p id="github-hint" role="status"></p>
+        <button id="github-show" type="button" class="plain" hidden>Show what came in</button>
+        <p>Your API keys never go to GitHub. If the repository is public, nothing is sent. What you delete here goes from the newest copy, but GitHub keeps older ones until you delete the repository.</p>
+        <hr>
+        <h2>Public contacts and levels</h2>
+        <p>A page anyone on the internet can read, in a repository of its own. It has only the name, the short description, who they are based on and your level. Chats, memories, pictures and voices are never on it. It only changes when you press the button here.</p>
+        <button id="public-choose" type="button" class="plain">Choose who is on it</button>
+        <form id="public-form" class="fields" hidden>
+          <p>This is all that will be public. People you added who are not from a film, show or book start without a tick, in case they are private.</p>
+          <ul id="public-list"></ul>
+          <p><a id="public-create" target="_blank" rel="noopener">Create the public repository on GitHub</a> the first time.</p>
+          <label>Public repository<input id="public-address" type="text" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" required></label>
+          <div class="buttons"><button id="public-send" type="submit" class="main">Make these public</button></div>
+        </form>
+        <p id="public-hint" role="status"></p>
+      </div>
+    </section>
+
     <section id="privacy" class="panel" aria-labelledby="privacy-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="privacy-title">Privacy</h1></header>
       <div class="scroll">
         <button type="button" class="item" data-go="deleted"><svg aria-hidden="true"><use href="#i-person"/></svg><strong>Deleted contacts</strong><span><span id="deleted-count"></span></span></button>
         <div class="page">
-          <p><span data-online-text="Chats, groups, calls and what people remember about you are saved in your own online database, and on each device where you signed in.">Chats, groups, calls and what people remember about you are saved in this browser only.</span> Click someone's name in their chat to see or delete what they remember. Online services see the messages you send through them.</p>
+          <p><span data-online-text="Chats, groups, calls and what people remember about you are saved in your own online database, and on each device where you signed in.">Chats, groups, calls and what people remember about you are saved in this browser, and on GitHub if you sync them.</span> Click someone's name in their chat to see or delete what they remember. Online services see the messages you send through them.</p>
         </div>
       </div>
     </section>
@@ -426,7 +456,7 @@
     <section id="notifications" class="panel" aria-labelledby="notifications-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="notifications-title">Notifications</h1></header>
       <div class="scroll page">
-        <label class="switch"><span><strong>Message notifications</strong><small>Shown when TalkVerse is not the page you are looking at</small></span><input id="notify" type="checkbox" role="switch"></label>
+        <label class="switch"><span><strong>Show notifications</strong><small><span data-online-text="For new messages.">For new messages and the GitHub sync.</span> Shown when TalkVerse is not the page you are looking at</small></span><input id="notify" type="checkbox" role="switch"></label>
         <p id="notify-hint" role="status"></p>
       </div>
     </section>
@@ -466,7 +496,7 @@
       <h2>TalkVerse</h2>
       <p>Pick a chat on the left, or start a new one.</p>
       <button id="intro-new" type="button" class="main">New chat</button>
-      <p class="foot"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-online-text="Your chats are saved online, behind your password">Your chats are saved in this browser only</span></p>
+      <p class="foot"><svg aria-hidden="true"><use href="#i-lock"/></svg><span data-online-text="Your chats are saved online, behind your password">Your chats are saved in this browser</span></p>
     </div>
     <header>
       <button id="back" type="button" class="icon" aria-label="Back to chats" title="Back to chats"><svg aria-hidden="true"><use href="#i-back"/></svg></button>

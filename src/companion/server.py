@@ -31,6 +31,7 @@ from companion.calls import SPOKEN_RULES, VOICE_MESSAGES, Caller, call_routes
 from companion.cast import Cast, cast_routes
 from companion.clock import now
 from companion.config import ConfigError, Settings, find_places, load
+from companion.github import GitHub, github_routes
 from companion.groups import MAX_GROUP, last_said
 from companion.keys import gather
 from companion.launcher import install, update_commands
@@ -477,7 +478,7 @@ def main() -> None:
                 sources.get("Fish Audio"),
                 picture_source=sources.get("Cloudflare"),
                 key_sources=sources,
-                extra=[move_routes(mover)],
+                extra=[move_routes(mover), github_routes(GitHub(places.personalities, keys))],
             ),
             host="127.0.0.1",
             port=port,

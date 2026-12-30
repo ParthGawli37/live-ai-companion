@@ -96,6 +96,9 @@ export async function savedSounds() {
   return Promise.all(ids.map(async (id) => [id, await sounds("readonly", (store) => store.get(id))]));
 }
 
+// Puts one here that another computer made. See github.js.
+export const takeSound = (id, blob) => sounds("readwrite", (store) => store.put(blob, id));
+
 // A sound by its id, also when it was made on another device.
 async function soundOf(id) {
   const blob = await sounds("readonly", (store) => store.get(id));

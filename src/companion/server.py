@@ -34,7 +34,7 @@ from companion.clock import now
 from companion.config import ConfigError, Settings, find_places, load
 from companion.github import GitHub, github_routes
 from companion.groups import MAX_GROUP, last_said
-from companion.keys import gather
+from companion.keys import CLOUDFLARE_TOKEN, FISH, gather
 from companion.launcher import install, update_commands
 from companion.library import Library, library_routes
 from companion.meetings import meeting_routes
@@ -53,6 +53,7 @@ from companion.personalities import (
 from companion.rewards import reward_routes
 from companion.route_keys import key_routes
 from companion.router import Router, recent
+from companion.setup_file import setup_routes
 from companion.sharing import SharedFile, documents_prompt, share_routes, sharing_prompt
 from companion.status import Post, status_routes
 
@@ -147,9 +148,11 @@ def create_app(
     fetch_picture: Callable[[Path], None] = lambda _: None,
     extra: Sequence[APIRouter] = (),
     hosts: Sequence[str] = ("127.0.0.1", "localhost"),
+    setup_file: bool = False,
 ) -> FastAPI:
     """`extra` has what only the computer or only the online copy can do. `keep_key` saves a key
-    somewhere else than this computer's place for passwords. No `hosts` means any."""
+    somewhere else than this computer's place for passwords. No `hosts` means any. With `setup_file`
+    the page can read the keys, to lock them in a file for another device."""
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
     router = Router(settings, client, env)
@@ -379,6 +382,15 @@ def create_app(
     for routes_too in extra:  # first, so that they can answer in another way
         app.include_router(routes_too)
     app.include_router(key_routes(settings, router, env, key_sources or {}, keep_key))
+    if setup_file:
+
+        def took(names: set[str]) -> None:
+            if FISH in names:
+                caller.took_key()
+            if CLOUDFLARE_TOKEN in names:
+                painter.took_key()
+
+        app.include_router(setup_routes(settings, env, keep_key, took))
     library = Library(
         folders[-1].parent / "pictures" if folders else None,
         lambda: read_all(folders, include_deleted=True)[0],
@@ -481,6 +493,7 @@ def main() -> None:
                 picture_source=sources.get("Cloudflare"),
                 key_sources=sources,
                 extra=[move_routes(mover), github_routes(GitHub(places.personalities, keys))],
+                setup_file=True,
             ),
             host="127.0.0.1",
             port=port,

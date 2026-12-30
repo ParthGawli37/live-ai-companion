@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { contents, sortOut, together } from "../src/companion/static/backup-file.js";
+import { lock, unlock } from "../src/companion/static/locked.js";
 import { makeZip, readZip } from "../src/companion/static/zip.js";
 
 const browser = (saved = {}) => {
@@ -60,4 +61,15 @@ with zipfile.ZipFile(sys.argv[1] + "/b.zip", "w", zipfile.ZIP_DEFLATED) as b:
 `, folder]);
   const found = await sortOut(await readZip(new Blob([readFileSync(`${folder}/b.zip`)])));
   assert.equal(JSON.parse(found.saved.get("chats/holmes")).log.length, 2);
+});
+
+test("the keys in a setup file only open with the password", async () => {
+  const keys = { GROQ_API_KEY: "gsk_very_secret" };
+  const zip = await makeZip(contents(phone, { folder: [], sounds: [], shared: [], keys: await lock(keys, "पासवर्ड 12") }));
+  assert.ok(!(await zip.text()).includes("very_secret"));
+  const found = await sortOut(await readZip(zip));
+  assert.deepEqual(await unlock(found.keys, "पासवर्ड 12"), keys);
+  assert.equal(await unlock(found.keys, "wrong password"), null);
+  assert.equal(await unlock("broken", "x"), null);
+  assert.equal((await sortOut(await readZip(await made()))).keys, "");
 });

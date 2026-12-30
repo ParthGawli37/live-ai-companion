@@ -6,7 +6,7 @@
 //   folder/...              contacts and saved pictures, from the app's own folder
 //   sounds/<id>, sounds.json   voice messages, and the type of each
 //   shared/<id>             pictures and documents from chats
-// API keys are never in it.
+//   keys.locked             only in a setup file: the API keys, locked with a password (locked.js)
 import { isKept, join, parts } from "./sync.js";
 
 const FORMAT = 1;
@@ -18,9 +18,10 @@ const text = (words) => new Blob([words]);
 const nameOut = (name) => name.split("/").map((part) => encodeURIComponent(part).replaceAll("*", "%2A")).join("/");
 const nameIn = (name) => name.split("/").map(decodeURIComponent).join("/");
 
-export async function* contents(store, { folder, sounds, shared, now = Date.now() }) {
+export async function* contents(store, { folder, sounds, shared, keys = "", now = Date.now() }) {
   yield ["about.json", text(JSON.stringify({ app: "TalkVerse", format: FORMAT, made: now }))];
   for (const [name, value] of parts(store)) yield [`saved/${nameOut(name)}.json`, text(value)];
+  if (keys) yield ["keys.locked", text(keys)];
   yield ["sounds.json", text(JSON.stringify(Object.fromEntries(sounds.map(([id, blob]) => [id, blob.type]))))];
   for (const [id, blob] of sounds) yield [`sounds/${id}`, blob];
   for (const [id, blob] of shared) yield [`shared/${id}`, blob];
@@ -34,13 +35,14 @@ export async function sortOut(files) {
   if (said?.app !== "TalkVerse") throw new Error("This is not a TalkVerse backup.");
   if (!(said.format <= FORMAT)) throw new Error("This backup is from a newer TalkVerse. Update this one first.");
   const top = about.slice(0, -"about.json".length);
-  const found = { made: said.made, saved: new Map(), folder: [], sounds: [], shared: [], types: {} };
+  const found = { made: said.made, saved: new Map(), folder: [], sounds: [], shared: [], types: {}, keys: "" };
   for (const [whole, get] of files) {
     if (!whole.startsWith(top)) continue;
     const name = whole.slice(top.length);
     const [kind] = name.split("/");
     const rest = name.slice(kind.length + 1);
     if (name === "sounds.json") found.types = JSON.parse(await (await get()).text());
+    else if (name === "keys.locked") found.keys = await (await get()).text();
     else if (kind === "saved" && rest.endsWith(".json")) {
       const own = nameIn(rest.slice(0, -5));
       if (isKept(own)) found.saved.set(own, await (await get()).text());

@@ -27,6 +27,7 @@
   <link rel="modulepreload" href="sync.js">
   <link rel="modulepreload" href="backup.js">
   <link rel="modulepreload" href="backup-file.js">
+  <link rel="modulepreload" href="locked.js">
   <link rel="modulepreload" href="zip.js">
   <link rel="modulepreload" href="in-app.js">
   <link rel="modulepreload" href="app.js">
@@ -389,15 +390,29 @@
     <section id="backup" class="panel" aria-labelledby="backup-title" hidden>
       <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="backup-title">Backup</h1></header>
       <div class="scroll page">
-        <p>One file with your chats, groups, contacts, pictures, voice messages, levels and settings. API keys are left out.</p>
+        <p>One file with your chats, groups, contacts, pictures, voice messages, levels, voices and settings. API keys are left out.</p>
         <p id="backup-last"></p>
         <div class="buttons">
           <button id="backup-save" type="button" class="main">Save a backup</button>
           <button id="backup-share" type="button" class="plain in-app">Send to Google Drive...</button>
         </div>
-        <h2>Bring in a backup</h2>
+        <form id="setup-form" class="only-here fields">
+          <h2>Set up another device</h2>
+          <p>A small file with your AI, voice and picture keys and the voice everyone has. Open it on your phone or another computer, and you don't have to type any key there. Chats are not in it.</p>
+          <label>Choose a password for this file<input id="setup-password" type="password" minlength="8" maxlength="200" autocomplete="new-password" required></label>
+          <label>The same password again<input id="setup-again" type="password" maxlength="200" autocomplete="new-password" required></label>
+          <p>The other device asks for it. Nobody can look it up, so remember it.</p>
+          <div class="buttons"><button type="submit" class="main">Save a setup file</button></div>
+          <p id="setup-hint" role="status"></p>
+        </form>
+        <h2>Bring in a backup or setup file</h2>
         <p>It is put together with what is here. Nothing here is deleted.</p>
         <div class="buttons"><label class="plain">Choose the file<input id="backup-open" type="file" accept=".zip"></label></div>
+        <form id="backup-unlock" class="fields" hidden>
+          <label>Password of this file, for the keys<input id="backup-open-password" type="password" maxlength="200" autocomplete="off" required></label>
+          <div class="buttons"><button type="submit" class="main">Open the keys</button><button id="backup-without" type="button" class="plain">Go on without the keys</button></div>
+          <p id="backup-unlock-hint" role="status"></p>
+        </form>
         <p id="backup-hint" role="status"></p>
       </div>
     </section>

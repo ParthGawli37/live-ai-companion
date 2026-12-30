@@ -6,6 +6,7 @@ never in it.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from companion.files import FOLDERS, allowed_file, write
 from companion.library import merged
 
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
+VOICES = "personalities/_voices.json"
 MOST = 4_200_000  # bytes in one file, as in online.py
 
 log = logging.getLogger(__name__)
@@ -62,7 +64,7 @@ def backup_routes(folder: Path | None, fetch: Callable[[Path], None] = lambda _:
 
     @api.put("/file")
     async def bring(name: str, request: Request) -> dict:
-        """What is here already stays, but two lists of someone's pictures become one."""
+        """What is here already stays, but two lists of pictures or voices become one."""
         if folder is None or not allowed_file(name):
             raise HTTPException(422, "Not a file this app makes")
         content = await request.body()
@@ -73,10 +75,24 @@ def backup_routes(folder: Path | None, fetch: Callable[[Path], None] = lambda _:
     return api
 
 
+def same_voices(here: bytes, coming: bytes) -> bytes:
+    """Everyone keeps the voice they had where the backup was made, so they sound the same here.
+    Only a voice that was chosen here stays."""
+    try:
+        mine, other = json.loads(here), json.loads(coming)
+        chosen = {id: v for id, v in mine.items() if not v.get("auto") or v.get("chosen")}
+        return json.dumps({**mine, **other, **chosen}, ensure_ascii=False, indent=2).encode()
+    except (ValueError, AttributeError, TypeError):
+        return here
+
+
 def _bring(path: Path, name: str, content: bytes) -> bool:
     if path.is_file():
-        if not (name.startswith("pictures/") and name.endswith("/library.json")):
+        if name == VOICES:
+            content = same_voices(path.read_bytes(), content)
+        elif name.startswith("pictures/") and name.endswith("/library.json"):
+            content = merged(path.read_bytes(), content)
+        else:
             return False
-        content = merged(path.read_bytes(), content)
     write(path, content)
     return True

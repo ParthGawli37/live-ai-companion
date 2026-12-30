@@ -8,7 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from companion import backup, phone
+from companion.config import Settings
 from companion.files import allowed_file
+from companion.server import create_app
 
 
 @pytest.fixture
@@ -94,3 +96,38 @@ def test_a_start_that_took_too_long_can_be_tried_again(tmp_path):
         "http://127.0.0.1:18420/", cookies={"talkverse-app": password}, trust_env=False
     )
     assert page.status_code == 200
+
+
+def test_keys_come_with_a_setup_file(client):
+    client.cookies.set("talkverse-app", "secret")
+    read = lambda: client.post("/api/setup-keys/read", json={}).json()["keys"]  # noqa: E731
+    assert read() == {}
+    new = {"GROQ_API_KEY": "groq-key-1", "FISH_API_KEY": "fish-key-1", "PATH": "/bin/other"}
+    pair = {"CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "t" * 40}
+    answer = client.put("/api/setup-keys", json={"keys": {**new, **pair}}).json()
+    assert answer == {"added": ["Cloudflare", "Fish Audio", "Groq"], "kept": [], "failed": []}
+    assert "PATH" not in read() and read()["FISH_API_KEY"] == "fish-key-1"
+    # A key that is here stays, and one from a file can be removed like a typed one.
+    other = {"GROQ_API_KEY": "groq-key-2", "FISH_API_KEY": "fish-key-1"}
+    assert client.put("/api/setup-keys", json={"keys": other}).json()["kept"] == ["Groq"]
+    assert read()["GROQ_API_KEY"] == "groq-key-1"
+    assert client.delete("/api/fish-key").json() == {"saved": False, "source": None}
+    assert client.delete("/api/picture-key").status_code == 200
+
+
+def test_only_a_copy_on_your_own_device_gives_keys_out():
+    app = create_app(Settings((), "shared"), {"GROQ_API_KEY": "secret-key"})
+    client = TestClient(app, base_url="http://127.0.0.1")
+    assert client.post("/api/setup-keys/read", json={}).status_code in (404, 405)
+
+
+def test_everyone_keeps_the_voice_they_had(tmp_path):
+    path = tmp_path / "_voices.json"
+    auto = lambda id: {"id": id, "auto": True}  # noqa: E731
+    path.write_text(json.dumps({"a": auto("1"), "b": {"id": "2"}, "c": auto("3")}))
+    coming = json.dumps({"a": auto("9"), "b": auto("8"), "d": {"id": "7"}}).encode()
+    assert backup._bring(path, "personalities/_voices.json", coming)
+    voices = {who: voice["id"] for who, voice in json.loads(path.read_text()).items()}
+    assert voices == {"a": "9", "b": "2", "c": "3", "d": "7"}
+    assert backup._bring(path, "personalities/_voices.json", b"broken")
+    assert len(json.loads(path.read_text())) == 4

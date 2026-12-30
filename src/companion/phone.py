@@ -95,6 +95,7 @@ def make_app(
         keep_key=keep_key,
         extra=[phone_routes(), token_routes(keys, keep_key), github_routes(github)],
         hosts=("127.0.0.1",),
+        setup_file=True,
     )
     app.add_middleware(Door, password=password)
     return app

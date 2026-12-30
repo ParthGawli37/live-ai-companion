@@ -313,6 +313,10 @@ class Painter:
         self._source = "app"
         return unchecked
 
+    def took_key(self) -> None:
+        """The key came with a setup file."""
+        self._source = "app"
+
     def remove_key(self) -> None:
         if self._source != "app":
             raise CannotPaint("Only a key saved here can be removed here")

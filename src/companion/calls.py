@@ -581,6 +581,10 @@ class Caller:
         self._keys[key_store.FISH], self._fish_source = key, "app"
         return unchecked
 
+    def took_key(self) -> None:
+        """The key came with a setup file."""
+        self._fish_source = "app"
+
     def remove_key(self) -> None:
         if self._fish_source != "app":
             raise CallError("Only a key saved here can be removed here")

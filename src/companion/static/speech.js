@@ -33,12 +33,24 @@ export function soFar(text, part) {
   return words.slice(0, Math.max(1, Math.ceil(words.length * part))).join(" ");
 }
 
+// ---- Feeling ----
+
+const SOUND = /laugh|chuckl|giggl|sigh|gasp|snort|groan|cough|sniff|yawn|clears/i;
+
+// In a call each sentence goes to the voice alone, so the feeling of the one before goes along.
+// Returns the text for the voice and the feeling that the next one starts with.
+export function withFeeling(text, before = "") {
+  const feelings = (text.match(/\[[^\]]+\]/g) ?? []).filter((mark) => !SOUND.test(mark));
+  const starts = feelings.length && text.trimStart().startsWith(feelings[0]);
+  return [before && !starts ? `${before} ${text}` : text, feelings.at(-1) ?? before];
+}
+
 // ---- Speed ----
 
 // People say about four syllables a second when they talk to each other. The voices are often
 // faster, and Fish Audio's free model has no setting for it, so the page plays them slower.
 const SYLLABLES = 4.1;
-const SLOWEST = 0.75; // any slower and it sounds stretched
+export const SLOWEST = 0.9; // any slower and it sounds stretched, like a machine
 
 // Vowels in a row are one syllable. In scripts such as Hindi's, a letter is about one.
 const syllables = (text) =>
@@ -46,8 +58,7 @@ const syllables = (text) =>
 
 // How many seconds a person would take to say this. `pace` is their own: 1.1 talks a bit faster.
 export function naturalSeconds(text, pace = 1) {
-  const count = (pattern) => text.match(pattern)?.length ?? 0;
-  const sounds = count(/\[[^\]]*\]/g); // such as [laughs]
+  const sounds = (text.match(/\[[^\]]*\]/g) ?? []).filter((mark) => SOUND.test(mark)).length; // such as [laughs]
   const words = captions(text);
   const stops = words.match(/[.!?…]+(?=\s)/g)?.length ?? 0;
   const commas = words.match(/[,;:](?=\s)/g)?.length ?? 0;
@@ -77,15 +88,16 @@ const wait = (ms, signal) =>
 
 // Has a personality say something, as { blob, pace }. Phones lose the connection for a moment and the
 // free voices are sometimes busy, so it tries again after each of the `waits` (ms). An error with
-// `lasting` will not go away by itself, such as a missing key.
-export async function getSpeech(text, personality, { signal, waits = [], limit = 45_000 } = {}) {
+// `lasting` will not go away by itself, such as a missing key. With the `id` of a message the server
+// makes the sound only once and keeps it.
+export async function getSpeech(text, personality, { signal, waits = [], limit = 45_000, id } = {}) {
   for (let i = 0; ; i++) {
     const late = AbortSignal.timeout(limit);
     try {
       const response = await fetch("/api/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, personality }),
+        body: JSON.stringify({ text, personality, id }),
         signal: signal ? AbortSignal.any([signal, late]) : late,
       });
       if (!response.ok) {

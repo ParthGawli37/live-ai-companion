@@ -24,12 +24,14 @@ from companion.config import Voice
 from companion.groups import MAX_GROUP
 from companion.personalities import Personality
 from companion.rights import RIGHTS, is_thin, known_name
+from companion.voice_files import VoiceFiles
 from companion.voices import REGISTRY, Profile, match, names, profile_of, read_profiles
 
 GROQ = "https://api.groq.com/openai/v1/audio/transcriptions"
 FISH = "https://api.fish.audio"
 VOICES = "_voices.json"
 VOICE_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
+WAITS = (1, 3, None)  # seconds before a search for voices is tried again, and then no more
 MAX_AUDIO = 4_000_000  # well past the longest turn or voice message the page records
 SOUNDS = {
     "audio/wav": "wav",
@@ -40,24 +42,39 @@ SOUNDS = {
 }
 
 SPOKEN_RULES = """\
-This is a live voice call. Your words are spoken aloud and theirs are transcribed, so forgive \
-odd words and guess what they meant.
-- Say one or two short sentences, then let them talk. Go longer only when they ask for a story \
-or an explanation.
+This is a live voice call. Your words are spoken aloud and theirs are transcribed, so forgive odd \
+words and guess what they meant.
+- Say one or two short sentences, then let them talk. Go longer only when they ask for a story or \
+an explanation.
 - Keep it two-way. Often end with a real question, or bring something up yourself, but not in \
 every reply.
-- Use contractions and small reactions such as "hmm" or "oh nice". No emoji, lists, links or \
-markdown.
+- Talk the way people really talk, not the way they write: contractions, uneven sentences, small \
+reactions such as "hmm" or "oh nice", and now and then an "um", a "…" where you think, or a \
+sentence you start over. No emoji, lists, links or markdown.
+- Start every answer with how you feel in square brackets, one to four words, such as [excited], \
+[sad, quiet], [angry], [teasing] or [tender], and put a new one where the feeling changes. The \
+voice acts it out and they never see it. Let the words carry it too: short and hard when angry, \
+trailing off when sad, quick with an "!" when happy.
+- Use the words and grammar of where you come from, so your accent is heard, but spell them so \
+that they are easy to read.
 - Now and then you may put one sound in square brackets where it happens, such as [laughs] or \
 [sighs]. Nothing else goes in brackets."""
 
 VOICE_MESSAGES = """\
 Voice messages work here too. Their lines that start with [voice] are voice messages they \
 recorded, written down for you, so forgive odd words.
-- To send one yourself, start a line with [voice], never put it inside a sentence, and \
-write the words you would say, all on that \
-line: one to four natural sentences, no emoji or symbols. You may put a sound in brackets where \
-it happens, such as [laughs]. Typed messages have no such sounds.
+- To send one yourself, start a line with [voice], never put it inside a sentence, and write the \
+words you would say, all on that line: one to four sentences the way people really talk, not the \
+way they write, with contractions, uneven sentences and now and then an "um", a "…" where you \
+think, or a sentence you start over. No emoji or symbols.
+- Start the words with how you feel in square brackets, one to four words, such as [excited], \
+[sad, quiet], [angry], [teasing] or [tender], and put a new one where the feeling changes. The \
+voice acts it out and they never see it. Let the words carry it too: short and hard when angry, \
+trailing off when sad, quick with an "!" when happy. For example: [voice] [excited] Wait, no way, \
+you got it?! [tender] I'm so proud of you… really.
+- Use the words and grammar of where you come from, so your accent is heard, but spell them so \
+that they are easy to read. You may put a sound in brackets where it happens, such as [laughs]. \
+Typed messages have no feelings or sounds in brackets.
 - Send one when they ask for it, often when they just sent you one, and otherwise only now and \
 then, when hearing you says more than reading you: a story, comfort, excitement. Most messages \
 stay typed."""
@@ -127,6 +144,31 @@ def _copy_of(title: str, who: str) -> str:
         "for this voice, select that right and explain its source. Otherwise choose a designed "
         "voice or one you are authorised to use."
     )
+
+
+# A line that starts with a feeling, and not only with a sound such as [laughs].
+FEELING = re.compile(
+    r"\s*\[(?![^\]]*\b(?:laugh|chuckl|giggl|sigh|gasp|snort|groan|cough|sniff|yawn|clear)\w*)[^\]]+\]"
+)
+
+
+def _direction(person: Personality, registry: Mapping[str, Profile], text: str = "") -> str:
+    """How to say a line. A long description of a person makes the voice act it out, or read it."""
+    if person.id in registry:
+        style = registry[person.id].style
+    else:
+        style = re.split(r"[.;\n]", person.speech.strip(), maxsplit=1)[0]
+        if len(style) > 80:
+            style = style[:80].rsplit(" ", 1)[0]
+    style = re.sub(r"[\[\]<>]", "", style).strip(" ,")
+    accent = profile_of(person, registry).accent
+    parts = [
+        f"{accent} accent" if accent else "",
+        # The usual manner would hold back a line that is angry or sad.
+        "" if FEELING.match(text) else style,
+        "natural and unscripted, like talking to a friend",
+    ]
+    return f"[{', '.join(part for part in parts if part)}]"
 
 
 def _words_for(person: Personality, registry: Mapping[str, Profile]) -> str:
@@ -248,7 +290,7 @@ class Caller:
             return {"id": exact, "title": voice.get("title") or "Untitled voice", "auto": False}
         given = self._given(person)
         if not given:
-            await self.assign()
+            await self.assign(person.id)
             given = self._given(person)
         if not given:
             raise NoVoice(f"Fish Audio: no matching voice for {person.name}")
@@ -281,8 +323,11 @@ class Caller:
                 return id
         return None
 
-    async def assign(self) -> None:
-        """Gives everyone without a voice one of their own, and keeps it. Makes no speech."""
+    async def assign(self, only: str | None = None) -> None:
+        """Gives everyone without a voice one of their own, and keeps it. Makes no speech.
+
+        `only` is for one person who is needed now, as looking for everyone takes many searches.
+        """
         if not self._fish:
             return
         async with self._assigning:
@@ -305,7 +350,7 @@ class Caller:
             need = [
                 (person, profile_of(person, registry))
                 for id, person in people.items()
-                if id not in has and not pinned[id]
+                if id not in has and not pinned[id] and only in (None, id)
             ]
             if not need:
                 return
@@ -352,11 +397,15 @@ class Caller:
             async with turns:
                 if failed:
                     return
-                try:
-                    self._found[key] = await self._search(*key)
-                except CallError:
-                    failed = True
-                    raise
+                for wait in WAITS:
+                    try:
+                        self._found[key] = await self._search(*key)
+                        return
+                    except CallError as exc:
+                        if exc.lasting or wait is None:
+                            failed = True
+                            raise
+                    await asyncio.sleep(wait)  # Fish Audio refuses too many at once
 
         new = [search(key) for key in searches if key not in self._found]
         for result in await asyncio.gather(*new, return_exceptions=True):
@@ -655,7 +704,7 @@ class Caller:
     async def _say(self, text: str, person: Personality, id: str) -> httpx.Response:
         wanted = self._profile(person)
         body: dict[str, Any] = {
-            "text": f"[{wanted.style}] {text}" if wanted.style else text,
+            "text": f"{_direction(person, self._registry(), text)} {text}",
             "reference_id": id,
             "format": "mp3",
             "latency": "low",
@@ -687,6 +736,7 @@ class Caller:
 class SpeakRequest(BaseModel):
     text: Annotated[str, Field(min_length=1, max_length=2000)]
     personality: str
+    id: str | None = None  # of the voice message this is for, which is then kept as a file
 
 
 class ChosenVoice(BaseModel):
@@ -700,7 +750,11 @@ class NewKey(BaseModel):
     key: Annotated[str, Field(max_length=500)]
 
 
-def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]]) -> APIRouter:
+def call_routes(
+    caller: Caller,
+    people: Callable[[], Mapping[str, Personality]],
+    files: VoiceFiles | None = None,
+) -> APIRouter:
     api = APIRouter(prefix="/api")
 
     def failed(exc: CallError) -> JSONResponse:
@@ -736,7 +790,20 @@ def call_routes(caller: Caller, people: Callable[[], Mapping[str, Personality]])
         person = people().get(request.personality)
         if person is None:
             raise HTTPException(404)
+
+        async def whole() -> bytes:
+            try:
+                sound = b"".join([part async for part in await caller.speak(request.text, person)])
+            except httpx.HTTPError:
+                raise CallError("Fish Audio: the connection was lost") from None
+            if not sound:
+                raise CallError("Fish Audio: the voice came back empty")
+            return sound
+
         try:
+            if request.id and files:
+                sound = await files.get(request.id, whole)
+                return Response(sound, media_type="audio/mpeg", headers=caller.pace(person))
             audio = await caller.speak(request.text, person)
         except CallError as exc:
             return failed(exc)

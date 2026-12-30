@@ -179,7 +179,7 @@ const SOURCES = {
 };
 
 function drawKey({ saved, source }) {
-  $("fish-state").textContent = saved ? (SOURCES[source] ?? "A key is saved.") : `No key yet, so people use your ${DEVICE}'s own voice.`;
+  $("fish-state").textContent = saved ? (SOURCES[source] ?? "A key is saved.") : "No key yet, so nobody can be heard.";
   $("fish-form").hidden = source === ".env";
   $("fish-remove").hidden = source !== "app";
 }
@@ -219,7 +219,7 @@ $("fish-form").addEventListener("submit", async (event) => {
 });
 
 $("fish-remove").addEventListener("click", async () => {
-  if (!(await sure("Remove the Fish Audio key?", `People then use your ${DEVICE}'s own voice.`, "Remove key"))) return;
+  if (!(await sure("Remove the Fish Audio key?", "Nobody can be heard without it. Voice messages you already have still play.", "Remove key"))) return;
   try {
     drawKey(await send("DELETE", "fish-key"));
     drawEveryone();

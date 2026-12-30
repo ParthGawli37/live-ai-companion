@@ -2131,22 +2131,33 @@ async function completeVoice(id, message) {
 }
 
 const RECENT = 3 * 24 * 60 * 60_000; // older ones are made when you play them
+const PAUSE = 2 * 60_000;
 let completing = false;
+let first = true; // since the app opened, when a missing key may have been added
+let nextAt = 0; // a service that is busy is asked less and less often
+let pauseNow = PAUSE;
 async function completeVoices() {
-  if (completing || document.hidden || !navigator.onLine || staysLocal()) return;
+  if (completing || Date.now() < nextAt || document.hidden || !navigator.onLine || staysLocal()) return;
   completing = true;
   const missing = Object.entries(chats)
     .flatMap(([id, chat]) => chat.log.map((message) => ({ id, message })))
-    .filter(({ id, message }) => isMissing(message) && personOf(message.by ?? id) && Date.now() - message.at < RECENT)
+    .filter(({ id, message }) => isMissing(message) && (first || !message.voice.lasting) && personOf(message.by ?? id) && Date.now() - message.at < RECENT)
     .sort((a, b) => b.message.at - a.message.at);
+  first = false;
   for (const { id, message } of missing) {
-    if (document.hidden || (!(await completeVoice(id, message)) && isMissing(message))) break; // not now, so later
+    if (document.hidden) break;
+    if (!(await completeVoice(id, message)) && isMissing(message)) {
+      nextAt = Date.now() + pauseNow;
+      pauseNow = Math.min(pauseNow * 2, 30 * 60_000);
+      break;
+    }
+    pauseNow = PAUSE;
   }
   completing = false;
 }
 document.addEventListener("visibilitychange", completeVoices);
 addEventListener("online", completeVoices);
-setInterval(completeVoices, 2 * 60_000);
+setInterval(completeVoices, PAUSE);
 
 // A phone may stop the app without a word once you leave it.
 document.addEventListener("visibilitychange", () => {

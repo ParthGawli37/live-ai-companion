@@ -56,6 +56,7 @@ from companion.router import Router, recent
 from companion.setup_file import setup_routes
 from companion.sharing import SharedFile, documents_prompt, share_routes, sharing_prompt
 from companion.status import Post, status_routes
+from companion.voice_files import VoiceFiles, voice_file_routes
 
 STATIC = Path(__file__).parent / "static"
 
@@ -149,10 +150,12 @@ def create_app(
     extra: Sequence[APIRouter] = (),
     hosts: Sequence[str] = ("127.0.0.1", "localhost"),
     setup_file: bool = False,
+    voice_files: bool = True,
 ) -> FastAPI:
     """`extra` has what only the computer or only the online copy can do. `keep_key` saves a key
     somewhere else than this computer's place for passwords. No `hosts` means any. With `setup_file`
-    the page can read the keys, to lock them in a file for another device."""
+    the page can read the keys, to lock them in a file for another device. `voice_files`
+    keeps the sound of voice messages in the person's own folder."""
     # One shared client keeps connections open between messages, so replies start sooner.
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5, read=90))
     router = Router(settings, client, env)
@@ -399,7 +402,10 @@ def create_app(
     app.include_router(cast_routes(Cast(folders, settings.personality, library, caller.unchoose), router))
     app.include_router(library_routes(library))
     app.include_router(backup_routes(folders[-1].parent if folders else None, fetch_picture))
-    app.include_router(call_routes(caller, lambda: read_all(folders)[0]))
+    files = VoiceFiles(folders[-1].parent / "voice-messages") if folders and voice_files else None
+    app.include_router(call_routes(caller, lambda: read_all(folders)[0], files))
+    if files:
+        app.include_router(voice_file_routes(files))
     app.include_router(
         share_routes(
             router,

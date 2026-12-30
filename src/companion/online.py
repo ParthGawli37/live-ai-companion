@@ -568,6 +568,7 @@ def make_app(
         fetch_picture=shelf.fetch,
         extra=[online_routes(vault, make_vault(url), lock, shelf, frozenset(names))],
         hosts=(),
+        voice_files=False,  # the page puts them in the database
     )
     app.add_exception_handler(psycopg.Error, lambda _, problem: refused(problem))
     app.add_middleware(Door, lock=lock, shelf=shelf, missing="")

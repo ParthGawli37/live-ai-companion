@@ -99,7 +99,7 @@ To add Gemini, or to use a different key here, create a `.env` file (see `.env.e
 
 Press the phone at the top of a chat and talk. It answers aloud, and stops when you talk over it. What was said is added to the chat. Headphones make interrupting more reliable.
 
-Groq turns your speech into text and [Fish Audio](https://fish.audio) speaks the replies. Get a Fish Audio API key at <https://fish.audio/app/api-keys>, then save it in **Settings, Voices**. It is checked, works at once and is kept in Windows Credential Manager. `setx FISH_API_KEY "your key"` or a line in `.env` work too, after starting from a new terminal. Without that key, or when its free limit is reached, calls use your computer's own voice.
+Groq turns your speech into text and [Fish Audio](https://fish.audio) speaks the replies. Get a Fish Audio API key at <https://fish.audio/app/api-keys>, then save it in **Settings, Voices**. It is checked, works at once and is kept in Windows Credential Manager. `setx FISH_API_KEY "your key"` or a line in `.env` work too, after starting from a new terminal. Without that key, or when its free limit is reached, you can only read what they say. Your computer's built-in voice never speaks for them.
 
 - **Cost:** the app asks for `s3-pro-free`, which Fish Audio lists at $0 with fair-use limits. Fish Audio says it answers a model name it doesn't know with a paid model, so if you want to be sure you never pay, don't add credit to your account.
 - **Free listening:** Groq lists 100 requests a day for each of the two models used here. Each time you speak uses one.
@@ -110,7 +110,7 @@ If it cuts you off, raise `pause_ms` under `[voice]` in `config.toml`. If you do
 
 ## Voice messages
 
-When the box is empty, the round button is a microphone: press it, talk, then send or bin the recording. Groq writes your message down so they can answer it. They can send voice messages too, when you ask or when they feel like it, in the same Fish Audio voices as calls. Without a Fish Audio key, your computer's own voice reads them out. "Show text" shows the words.
+When the box is empty, the round button is a microphone: press it, talk, then send or bin the recording. Groq writes your message down so they can answer it. They can send voice messages too, when you ask or when they feel like it, in the same Fish Audio voices as calls. Each one is made once and its sound is kept, in `voice-messages` in the app's folder and in your browser, so playing it again doesn't use Fish Audio. If the sound can't be made, the message shows its words and the reason, and gets its sound later. "Show text" shows the words.
 
 Recordings are saved in your browser and deleted when you clear the chat. Each one you send uses one of the free listening requests above. Like calls, voice messages are off while **This computer** is chosen.
 

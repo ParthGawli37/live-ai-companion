@@ -8,7 +8,7 @@ import { BARE } from "./bonds.js";
 // Models sometimes write their instructions into the text: "i was about to... [voice] think", or a
 // lone "bold" after the last sentence. Sounds such as [laughs] belong in voice messages only.
 const NOISE = /(?<![\p{L}\p{N}\])])\[\/?(?:(?:is |still )?(?:typing|recording)|voice(?: ?(?:message|note))?|text(?:ing)?|typed|message|bold|italics?|caps|emoji|pauses?|beat|react\b[^\]\n]*)(?:\.{3}|…)?\](?!\():?/giu;
-const SOUND = /(?<![\p{L}\p{N}\])])\[(?:\p{L}+ ){0,2}(?:laugh|chuckl|giggl|sigh|gasp|whisper|snort|groan|cough|sniff|yawn|hum|clears|scoff)\p{L}*(?: \p{L}+){0,2}\](?!\()/giu;
+const SOUND = /(?<![\p{L}\p{N}\])])\[(?:\p{L}+ ){0,2}(?:laugh|chuckl|giggl|sigh|gasp|whisper|snort|groan|cough|sniff|yawn|hum|clears|scoff|happ|excit|thrill|sad|angry|annoy|irritat|furious|nervous|tender|gentl|soft|quiet|teas|playful|sarcas|worried|tired|proud|surpris|shock|calm|warm|serious)\p{L}*(?:,? \p{L}+){0,3}\](?!\()/giu;
 const LONE = /(?<=[.!…"”)]|\p{Extended_Pictographic}\uFE0F?)\s+[*_]*(?:bold|italics?)[*_]*$/u;
 
 // A status update of their own at the end of a chat message, and what is left of a mark that was taken

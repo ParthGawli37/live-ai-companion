@@ -2,8 +2,8 @@
 import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
-import { DEVICE, el } from "./format.js";
-import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, spoken, takeSentences } from "./speech.js";
+import { el } from "./format.js";
+import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, spoken, takeSentences, withFeeling } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +16,6 @@ let call = null;
 // People stop for a moment between sentences, and longer before someone else takes over.
 const PAUSE_MS = 400;
 const TURN_MS = 700;
-const BUILT_IN_SPEED = 0.85; // computer voices are in a hurry
 
 const REST_MS = 8000;
 const NO_SOUND_MS = 5000;
@@ -46,7 +45,6 @@ class Speaker {
   setVoices(voices, lasting) {
     this.voices = voices;
     this.lasting = lasting;
-    this.order = Object.keys(voices);
   }
 
   // Returns something that can be played later, so the next sentence is ready in time. It is given
@@ -64,7 +62,7 @@ class Speaker {
           } catch {
             if (signal.aborted) return;
             this.fall(new Error("The voice could not be played"));
-            await this.playBuiltIn(captions(text), by, signal, heard);
+            await this.showOnly(text, signal, heard);
           }
         };
       } catch (error) {
@@ -72,14 +70,14 @@ class Speaker {
         this.fall(error);
       }
     }
-    return (heard) => this.playBuiltIn(captions(text), by, signal, heard);
+    return (heard) => this.showOnly(text, signal, heard);
   }
 
-  // This sentence gets the computer's voice. The next ones try to have their own again soon.
+  // This sentence can only be read. The next ones try to be heard again soon.
   fall(error) {
     this.failed = true;
     this.restUntil = error.lasting ? Infinity : Date.now() + REST_MS;
-    this.onProblem(`${error.message}. Using this ${DEVICE}'s own voice.`);
+    this.onProblem(`${error.message}. Until their voice is back you can read them.`);
   }
 
   // The speed this sentence needs to come out as fast as a person talks. It goes by everything they
@@ -197,81 +195,32 @@ class Speaker {
     stop.addEventListener("abort", () => clearInterval(timer));
   }
 
-  playBuiltIn(text, by, signal, heard) {
-    return new Promise((resolve) => {
-      if (!text) return resolve();
-      const mute = () => {
-        clearTimeout(late);
-        heard(1);
-        this.onProblem(`The voice of this ${DEVICE} is not working, so you can only read them.`);
-        resolve();
-      };
-      let late;
-      if (!window.speechSynthesis) return mute();
-      const line = new SpeechSynthesisUtterance(text);
-      line.rate = BUILT_IN_SPEED;
-      this.quietEnd = 0;
-      if (this.order.length > 1) this.disguise(line, this.order.indexOf(by));
-      let started = 0;
-      let timer;
-      const finish = () => {
-        clearInterval(timer);
-        clearTimeout(late);
-        resolve();
-      };
-      line.onstart = () => {
-        clearTimeout(late);
-        started = Date.now();
-        // Not every voice tells which word it is at, so this goes by the usual speed.
-        timer = setInterval(() => heard(Math.min(1, (Date.now() - started) / (text.length * 65) * BUILT_IN_SPEED)), 50);
-      };
-      line.onend = () => {
-        if (!signal.aborted) heard(1);
-        finish();
-      };
-      line.onerror = () => {
-        finish();
-        if (!started && !signal.aborted) mute();
-      };
-      late = setTimeout(() => {
-        if (this.paused || signal.aborted) return;
-        line.onstart = line.onerror = line.onend = null;
-        speechSynthesis.cancel();
-        mute();
-      }, NO_SOUND_MS);
-      signal.addEventListener("abort", () => {
-        speechSynthesis.cancel();
-        finish();
-      });
-      speechSynthesis.speak(line);
-    });
-  }
-
-  // The computer has few voices, so people in a group also differ in pitch.
-  disguise(line, place) {
-    const voices = speechSynthesis.getVoices();
-    const language = (voices.find((v) => v.default)?.lang ?? navigator.language).slice(0, 2);
-    const fitting = voices.filter((v) => v.localService && v.lang.startsWith(language));
-    if (fitting.length) line.voice = fitting[place % fitting.length];
-    line.pitch = [1, 0.75, 1.3, 0.9, 1.15, 0.6][place % 6];
+  // Without their own voice the words are only shown, at the speed they would be said. No other
+  // voice ever speaks for them.
+  async showOnly(text, signal, heard) {
+    this.quietEnd = 0;
+    const whole = naturalSeconds(text) * 1000;
+    let past = 0;
+    while (!signal.aborted && past < whole) {
+      if (!this.paused) heard(Math.max(0.01, past / whole));
+      await new Promise((go) => setTimeout(go, 50));
+      if (!this.paused) past += 50;
+    }
+    if (!signal.aborted) heard(1);
   }
 
   pause() {
     this.paused = true;
     this.halt?.();
-    window.speechSynthesis?.pause();
   }
 
   resume() {
     const { paused } = this;
     this.paused = false;
     if (paused) this.go?.();
-    window.speechSynthesis?.resume();
   }
 
   close() {
-    window.speechSynthesis?.cancel();
-    window.speechSynthesis?.resume();
     this.player.pause();
     this.output.close();
   }
@@ -326,7 +275,7 @@ class Call {
       );
     }
     this.speaker.setVoices(setup.voices, setup.lasting);
-    note(setup.problem ? `${setup.problem}. Using this ${DEVICE}'s own voice.` : "");
+    note(setup.problem ? `${setup.problem}. Until then you can only read them.` : "");
     this.detector = new TurnDetector({ pauseMs: setup.pause_ms });
     this.input = new AudioContext({ sampleRate: RATE });
     await this.input.audioWorklet.addModule("mic-worklet.js");
@@ -438,6 +387,7 @@ class Call {
     let problem = "";
     let clips = 0;
     let last = null; // who spoke last, and when they were done
+    const feelings = {}; // of each person in this answer
     const said = chat.newWords();
     const marks = new Marks(); // hidden lines, which are never spoken
 
@@ -446,9 +396,12 @@ class Call {
       const turn = turns ? turns.take(sentence) : { by: this.members[0].id, text: sentence };
       if (!turn?.text) return;
       const { by, text } = turn;
+      if (!captions(text)) return void (feelings[by] = withFeeling(text, feelings[by])[1]);
+      const [acted, feeling] = withFeeling(text, feelings[by]);
+      feelings[by] = feeling;
       // One at a time keeps the order and stays gentle on the free limit.
       clips += 1;
-      const clip = ready.then(() => this.speaker.prepare(text, by, signal));
+      const clip = ready.then(() => this.speaker.prepare(acted, by, signal));
       ready = clip.catch(() => {});
       playing = playing.then(async () => {
         const play = await clip;

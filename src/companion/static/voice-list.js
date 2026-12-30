@@ -1,5 +1,4 @@
 // What the list of everyone's voices says.
-import { DEVICE } from "./format.js";
 
 const LANGUAGES = { en: "English", hi: "Hindi", mr: "Marathi", es: "Spanish" };
 const capital = (text) => text.replace(/^./, (c) => c.toUpperCase());
@@ -13,7 +12,7 @@ export function kind({ gender, age, language, accent, pitch }) {
 
 // How far someone's voice is. `others` are the people with the same one.
 export function state(person, others = []) {
-  if (!person.voice) return `No voice yet, so this ${DEVICE}'s own voice speaks`;
+  if (!person.voice) return "No voice yet, so they can't be heard";
   const why = person.rights && ` (${[person.rights, person.source].filter(Boolean).join(": ")})`;
   const parts = [person.chosen ? `Chosen by you${why || ""}` : "Picked by the app", person.heard ? "has spoken" : "not heard yet"];
   if (person.unavailable) parts.push(`your choice ${person.unavailable} is not available now`);

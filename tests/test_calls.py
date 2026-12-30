@@ -339,7 +339,8 @@ def test_a_password_store_that_fails_is_reported(call, vault, monkeypatch):
     assert page.get("/api/fish-key").json()["saved"] is False
 
 
-def test_a_big_group_call_does_not_repeat_a_failed_search(call, tmp_path):
+def test_a_big_group_call_does_not_repeat_a_failed_search(call, tmp_path, monkeypatch):
+    monkeypatch.setattr("companion.calls.WAITS", (None,))
     ids = [f"p{i}" for i in range(20)]
     for id in ids:
         (tmp_path / f"{id}.toml").write_text(PERSON + 'voice="male"')
@@ -659,3 +660,27 @@ def test_the_page_is_told_whether_to_try_a_voice_again(call, status, lasting):
     page, _ = call({"/model": voices, "/v1/tts": lambda r: httpx.Response(status)})
     reply = page.post("/api/speak", json=SAY)
     assert (reply.status_code, reply.json()["lasting"]) == (502, lasting)
+
+
+def test_a_line_is_said_with_an_accent_and_its_own_feeling(call):
+    voices = library(voice("a", "Asha", ["indian", "female"]))
+    page, sent = call({"/model": voices, "/v1/tts": mp3}, 'voice="indian female"')
+
+    def said(text):
+        page.post("/api/speak", json={"text": text, "personality": "zed"})
+        return json.loads(sent[-1].content)["text"]
+
+    natural = "natural and unscripted, like talking to a friend"
+    assert said("[angry] No!") == f"[indian accent, {natural}] [angry] No!"
+    usual = said("[laughs] Sure.")
+    assert usual.endswith(f"{natural}] [laughs] Sure.") and "indian accent" in usual
+    assert len(usual) < 180  # a long direction gets acted out or read
+
+
+def test_a_voice_message_is_only_made_once(call):
+    voices = library(voice("a", "Asha", ["female"]))
+    page, sent = call({"/model": voices, "/v1/tts": mp3})
+    mine = {**SAY, "id": "12345678-1234-1234-1234-123456789abc"}
+    assert [page.post("/api/speak", json=mine).content for _ in range(3)] == [b"mp3 bytes"] * 3
+    assert [r.url.path for r in sent].count("/v1/tts") == 1
+    assert page.get(f"/api/voice-files/{mine['id']}").content == b"mp3 bytes"

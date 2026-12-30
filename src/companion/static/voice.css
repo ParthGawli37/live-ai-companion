@@ -67,7 +67,7 @@
   text-underline-offset: 0.15em;
 }
 .voice .words { grid-column: 1 / -1; margin: 0.35rem 0 0; overflow-wrap: anywhere; }
-.voice .computer-voice { grid-column: 1 / -1; font-size: 0.78rem; opacity: 0.75; }
+.voice .voice-note { grid-column: 1 / -1; font-size: 0.78rem; opacity: 0.75; }
 
 /* The voice part of a contact page. */
 .voice-card { display: grid; gap: 0.7rem; }

@@ -1,7 +1,7 @@
 // Run with `node --test tests/call.test.mjs`. pytest runs it too when Node is installed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, takeSentences } from "../src/companion/static/speech.js";
+import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, takeSentences, withFeeling } from "../src/companion/static/speech.js";
 import { Turns } from "../src/companion/static/turns.js";
 import { TurnDetector, wav } from "../src/companion/static/vad.js";
 
@@ -119,9 +119,9 @@ const LINE = "I had a really long day at work, and nobody even said thank you.";
 test("a voice in a hurry is slowed to how fast people talk", () => {
   const natural = naturalSeconds(LINE); // 17 syllables, about four a second, and a comma
   assert.ok(natural > 3.8 && natural < 4.8, String(natural));
-  assert.ok(Math.abs(3.6 / playSpeed(3.6, natural) - natural) < 0.01);
+  assert.ok(Math.abs(playSpeed(natural * 0.95, natural) - 0.95) < 0.01);
   assert.equal(playSpeed(6, natural), 1); // slow enough already
-  assert.equal(playSpeed(1, natural), 0.75); // more would sound stretched
+  assert.equal(playSpeed(1, natural), 0.9); // more would sound stretched
   assert.equal(playSpeed(2, naturalSeconds("")), 1);
   assert.ok(naturalSeconds(LINE, 1.08) < natural); // some people do talk faster
   assert.ok(naturalSeconds("मुझे आज बहुत काम था") > 1);
@@ -156,4 +156,11 @@ test("a voice that fails for a moment is asked for again", async () => {
   const awake = setInterval(() => {}, 100); // Node would stop before the time is up
   await assert.rejects(getSpeech("hi", "zed", { limit: 5 }), { message: "The voice took too long" });
   clearInterval(awake);
+});
+
+test("the feeling of a sentence goes on until there is another", () => {
+  assert.deepEqual(withFeeling("[angry] No."), ["[angry] No.", "[angry]"]);
+  assert.deepEqual(withFeeling("[laughs] Stop it.", "[angry]"), ["[angry] [laughs] Stop it.", "[angry]"]);
+  assert.deepEqual(withFeeling("[tender] Sorry.", "[angry]"), ["[tender] Sorry.", "[tender]"]);
+  assert.deepEqual(withFeeling("Hello."), ["Hello.", ""]);
 });

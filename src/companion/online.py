@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import tempfile
@@ -39,6 +40,8 @@ from companion.keys import CALL_KEYS, PICTURE_KEYS
 from companion.library import merged
 from companion.server import STATIC, create_app
 from companion.vault import Vault
+
+log = logging.getLogger(__name__)
 
 PASSWORD = "TALKVERSE_PASSWORD"
 DATABASE = ("DATABASE_URL", "POSTGRES_URL")
@@ -238,6 +241,23 @@ class Shelf:
         return True
 
 
+def why(problem: psycopg.Error) -> str:
+    """What to tell the person when the database fails. The whole reason goes to the server's log."""
+    text = " ".join(str(problem).split())
+    log.error("The database failed: %s: %s", type(problem).__name__, text)
+    # A free database that used up its month refuses everything until the next one.
+    if re.search(r"quota|limit|exceeded", text, re.I):
+        said = re.split(r"(?:ERROR|FATAL):\s*", text)[-1][:200]
+        return f"The online database has reached a limit of its free plan. It says: {said}"
+    if re.search(r"password authentication|does not exist", text, re.I):
+        return "The online database refused the connection. Check its address in Vercel."
+    return "The database did not answer. Try again in a moment."
+
+
+def refused(problem: psycopg.Error) -> JSONResponse:
+    return JSONResponse({"detail": why(problem)}, 503, headers={"Cache-Control": "no-store"})
+
+
 # ---- The door ----
 
 
@@ -319,9 +339,8 @@ class Door:
         changes = scope["method"] != "GET"
         try:
             await run_in_threadpool(shelf.load, changes)
-        except psycopg.Error:
-            no = JSONResponse({"detail": "The database did not answer. Try again."}, 503)
-            return await no(scope, receive, answer)
+        except psycopg.Error as problem:
+            return await refused(problem)(scope, receive, answer)
 
         async def saved_first(message: Message) -> None:
             # The server may be stopped as soon as the answer is complete, so saving comes first.
@@ -566,5 +585,6 @@ def make_app(
         extra=[online_routes(vault, make_vault(url), lock, shelf, frozenset(names))],
         hosts=(),
     )
+    app.add_exception_handler(psycopg.Error, lambda _, problem: refused(problem))
     app.add_middleware(Door, lock=lock, shelf=shelf, missing="")
     return app

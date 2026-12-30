@@ -34,7 +34,10 @@ async function answer(request, picture) {
   if (picture) return kept;
   if (request.mode === "navigate") [opened, slow] = [Date.now(), false];
   const opening = Date.now() - opened < OPENING;
-  const news = fresh(request).catch(() => ((slow = true), kept));
+  // When the server itself is in trouble, what this device has is better than an error.
+  const news = fresh(request)
+    .then((response) => (response.status >= 500 ? kept : response))
+    .catch(() => ((slow = true), kept));
   if (opening && slow) return kept;
   const late = new Promise((done) => setTimeout(() => done(null), PATIENCE));
   return (await Promise.race([news, late])) ?? ((slow = true), kept);

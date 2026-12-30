@@ -236,6 +236,31 @@ def test_a_new_server_does_not_wait_for_saved_pictures(empty, tmp_path):
 
 
 @needs_db
+def test_a_database_that_refuses_says_why(empty, tmp_path, monkeypatch):
+    client = signed_in(tmp_path)
+
+    def failing(text):
+        def connect(*_, **__):
+            raise psycopg.OperationalError(text)
+
+        monkeypatch.setattr("companion.vault.psycopg.connect", connect)
+        monkeypatch.setattr(Vault, "_db", property(lambda _: None, lambda *_: None), raising=False)
+
+    quota = "Your project has exceeded the data transfer quota."
+    failing(f'connection to server at "secret-host", port 5432 failed: ERROR:  {quota}')
+    for answer in (
+        client.post("/api/library/turn", json={}),
+        client.post("/api/saved", json={}),
+        client.post("/api/login", json={"password": "wrong"}),
+    ):
+        assert answer.status_code == 503
+        detail = answer.json()["detail"]
+        assert quota in detail and "secret-host" not in detail
+    failing("connection timeout expired")
+    assert "did not answer" in client.post("/api/saved", json={}).json()["detail"]
+
+
+@needs_db
 def test_the_server_has_no_local_model(empty, tmp_path):
     assert not any(r["local"] for r in signed_in(tmp_path).get("/api/routes").json())
 

@@ -66,6 +66,17 @@ The files are described at the top of `src/companion/github.py`.
 
 `android/` holds an app that opens your online TalkVerse. The address is `home` in `android/app/src/main/res/values/words.xml` and can be changed in the app under **Settings, Use on your phone**. After you sign in it has the same chats, settings and keys. It needs Android 10 or newer. To make the app file, install the [Android command line tools](https://developer.android.com/tools), set `ANDROID_HOME`, `TALKVERSE_KEYSTORE` and `TALKVERSE_KEYSTORE_PASSWORD`, raise `versionCode` in `android/app/build.gradle`, and run `./gradlew assembleRelease` there. Keep the signing key out of the project, and keep it safe: a phone only takes an update signed with the same one.
 
+### The Android app that needs nothing else
+
+`android/phone` is a second app, "TalkVerse Phone". It has the whole program inside, so there is no computer, Vercel or database behind it. Chats stay on the phone, and API keys are put in there once and kept encrypted by Android. Replies, voices and pictures still come from the online services. Both apps can be on one phone, and they do not share chats by themselves:
+
+- **Settings, Backup** makes one ZIP file with everything except the keys, and puts such a file together with what is there. The copy on a computer and the online one have the same page.
+- **Settings, GitHub** syncs with the same private repository as your computer. A phone has no Git sign-in, so it asks once for a token that only opens that repository.
+
+Android pauses an app some time after you leave it. Until then new messages show as notifications.
+
+To make the app file, run `android/wheels/build.sh` (it builds the four Python packages that have no Android version on PyPI, and needs the Android NDK, Rust, cmake, ninja, uv and Python 3.13), then `./gradlew :phone:assembleRelease` in `android/`, with the same variables as above. For the simulator, run `build.sh x86_64` and add `-Pkinds=x86_64`. After a change in `uv.lock`, bring `android/phone/requirements.txt` up to date too. The app's own address, port 18420, must never change, because the phone keeps the chats under it.
+
 ## Or work from a copy of the project
 
 ```powershell

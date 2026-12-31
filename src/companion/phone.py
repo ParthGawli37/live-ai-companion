@@ -75,15 +75,16 @@ def phone_routes() -> APIRouter:
 def wifi_addresses() -> list[str]:
     """This phone's addresses on Wi-Fi, also when the Wi-Fi is its own hotspot. Not the ones of
     mobile data."""
-    # There is a way to Java only inside the app. Python cannot walk through an Enumeration itself.
+    # There is a way to Java only inside the app. Of what Java gives, Python can only walk through
+    # an array.
     from java.net import NetworkInterface
     from java.util import Collections
 
     found = []
-    for way in Collections.list(NetworkInterface.getNetworkInterfaces()):
+    for way in Collections.list(NetworkInterface.getNetworkInterfaces()).toArray():
         name = str(way.getName())
         if name.startswith(WIFI) and way.isUp():
-            for address in Collections.list(way.getInetAddresses()):
+            for address in Collections.list(way.getInetAddresses()).toArray():
                 found.append((name, str(address.getHostAddress())))
     best = lambda one: next(i for i, kind in enumerate(WIFI) if one[0].startswith(kind))  # noqa: E731
     return [address for _, address in sorted(found, key=best)]

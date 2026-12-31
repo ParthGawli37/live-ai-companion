@@ -28,7 +28,7 @@ from companion.config import find_places, load
 from companion.github import GitHub, github_routes
 from companion.github_phone import TOKEN, PhoneCopy, token_routes
 from companion.server import create_app
-from companion.wifi import Host, host_routes
+from companion.wifi import Host, host_routes, own_addresses
 
 # The page's storage belongs to this address, port included. Changing it would lose every chat.
 PORT = 18420
@@ -91,12 +91,21 @@ def wifi_addresses() -> list[str]:
     return [address for _, address in sorted(found, key=best)]
 
 
+def home_addresses() -> list[str]:
+    try:
+        found = wifi_addresses()
+    except Exception:  # whatever Java says, the usual way still finds it on ordinary Wi-Fi
+        log.exception("Could not ask Android for its Wi-Fi address")
+        found = []
+    return found or own_addresses()
+
+
 def make_app(
     folder: Path,
     password: str,
     keys: MutableMapping[str, str],
     keep_key: Callable[[str, str | None], bool],
-    addresses: Callable[[], list[str]] = wifi_addresses,
+    addresses: Callable[[], list[str]] = home_addresses,
 ) -> FastAPI:
     """`folder` is the app's private one. `keep_key` saves a key in the phone's protected place."""
     places = find_places(Path(__file__).resolve().parent, folder)

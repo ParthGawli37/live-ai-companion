@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
-from companion import wifi
+from companion import phone, wifi
 from companion.wifi import Find, Host, Visitor, _sign
 
 SECRET, OTHER = "ab" * 32, "cd" * 32
@@ -141,3 +141,10 @@ def test_no_wifi_is_said_plainly(tmp_path):
     host = Host(tmp_path / "shelves", lambda: ["100.70.1.2", "8.8.8.8"])
     with pytest.raises(HTTPException, match="not on Wi-Fi"):
         asyncio.run(host.open(SECRET))
+
+
+def test_the_phone_still_finds_its_address_when_java_does_not_help(monkeypatch):
+    monkeypatch.setattr(phone, "own_addresses", lambda: ["192.168.1.9"])
+    assert phone.home_addresses() == ["192.168.1.9"]  # there is no Java here at all
+    monkeypatch.setattr(phone, "wifi_addresses", lambda: ["192.168.43.1"])
+    assert phone.home_addresses() == ["192.168.43.1"]

@@ -8,6 +8,10 @@ test("a line marked [voice] becomes a voice message", () => {
   assert.equal(takeVoice("[Voice]: hi"), "hi");
   assert.equal(takeVoice("[voice]"), "");
   assert.equal(takeVoice("my [voice] is gone"), null);
+  for (const mark of ["(voice)", "(Voice message):", "[voice note]", "*voice*", "🎤 [voice]"]) assert.equal(takeVoice(`${mark} hi`), "hi");
+  assert.equal(takeVoice("[voice, excited] hi"), "[excited] hi");
+  assert.equal(takeVoice("[voice][angry] hi"), "[angry] hi");
+  assert.equal(takeVoice("voice is gone"), null);
 });
 
 test("the model reads voice messages as marked transcripts", () => {

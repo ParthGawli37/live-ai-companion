@@ -29,7 +29,7 @@ from companion.personalities import (
     read_all,
 )
 from companion.router import Router, recent
-from companion.server import create_app
+from companion.server import build, create_app, is_older
 from companion.status import read_posts, status_messages
 
 ROOT = Path(__file__).parents[1]
@@ -681,9 +681,12 @@ def test_statuses_take_one_request_and_their_author_remembers_them():
         posts = client.post("/api/status", json={"posters": posters}).json()["posts"]
         chat = {"messages": HI, "personality": "musk", "posted": ["lol"], "your_name": "Dana\nX"}
         client.post("/api/chat", json=chat)
+        asked = [{"role": "user", "content": "what is your status about?"}]
+        client.post("/api/chat", json=chat | {"messages": asked})
     assert posts == [{"by": "musk", "text": "lol"}, {"by": "sheldon", "text": "No."}]
-    assert len(sent) == 2
-    assert 'Your status updates showing now, which they can see: "lol"' in sent[1]
+    assert len(sent) == 3
+    assert "status update" not in sent[1]  # or they keep bringing it up
+    assert 'Your status updates showing now, which they can see: "lol"' in sent[2]
     assert "called Dana X." in sent[1]
 
 
@@ -858,3 +861,21 @@ def test_stylesheets_do_not_restyle_each_others_parts():
                     if re.fullmatch(r"\s*\.[\w-]+\s*", part):
                         owners.setdefault(part.strip(), set()).add(sheet.name)
     assert {part: who for part, who in owners.items() if len(who) > 1} == {}
+
+
+def test_the_page_knows_its_version_and_the_newest_one():
+    app = create_app(Settings((route("a"),), "shared"), ENV, (ROOT / "personalities",))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        version = client.get("/api/version").json()["version"]
+        assert version == build()
+        assert f'<meta name="version" content="{version}">' in client.get("/").text
+
+
+def test_an_older_server_is_noticed(monkeypatch):
+    def running(answer):
+        monkeypatch.setattr("companion.server.httpx.get", lambda *_, **__: answer)
+        return is_older("http://127.0.0.1:8420")
+
+    assert not running(httpx.Response(200, json={"version": build()}))
+    assert running(httpx.Response(200, json={"version": "other"}))
+    assert running(httpx.Response(404, json={"detail": "Not Found"}))  # from before this check

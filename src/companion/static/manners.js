@@ -7,13 +7,21 @@ import { BARE } from "./bonds.js";
 
 // Models sometimes write their instructions into the text: "i was about to... [voice] think", or a
 // lone "bold" after the last sentence. Sounds such as [laughs] belong in voice messages only.
-const NOISE = /(?<![\p{L}\p{N}\])])\[\/?(?:(?:is |still )?(?:typing|recording)|voice(?: ?(?:message|note))?|text(?:ing)?|typed|message|bold|italics?|caps|emoji|pauses?|beat|react\b[^\]\n]*)(?:\.{3}|…)?\](?!\():?/giu;
+const NOISE = /(?<![\p{L}\p{N}\])])\[\/?(?:(?:is |still )?(?:typing|recording)|voice(?: ?(?:message|note))?|text(?:ing)?|typed?|types|message|bold|italics?|caps|emoji|pauses?|beat|react\b[^\]\n]*)(?:\.{3}|…)?\](?!\():?/giu;
 const SOUND = /(?<![\p{L}\p{N}\])])\[(?:\p{L}+ ){0,2}(?:laugh|chuckl|giggl|sigh|gasp|whisper|snort|groan|cough|sniff|yawn|hum|clears|scoff|happ|excit|thrill|sad|angry|annoy|irritat|furious|nervous|tender|gentl|soft|quiet|teas|playful|sarcas|worried|tired|proud|surpris|shock|calm|warm|serious)\p{L}*(?:,? \p{L}+){0,3}\](?!\()/giu;
 const LONE = /(?<=[.!…"”)]|\p{Extended_Pictographic}\uFE0F?)\s+[*_]*(?:bold|italics?)[*_]*$/u;
 
+// The same in round brackets or stars. Fewer words, because people write "(text)" and "*bold*" themselves.
+const ROUND = /(?<![\p{L}\p{N}\])])(?:\(\/?(?:(?:is |still )?typing|types?|typed|texting|(?:is )?recording|voice(?: ?(?:message|note))?|text message|status)(?:\.{3}|…)?\)|\*(?:is |still )?(?:typing|recording|voice(?: ?(?:message|note)))(?:\.{3}|…)?\*):?/giu;
+
+// Such a mark between a name and what they say: "Tony (voice): hi".
+const NAMED = /^([\s*_]*\p{L}[^:\n()[\]]{0,58}?)\s*[([](voice(?: ?(?:message|note))?|(?:is )?typing|types?|typed|text(?:ing)?|recording|status)(?:\.{3}|…)?[)\]]([*_]*:[*_]*)\s*/iu;
+export const afterName = (line) =>
+  line.replace(NAMED, (_, name, mark, colon) => `${name}${colon} ${/^voice/i.test(mark) ? "[voice] " : ""}`);
+
 // A status update of their own at the end of a chat message, and what is left of a mark that was taken
 // out of the middle of one, such as "(status: )" and "* *".
-const POSTED = /[*_]*\(\s*status(?: update)?\s*:[^()\n]*\)[*_]*/giu;
+const POSTED = /[*_]*(?:\(\s*status(?: update)?\s*:[^()\n]*\)|\[\s*(?:new |my )?status(?: update)?\b[^\]\n]*\](?!\())[*_]*|^[ \t*_>]*(?:new |my |📸 ?|📢 ?)?status update[*_ ]*:[^\n]*$/gimu;
 const HOLLOW = /(?<![\p{L}\p{N}*_])([*_]{1,3})[^\S\n]*\1(?![\p{L}\p{N}*_])/gu;
 
 export function tidy(text, { voice = false } = {}) {
@@ -23,6 +31,7 @@ export function tidy(text, { voice = false } = {}) {
     .filter((line) => !BARE.test(line))
     .join("\n")
     .replace(NOISE, " ")
+    .replace(ROUND, " ")
     .replace(POSTED, " ");
   if (!voice) clean = clean.replace(SOUND, " ");
   if (clean !== text) clean = clean.replace(HOLLOW, " ");

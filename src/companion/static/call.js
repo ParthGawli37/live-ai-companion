@@ -3,6 +3,7 @@ import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
 import { el } from "./format.js";
+import { tidy } from "./manners.js";
 import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, spoken, takeSentences, withFeeling } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
@@ -394,8 +395,9 @@ class Call {
     const turns = chat.turns();
     const say = (sentence) => {
       const turn = turns ? turns.take(sentence) : { by: this.members[0].id, text: sentence };
-      if (!turn?.text) return;
-      const { by, text } = turn;
+      const text = tidy(turn?.text, { voice: true });
+      if (!text) return;
+      const { by } = turn;
       if (!captions(text)) return void (feelings[by] = withFeeling(text, feelings[by])[1]);
       const [acted, feeling] = withFeeling(text, feelings[by]);
       feelings[by] = feeling;

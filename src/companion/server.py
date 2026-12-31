@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
+import re
 import sys
 import threading
 import webbrowser
-from collections.abc import AsyncIterator, Callable, MutableMapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, MutableMapping, Sequence
 from contextlib import aclosing, asynccontextmanager
+from functools import cache
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
@@ -19,7 +22,7 @@ import httpx
 import uvicorn
 from dotenv import dotenv_values
 from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -91,11 +94,26 @@ GROUP_NUDGES = {
 }
 
 
+@cache
+def build() -> str:
+    """The version of the code that is running: the same files give the same name."""
+    found = hashlib.sha256()
+    for path in sorted(STATIC.parent.rglob("*")):
+        if path.suffix in (".py", ".js", ".css", ".html") and path.is_file():
+            found.update(path.name.encode() + path.read_bytes())
+    return found.hexdigest()[:12]
+
+
 class Pages(StaticFiles):
     """Has the browser check for a newer page each time, so updates show up at once."""
 
-    def file_response(self, *args, **kwargs) -> Response:
-        response = super().file_response(*args, **kwargs)
+    def file_response(self, full_path, *args, **kwargs) -> Response:
+        if Path(full_path).name == "index.html":
+            # The page knows its own version, so it can tell when there is a newer one (newest.js).
+            page = Path(full_path).read_text(encoding="utf-8")
+            page = page.replace('name="version" content=""', f'name="version" content="{build()}"')
+            return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+        response = super().file_response(full_path, *args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
         return response
 
@@ -351,7 +369,7 @@ def create_app(
                 reminder = DEBATE_ALONE if wants_debate(messages) else HELP_REMINDER
                 messages.append({"role": "user", "content": reminder})
             system = person.prompt(rules, texting=not request.call) if person else rules
-            if request.posted and person:
+            if request.posted and person and speaks_of_status(messages):
                 extra.append(
                     "Your status updates showing now, which they can see: "
                     + " / ".join(f'"{post}"' for post in request.posted)
@@ -420,8 +438,29 @@ def create_app(
     app.include_router(reward_routes(router, lambda: read_all(folders)[0], folders))
     app.include_router(meeting_routes(router, lambda: read_all(folders)[0]))
     app.include_router(status_routes(router, lambda: read_all(folders)[0], library))
+
+    @app.get("/api/version")
+    def running() -> dict[str, str]:
+        return {"version": build()}
+
     app.mount("/", Pages(directory=STATIC, html=True))
     return app
+
+
+def speaks_of_status(messages: Sequence[Mapping[str, str]]) -> bool:
+    """Whether the person brought up a status update lately. Told about their updates each time,
+    the models keep coming back to them."""
+    said = [m["content"] for m in messages if m["role"] == "user"][-3:]
+    about = re.compile(r"\b(?:status|stories|your (?:story|post)|you posted)\b", re.I)
+    return any(about.search(text) for text in said)
+
+
+def is_older(url: str) -> bool:
+    """Whether a TalkVerse that is already running has other code than this one."""
+    try:
+        return httpx.get(f"{url}/api/version", timeout=2).json().get("version") != build()
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return True
 
 
 def already_running(url: str) -> bool:
@@ -467,6 +506,11 @@ def main() -> None:
     if listening(port):
         if not already_running(url):
             sys.exit(f"Another program is using port {port}. Set COMPANION_PORT to a free one.")
+        if is_older(url):
+            sys.exit(
+                f"An older {NAME} is still running. Close its window, or press Ctrl+C in it, "
+                "then start this again to get the newest version."
+            )
         print(f"{NAME} is already running at {url}")
         if show:
             webbrowser.open(url)

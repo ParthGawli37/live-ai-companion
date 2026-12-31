@@ -1,5 +1,7 @@
 // Works out who is speaking in a reply that one model wrote for a whole group.
 
+import { afterName } from "./manners.js";
+
 const PREFIX = /^[\s*_[]*([^:\n]{1,60}?)[\s*_\]]*:[*_]*\s*/;
 const ARROW = /\s*(?:->|>|→)\s*/;
 const MARKS = /^[\s*_[@]+|[\s*_\]]+$/g;
@@ -25,14 +27,15 @@ export class Turns {
 
   // Whether a line starts with the name of someone.
   starts(line) {
-    const name = (line.match(PREFIX)?.[1] ?? "").split(ARROW)[0].replace(MARKS, "");
+    const name = (afterName(line).match(PREFIX)?.[1] ?? "").split(ARROW)[0].replace(MARKS, "");
     return this.#ids.has(name.toLowerCase()) || THE_PERSON.test(name);
   }
 
   // Returns { by, to, text }, or null for a line nobody in the group should say. `to` is who the
   // line answers: an id, or "you" for the person. A line without a name belongs to whoever spoke
   // last.
-  take(line) {
+  take(written) {
+    const line = afterName(written);
     const match = line.match(PREFIX);
     const [name = "", target = ""] = (match?.[1] ?? "").split(ARROW).map((part) => part.replace(MARKS, ""));
     const id = this.#ids.get(name.toLowerCase());

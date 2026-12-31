@@ -22,4 +22,5 @@ await import("./move.js");
 await import("./backup.js");
 if (!online) await import("./wifi.js");
 await import("./github.js");
+await import("./newest.js");
 if (online) keepInSync();

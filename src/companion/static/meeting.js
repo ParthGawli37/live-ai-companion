@@ -152,7 +152,7 @@ export async function goOn(id) {
         ),
         said: said(id),
       });
-      const voice = session.aloud && !app.isLocal() && (await app.voice(turn.text, step.by, run.controller.signal));
+      const voice = session.aloud && !app.isLocal() && (await app.voice(tidy(turn.text, { voice: true }), step.by, run.controller.signal));
       await sleep(Math.max(0, free - Date.now()));
       await whenYouAreReady(id, run);
       if (run.stopped) break;

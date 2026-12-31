@@ -11,14 +11,15 @@ import { makeZip, readZip } from "./zip.js";
 const $ = (id) => document.getElementById(id);
 
 const file = (name) => `/api/backup/file?name=${encodeURIComponent(name)}`;
-const VOICES = "personalities/_voices.json";
+export const VOICES = "personalities/_voices.json";
 let missing = 0;
 const online = document.documentElement.dataset.online; // its keys never leave the server
 
-async function* folderFiles() {
-  const names = await fetch("/api/backup").then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error())));
+// `wanted` picks the files by name, for sharing only some of it over Wi-Fi.
+export async function* folderFiles(say = (words) => ($("backup-hint").textContent = words), wanted = () => true) {
+  const names = (await fetch("/api/backup").then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error())))).filter(wanted);
   for (const [at, name] of names.entries()) {
-    $("backup-hint").textContent = `Collecting contacts and pictures, ${at + 1} of ${names.length}...`;
+    say(`Collecting contacts and pictures, ${at + 1} of ${names.length}...`);
     const answer = await fetch(file(name)).catch(() => null);
     if (answer?.ok) yield [name, await answer.blob()];
     else missing += 1;
@@ -39,14 +40,18 @@ const day = () => {
   return `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, "0")}-${`${now.getDate()}`.padStart(2, "0")}`;
 };
 
+export async function readKeys() {
+  const answer = await fetch("/api/setup-keys/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
+  if (!answer?.ok) throw new Error("The keys could not be read, so nothing was made. Try again.");
+  return (await answer.json()).keys;
+}
+
 // Only the keys, locked, and who has which voice.
 async function makeSetup() {
   const [password, again] = [$("setup-password"), $("setup-again")];
   if (password.value.length < SHORTEST) throw new Error(`The password needs at least ${SHORTEST} characters.`);
   if (password.value !== again.value) throw new Error("The two passwords are not the same.");
-  const answer = await fetch("/api/setup-keys/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
-  if (!answer?.ok) throw new Error("The keys could not be read, so no file was made. Try again.");
-  const { keys } = await answer.json();
+  const keys = await readKeys();
   if (!Object.keys(keys).length) throw new Error("There are no keys here yet. Put them in under Replies, Voices and Pictures first.");
   const voices = await fetch(file(VOICES)).catch(() => null);
   const empty = { getItem: () => null };
@@ -112,7 +117,7 @@ function askKeys(locked) {
   });
 }
 
-async function bringKeys(keys) {
+export async function bringKeys(keys) {
   const answer = await fetch("/api/setup-keys", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys }) }).catch(() => null);
   if (!answer?.ok) return "The API keys could not be stored, so put those in yourself.";
   const { added, kept, failed } = await answer.json();
@@ -136,6 +141,14 @@ async function bringIn(chosen) {
 
   const keys = found.keys && !online ? await askKeys(found.keys) : null;
 
+  const lost = await putTogether(found, say);
+  const aboutKeys = keys ? await bringKeys(keys) : "API keys were not brought in, so put those in under Replies, Voices and Pictures if they are missing.";
+  sessionStorage.setItem("backup-done", `${setup ? "The setup is in." : "The backup is in."} ${lost}${aboutKeys}`);
+  location.reload(); // so that new contacts show
+}
+
+// Everything but the keys. Says what could not be brought in, if anything.
+export async function putTogether(found, say) {
   // Contacts first, because a chat without its contact would not show.
   let lost = 0;
   for (const [at, [name, get]] of found.folder.entries()) {
@@ -146,11 +159,9 @@ async function bringIn(chosen) {
   say("Bringing in voice messages and files...");
   await putSounds(found.sounds.map(([id, get]) => [id, async () => new Blob([await get()], { type: found.types[id] ?? "audio/webm" })]));
   await putFiles(found.shared);
-  const aboutKeys = keys ? await bringKeys(keys) : "API keys were not brought in, so put those in under Replies, Voices and Pictures if they are missing.";
   say("Bringing in your chats...");
   await takeHere(() => together(localStorage, found.saved));
-  sessionStorage.setItem("backup-done", `${setup ? "The setup is in." : "The backup is in."} ${lost ? `${lost} contacts or pictures could not be brought in. ` : ""}${aboutKeys}`);
-  location.reload(); // so that new contacts show
+  return lost ? `${lost} contacts or pictures could not be brought in. ` : "";
 }
 
 function drawLast() {

@@ -75,6 +75,8 @@ The files are described at the top of `src/companion/github.py`.
 - **Settings, Backup** makes one ZIP file with everything except the keys, and puts such a file together with what is there. The copy on a computer and the online one have the same page.
 - **Settings, GitHub** syncs with the same private repository as your computer. A phone has no Git sign-in, so it asks once for a token that only opens that repository.
 
+- **Settings, Share over Wi-Fi** sends contacts, pictures, voices, keys and chats between the phone and the copy on your computer (`talk --here`), in both directions, while that page is open on both. The first time you type a code from the phone on the computer. Everything is locked with a key made from that code, and only the phone and that computer have it. Nothing is deleted on either side. Some public and guest networks keep devices apart, and then the phone is not found.
+
 Android pauses an app some time after you leave it. Until then new messages show as notifications.
 
 To make the app file, run `android/wheels/build.sh` (it builds the four Python packages that have no Android version on PyPI, and needs the Android NDK, Rust, cmake, ninja, uv and Python 3.13), then `./gradlew :phone:assembleRelease` in `android/`, with the same variables as above. For the simulator, run `build.sh x86_64` and add `-Pkinds=x86_64`. After a change in `uv.lock`, bring `android/phone/requirements.txt` up to date too. The app's own address, port 18420, must never change, because the phone keeps the chats under it.

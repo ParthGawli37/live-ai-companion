@@ -27,6 +27,8 @@
   <link rel="modulepreload" href="sync.js">
   <link rel="modulepreload" href="backup.js">
   <link rel="modulepreload" href="backup-file.js">
+  <link rel="modulepreload" href="wifi.js">
+  <link rel="modulepreload" href="wifi-lock.js">
   <link rel="modulepreload" href="locked.js">
   <link rel="modulepreload" href="zip.js">
   <link rel="modulepreload" href="in-app.js">
@@ -282,6 +284,7 @@
         <button type="button" class="item" data-go="pictures"><svg aria-hidden="true"><use href="#i-picture"/></svg><strong>Pictures</strong><span>Let them make pictures, free key</span></button>
         <button type="button" class="item" data-go="phone"><svg aria-hidden="true"><use href="#i-mobile"/></svg><strong>Use on your phone</strong><span data-online-text="Add it to your home screen, sign out">Send everything to your online TalkVerse</span></button>
         <button type="button" class="item" data-go="backup"><svg aria-hidden="true"><use href="#i-save"/></svg><strong>Backup</strong><span>Save everything in one file, or bring it in</span></button>
+        <button type="button" class="item only-here" data-go="wifi"><svg aria-hidden="true"><use href="#i-share"/></svg><strong>Share over Wi-Fi</strong><span data-phone-text="Contacts, pictures, voices and chats, to or from your computer">Contacts, pictures, voices and chats, to or from your phone</span></button>
         <button type="button" class="item" data-go="github"><svg aria-hidden="true"><use href="#i-refresh"/></svg><strong>GitHub</strong><span>Sync your chats, share your contacts</span></button>
         <button type="button" class="item" data-go="privacy"><svg aria-hidden="true"><use href="#i-lock"/></svg><strong>Privacy</strong><span>Where chats are kept, deleted contacts</span></button>
         <button type="button" class="item" data-go="chat-settings"><svg aria-hidden="true"><use href="#i-chat"/></svg><strong>Chats</strong><span>Theme, wallpaper, texting first</span></button>
@@ -414,6 +417,44 @@
           <p id="backup-unlock-hint" role="status"></p>
         </form>
         <p id="backup-hint" role="status"></p>
+      </div>
+    </section>
+
+    <section id="wifi" class="panel" aria-labelledby="wifi-title" hidden>
+      <header><button type="button" class="icon" data-back aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="wifi-title">Share over Wi-Fi</h1></header>
+      <div class="scroll page">
+        <p data-phone-text="Send contacts, pictures, voices, keys and chats to TalkVerse on your computer, or get them from there. Both need to be on the same Wi-Fi.">Send contacts, pictures, voices, keys and chats to the TalkVerse Phone app, or get them from there. Both need to be on the same Wi-Fi.</p>
+        <p id="wifi-state" role="status"></p>
+        <div id="wifi-show" hidden>
+          <ol>
+            <li>On your computer, start TalkVerse with <strong>talk --here</strong>.</li>
+            <li>Open <strong>Settings, Share over Wi-Fi</strong> there.</li>
+            <li>Type this code there. You only do this once.</li>
+          </ol>
+          <output id="wifi-code"></output>
+          <p>Keep this page open. Don't show the code to anyone.</p>
+        </div>
+        <form id="wifi-pair" class="fields" hidden>
+          <ol>
+            <li>Open <strong>TalkVerse Phone</strong> on your phone.</li>
+            <li>Open <strong>Settings, Share over Wi-Fi</strong> there and keep that page open.</li>
+            <li>Type the code it shows. You only do this once.</li>
+          </ol>
+          <label>Code from your phone<input id="wifi-typed" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKMN-PQRS" required></label>
+          <div class="buttons"><button type="submit" class="main">Connect</button></div>
+        </form>
+        <form id="wifi-send" hidden>
+          <h2 data-phone-text="Send to your computer">Send to your phone</h2>
+          <label class="switch"><span><strong>Contacts</strong><small>People you added or changed, with their pictures</small></span><input type="checkbox" value="contacts" checked></label>
+          <label class="switch"><span><strong>Pictures</strong><small>The saved pictures of your contacts</small></span><input type="checkbox" value="pictures" checked></label>
+          <label class="switch"><span><strong>Voices and keys</strong><small>Which voice everyone has, and your AI, voice and picture keys</small></span><input type="checkbox" value="setup" checked></label>
+          <label class="switch"><span><strong>Chats</strong><small>Chats, groups, voice messages, files, levels and settings</small></span><input type="checkbox" value="chats" checked></label>
+          <p>It is put together with what is there. Nothing there is deleted.</p>
+          <div class="buttons"><button type="submit" class="main" data-phone-text="Send to the computer">Send to the phone</button></div>
+          <p data-phone-text="To get things from your computer, press Send on the computer.">To get things from your phone, press Send on the phone.</p>
+        </form>
+        <p id="wifi-hint" role="status"></p>
+        <div class="buttons"><button id="wifi-again" type="button" class="plain" hidden>Try again</button><button id="wifi-new" type="button" class="plain" hidden data-phone-text="Pair another computer">Pair another phone</button></div>
       </div>
     </section>
 

@@ -28,10 +28,12 @@ from companion.config import find_places, load
 from companion.github import GitHub, github_routes
 from companion.github_phone import TOKEN, PhoneCopy, token_routes
 from companion.server import create_app
+from companion.wifi import Host, host_routes
 
 # The page's storage belongs to this address, port included. Changing it would lose every chat.
 PORT = 18420
 COOKIE = "talkverse-app"
+WIFI = ("wlan", "swlan", "ap", "softap", "eth", "rndis")  # how Android names them, best first
 
 log = logging.getLogger(__name__)
 
@@ -70,11 +72,31 @@ def phone_routes() -> APIRouter:
     return api
 
 
+def wifi_addresses() -> list[str]:
+    """This phone's addresses on Wi-Fi, also when the Wi-Fi is its own hotspot. Not the ones of
+    mobile data."""
+    from java.net import NetworkInterface  # there is a way to Java only inside the app
+
+    found = []
+    ways = NetworkInterface.getNetworkInterfaces()
+    while ways and ways.hasMoreElements():
+        way = ways.nextElement()
+        name = str(way.getName())
+        if not name.startswith(WIFI) or not way.isUp():
+            continue
+        each = way.getInetAddresses()
+        while each.hasMoreElements():
+            found.append((name, str(each.nextElement().getHostAddress())))
+    best = lambda one: next(i for i, kind in enumerate(WIFI) if one[0].startswith(kind))  # noqa: E731
+    return [address for _, address in sorted(found, key=best)]
+
+
 def make_app(
     folder: Path,
     password: str,
     keys: MutableMapping[str, str],
     keep_key: Callable[[str, str | None], bool],
+    addresses: Callable[[], list[str]] = wifi_addresses,
 ) -> FastAPI:
     """`folder` is the app's private one. `keep_key` saves a key in the phone's protected place."""
     places = find_places(Path(__file__).resolve().parent, folder)
@@ -86,6 +108,7 @@ def make_app(
         keys,
         copy=lambda place: PhoneCopy(place, lambda: keys.get(TOKEN, "")),
     )
+    host = Host(folder / "wifi-shelves", addresses)
     app = create_app(
         settings,
         keys,
@@ -93,7 +116,12 @@ def make_app(
         "app",
         picture_source="app",
         keep_key=keep_key,
-        extra=[phone_routes(), token_routes(keys, keep_key), github_routes(github)],
+        extra=[
+            phone_routes(),
+            token_routes(keys, keep_key),
+            github_routes(github),
+            host_routes(host),
+        ],
         hosts=("127.0.0.1",),
         setup_file=True,
     )

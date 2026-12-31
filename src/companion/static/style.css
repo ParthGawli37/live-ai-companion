@@ -717,6 +717,13 @@ html:not([data-phone]) .in-phone { display: none; }
 #github .page { grid-template-columns: minmax(0, 1fr); }
 /* The copy on GitHub is made with the Git of a computer, which the online one does not have. */
 [data-online] [data-go="github"], [data-online] .only-here { display: none; }
+#wifi .page { grid-template-columns: minmax(0, 1fr); }
+#wifi .buttons { justify-content: flex-start; }
+#wifi ol { display: grid; gap: 0.4rem; margin: 0; padding-left: 1.3rem; }
+#wifi form { display: grid; gap: 0.9rem; }
+#wifi [hidden] { display: none; }
+#wifi-code { display: block; margin-block: 1rem; font: 600 1.45rem/1.5 ui-monospace, monospace; letter-spacing: 0.04em; user-select: all; }
+#wifi-typed { font-family: ui-monospace, monospace; text-transform: uppercase; }
 #public-list { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; }
 #public-list label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; font-weight: normal; }
 #public-list small { display: block; opacity: .75; }

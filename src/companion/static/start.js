@@ -20,5 +20,6 @@ await import("./call.js");
 await import("./phone.js");
 await import("./move.js");
 await import("./backup.js");
+if (!online) await import("./wifi.js");
 await import("./github.js");
 if (online) keepInSync();

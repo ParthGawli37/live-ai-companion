@@ -57,6 +57,7 @@ from companion.setup_file import setup_routes
 from companion.sharing import SharedFile, documents_prompt, share_routes, sharing_prompt
 from companion.status import Post, status_routes
 from companion.voice_files import VoiceFiles, voice_file_routes
+from companion.wifi import Visitor, visitor_routes
 
 STATIC = Path(__file__).parent / "static"
 
@@ -498,7 +499,11 @@ def main() -> None:
                 sources.get("Fish Audio"),
                 picture_source=sources.get("Cloudflare"),
                 key_sources=sources,
-                extra=[move_routes(mover), github_routes(GitHub(places.personalities, keys))],
+                extra=[
+                    move_routes(mover),
+                    github_routes(GitHub(places.personalities, keys)),
+                    visitor_routes(Visitor()),
+                ],
                 setup_file=True,
             ),
             host="127.0.0.1",

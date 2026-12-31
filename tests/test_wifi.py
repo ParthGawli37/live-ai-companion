@@ -129,7 +129,10 @@ def test_the_computer_finds_its_way_back_and_notices_when_the_phone_leaves(tmp_p
 
 def test_the_whole_home_is_asked_when_the_phone_has_another_address(tmp_path, port):
     async def act(host, visitor):
-        assert await visitor.find(Find(secret=SECRET, address="192.168.77.5")) == "127.0.0.1"
+        elsewhere = {"secret": SECRET, "address": "192.168.77.5"}
+        with pytest.raises(HTTPException):
+            await visitor.find(Find(**elsewhere, wide=False))
+        assert await visitor.find(Find(**elsewhere)) == "127.0.0.1"
 
     both(tmp_path, port, act)
 

@@ -339,6 +339,7 @@ class Find(BaseModel):
     # The last two numbers of its address, which are in the code.
     end: Annotated[str, Field(pattern=r"^[0-9]{1,3}\.[0-9]{1,3}$")] | None = None
     address: Annotated[str, Field(max_length=15)] = ""  # where it was the last time
+    wide: bool = True  # ask everything close by too, which takes several seconds
 
 
 class Visitor:
@@ -380,7 +381,7 @@ class Visitor:
         first = [a for a in first if at_home(a)]
         # The phone may have another address today, so everything close by is asked.
         homes = list(dict.fromkeys(a.rsplit(".", 1)[0] for a in (*near, *last)))
-        rest = [f"{home}.{n}" for home in homes for n in range(1, 255)]
+        rest = [f"{home}.{n}" for home in homes for n in range(1, 255) if wish.wide]
         for some in (first, [a for a in rest if a not in first and a not in near]):
             if found := await self._first(some, wish.secret):
                 return found

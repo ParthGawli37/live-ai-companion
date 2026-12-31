@@ -20,7 +20,7 @@ const phone = Boolean(document.documentElement.dataset.phone);
 const [mine, theirs] = phone ? ["phone", "computer"] : ["computer", "phone"]; // the two shelves
 const other = phone ? "computer" : "phone";
 const LOOK = 2000;
-const REST = 10_000; // after not finding the phone, which asks everything on the Wi-Fi
+const WIDE = 8; // every so many looks, everything on the Wi-Fi is asked for the phone, not only its last address
 
 const store = openStore("wifi", ["pair"]);
 let pair = null; // { secret, lock, address }
@@ -29,6 +29,7 @@ let connected = false;
 let busy = false;
 let sent = ""; // the id of what the other side has yet to take
 let failed = ""; // the id of what could not be taken in
+let looks = 0; // for the phone without finding it
 let round = 0; // goes up when the page is opened, so that an older look stops
 
 const say = (words) => ($("wifi-hint").textContent = words);
@@ -76,7 +77,8 @@ async function openPhone() {
 
 async function openComputer(end) {
   draw("Looking for your phone...");
-  const { address } = await askFor("POST", "/find", { secret: pair.secret, address: pair.address, ...(end && { end }) });
+  const { address } = await askFor("POST", "/find", { secret: pair.secret, address: pair.address, wide: Boolean(end) || (looks += 1) % WIDE === 2, ...(end && { end }) });
+  looks = 0;
   pair.address = address;
   await keep();
   connected = true;
@@ -90,13 +92,11 @@ async function look(turn) {
       connected = false;
       return;
     }
-    let wait = LOOK;
     if (pair && !busy) await once().catch((error) => {
-      if (!phone && !connected) wait = REST;
       connected = false;
       draw(error.message);
     });
-    await new Promise((done) => setTimeout(done, wait));
+    await new Promise((done) => setTimeout(done, LOOK));
   }
 }
 

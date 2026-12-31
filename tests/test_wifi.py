@@ -148,3 +148,5 @@ def test_the_phone_still_finds_its_address_when_java_does_not_help(monkeypatch):
     assert phone.home_addresses() == ["192.168.1.9"]  # there is no Java here at all
     monkeypatch.setattr(phone, "wifi_addresses", lambda: ["192.168.43.1"])
     assert phone.home_addresses() == ["192.168.43.1"]
+    monkeypatch.setattr(phone, "wifi_addresses", list)
+    assert phone.home_addresses() == []  # no Wi-Fi, and mobile data does not count

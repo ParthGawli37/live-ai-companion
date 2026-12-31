@@ -75,29 +75,26 @@ def phone_routes() -> APIRouter:
 def wifi_addresses() -> list[str]:
     """This phone's addresses on Wi-Fi, also when the Wi-Fi is its own hotspot. Not the ones of
     mobile data."""
-    from java.net import NetworkInterface  # there is a way to Java only inside the app
+    # There is a way to Java only inside the app. Python cannot walk through an Enumeration itself.
+    from java.net import NetworkInterface
+    from java.util import Collections
 
     found = []
-    ways = NetworkInterface.getNetworkInterfaces()
-    while ways and ways.hasMoreElements():
-        way = ways.nextElement()
+    for way in Collections.list(NetworkInterface.getNetworkInterfaces()):
         name = str(way.getName())
-        if not name.startswith(WIFI) or not way.isUp():
-            continue
-        each = way.getInetAddresses()
-        while each.hasMoreElements():
-            found.append((name, str(each.nextElement().getHostAddress())))
+        if name.startswith(WIFI) and way.isUp():
+            for address in Collections.list(way.getInetAddresses()):
+                found.append((name, str(address.getHostAddress())))
     best = lambda one: next(i for i, kind in enumerate(WIFI) if one[0].startswith(kind))  # noqa: E731
     return [address for _, address in sorted(found, key=best)]
 
 
 def home_addresses() -> list[str]:
     try:
-        found = wifi_addresses()
+        return wifi_addresses()
     except Exception:  # whatever Java says, the usual way still finds it on ordinary Wi-Fi
         log.exception("Could not ask Android for its Wi-Fi address")
-        found = []
-    return found or own_addresses()
+        return own_addresses()
 
 
 def make_app(

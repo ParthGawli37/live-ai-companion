@@ -44,7 +44,8 @@ export function isNote(line, said = "") {
   if (about[1]) return true;
   if (/\?\W*$/.test(line) || SOMEONE.test(said)) return false;
   const yours = wordsOf(said);
-  return [...wordsOf(line)].filter((word) => yours.has(word)).length >= 2;
+  const enough = /\b(?:told me|said|mentioned|shared)\s+(?:that\s+)?(?:his|her|their|he|she|they)\b/iu.test(line) ? 1 : 2;
+  return [...wordsOf(line)].filter((word) => yours.has(word)).length >= enough;
 }
 
 // Takes the thoughts out of a reply, given line by line.

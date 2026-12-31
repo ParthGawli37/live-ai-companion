@@ -21,4 +21,5 @@ await import("./phone.js");
 await import("./move.js");
 await import("./backup.js");
 await import("./github.js");
+await import("./newest.js");
 if (online) keepInSync();

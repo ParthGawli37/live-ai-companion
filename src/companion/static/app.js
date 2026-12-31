@@ -6,7 +6,7 @@ import { addressOf, cannotSee, documentsIn, fileOf, forgetFiles, isPicture, keep
 import { closeGallery, openGallery, toSave, toShare } from "./gallery.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, sendWaiting, startWaiting, turnPictures, withWaiting } from "./library.js";
-import { CALM_FOR, HELPS_FOR, Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
+import { CALM_FOR, HELPS_FOR, Lists, afterName, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
 import { redrawReactors, showReactors, summary } from "./reactors.js";
 import { ahead } from "./ahead.js";
@@ -22,7 +22,7 @@ import { SHORTCUTS, me, notify, on } from "./settings.js";
 import { draw as drawUpdates, postPicture, postSaved, showing, startStatus, statusFiles, statusPictures } from "./status.js";
 import { Turns } from "./turns.js";
 import { setUpVoices, voiceCard } from "./voices.js";
-import { Recording, complete, forModel, forget, isMissing, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
+import { Recording, complete, forModel, forget, isMissing, isPlaying, length, makeVoice, preview, silence, takeVoice, transcribe, voiceBubble } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const APP = document.title;
@@ -1188,7 +1188,8 @@ async function reply(id, nudge = null) {
     run.typing = by;
     changed(id);
   };
-  async function deliver(line) {
+  async function deliver(written) {
+    const line = afterName(written);
     const turn = turns
       ? turns.take(line)
       : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:(?:\\s+|$)`), "") };
@@ -2165,10 +2166,18 @@ document.addEventListener("visibilitychange", () => {
   if (!editing) keepDraft();
   save();
 });
+const isBusy = () =>
+  Object.values(live).some((run) => run.typing || run.controller || run.staged?.length) || isRunning() || recording || editing ||
+  covered() || making.size || ["person", "group", "profile"].includes(place());
+
+// Whether opening the page again would cut nothing off.
+export const idle = () =>
+  !isBusy() && !completing && !isPlaying() && !inSettings() && !input.value &&
+  !Object.values(chats).some(({ log }) => log?.at(-1)?.role === "user" && Date.now() - log.at(-1).at < 60_000); // about to be answered
+
 // Your other device changed something, and it is about to be put in place. Not in the middle of anything.
 document.addEventListener("before-news", (event) => {
-  const busy = Object.values(live).some((run) => run.typing || run.controller) || isRunning() || recording || editing || covered() || making.size || Object.values(live).some((run) => run.staged?.length);
-  if (busy || ["person", "group", "profile"].includes(place())) return event.preventDefault();
+  if (isBusy()) return event.preventDefault();
   keepDraft();
   save();
 });
@@ -2203,7 +2212,11 @@ function noteOpen() {
   clearTimeout(noting);
   if (!TOUCH.matches) return;
   if (!current) return localStorage.removeItem("open-chat");
-  noting = setTimeout(() => localStorage.setItem("open-chat", JSON.stringify([current, document.body.classList.contains("in-chat"), Date.now()])), 3000);
+  noting = setTimeout(keepOpen, 3000);
+}
+// Also before the page moves to a newer version, so that you are back where you were.
+export function keepOpen() {
+  if (current) localStorage.setItem("open-chat", JSON.stringify([current, document.body.classList.contains("in-chat"), Date.now()]));
 }
 function wasOpen() {
   try {
@@ -2293,7 +2306,7 @@ async function start() {
   await startWaiting(redrawPictures);
   const [cast, status] = await Promise.all([loadPeople(), fetch("/api/routes").then((r) => r.json())]);
   routes = status;
-  const open = TOUCH.matches && wasOpen(); // before anything is drawn, which notes what is open now
+  const open = wasOpen(); // on a computer only after a move to a newer version; before anything is drawn, which notes what is open now
   drawRoutes();
   tidySounds();
   go("chats", { focus: false });

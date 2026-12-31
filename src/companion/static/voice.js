@@ -17,8 +17,8 @@ const LONGEST = 5 * 60; // seconds
 
 // What a line says if it is marked as a voice message, or null if it is not.
 export function takeVoice(line) {
-  const match = line.match(/^\[voice\]:?\s*(.*)$/is);
-  return match && match[1];
+  const match = line.match(/^\s*(?:🎤\s*)?(?:[[(]voice(?: ?(?:message|note))?(?:[:,]\s*([\p{L}, ]+))?[\])]|\*voice(?: ?(?:message|note))?\*):?\s*(.*)$/isu);
+  return match && (match[1] ? `[${match[1].trim()}] ${match[2]}`.trim() : match[2]);
 }
 
 // The message as the model reads it.
@@ -203,6 +203,8 @@ export async function transcribe({ id }, signal) {
 const audio = globalThis.Audio && new Audio();
 const opened = new Set(); // messages whose words are shown
 let playing = null; // { id, part, stop } with `part` from 0 to 1
+
+export const isPlaying = () => Boolean(playing);
 
 function draw(id, root = document) {
   for (const node of root.querySelectorAll(`[data-voice="${id}"]`)) {

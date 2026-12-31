@@ -1,7 +1,7 @@
 // Run with `node --test tests/manners.test.mjs`. pytest runs it too when Node is installed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Lists, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats } from "../src/companion/static/manners.js";
+import { Lists, afterName, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats } from "../src/companion/static/manners.js";
 import { Turns } from "../src/companion/static/turns.js";
 
 test("marks a model leaks into its text are taken out", () => {
@@ -117,4 +117,22 @@ test("status notes, bare scores and copied lines go, also from saved chats", () 
   const line = "penny loves sci-fi marathons";
   const chats = tidyChats({ leonard: { log: [say(line), { role: "user", text: line }, say("I'm into it."), say("I'm into it."), say(line), say(line, { starred: true })] } });
   assert.deepEqual(chats.leonard.log.map((m) => m.text), [line, line, "I'm into it.", "I'm into it.", line]);
+});
+
+test("marks in round brackets or stars go too, wherever they stand", () => {
+  assert.equal(tidy("(voice) fine, i'll say it"), "fine, i'll say it");
+  assert.equal(tidy("ok (type) sure (typing...)"), "ok sure");
+  assert.equal(tidy("*typing* hold on *voice message*"), "hold on");
+  assert.equal(tidy("[type] hi"), "hi");
+  assert.equal(tidy("[status: feeling lucky]"), "");
+  assert.equal(tidy("Status update: toaster fixed.\nanyway, you?"), "anyway, you?");
+  for (const text of ["my type (tall)", "f(type)", "voice (noun)", "she has a *voice*", "status: single", "(status quo)"]) assert.equal(tidy(text), text);
+});
+
+test("a mark after a name does not hide who speaks", () => {
+  assert.equal(afterName("Tony (voice): hey"), "Tony: [voice] hey");
+  assert.equal(afterName("**Tony [typing]:** hey"), "**Tony:** hey");
+  assert.equal(afterName("Note (see below): x"), "Note (see below): x");
+  const turns = new Turns([{ id: "bruce", name: "Bruce" }, { id: "tony", name: "Tony" }]);
+  assert.deepEqual(turns.take("Tony (voice): hey"), { by: "tony", to: undefined, text: "[voice] hey" });
 });

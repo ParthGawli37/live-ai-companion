@@ -24,10 +24,65 @@ export const afterName = (line) =>
 const POSTED = /[*_]*(?:\(\s*status(?: update)?\s*:[^()\n]*\)|\[\s*(?:new |my )?status(?: update)?\b[^\]\n]*\](?!\())[*_]*|^[ \t*_>]*(?:new |my |📸 ?|📢 ?)?status update[*_ ]*:[^\n]*$/gimu;
 const HOLLOW = /(?<![\p{L}\p{N}*_])([*_]{1,3})[^\S\n]*\1(?![\p{L}\p{N}*_])/gu;
 
+// ---- Private thoughts ----
+
+// Some models write down what they think first: "[thinking] he said..." or "<think>...</think>".
+const THINKS = /^[\s*_>]*(?:<think(?:ing)?>|[[(](?:thinking|thoughts?|internal(?: thoughts?)?|inner (?:monologue|thoughts?)|reasoning)(?:\.{3}|…)?[\])][*_]*:?|(?:thinking|(?:internal |inner )thoughts?|inner monologue)[*_]*:)/iu;
+const THOUGHT = /^[\s\S]*(?:<\/think(?:ing)?>|[[(]\/(?:thinking|thoughts?|reasoning)[\])])/iu; // up to where it ends
+
+// A line about the person instead of to them, such as "he told me his name is Parth".
+const ABOUT = /^[\s*_(-]*(?:(?:ok(?:ay)?|so|hmm+|well|alright)[,. ]+)*(?:(the user)|he|she|they|user)(?:['’]s)?\s+(?:just |also |has |have |is |was )*(?:told me|said|says|mentioned|shared|asked|asks|wants?|wrote|introduced|likes?|lives?|works?|sharing|asking|telling)\b/iu;
+// Then "he" may well be someone the two of them talk about.
+const SOMEONE = /\b(?:s?he|they|him|hers?|his|them|their|who|boss|friends?|brothers?|sisters?|mom|mum|mother|dad|father|parents?|teacher|guy|girl|boy|man|woman|wife|husband|son|daughter|boyfriend|girlfriend|uncle|aunt|cousin|people)\b/iu;
+const SMALL = new Set("the and that this you your for was are with what have has had not but about said told says just also they his her him she".split(" "));
+const wordsOf = (text) => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((word) => !SMALL.has(word)));
+
+// Whether a line is a note the model made on what you just `said`.
+export function isNote(line, said = "") {
+  const about = line.match(ABOUT);
+  if (!about) return false;
+  if (about[1]) return true;
+  if (/\?\W*$/.test(line) || SOMEONE.test(said)) return false;
+  const yours = wordsOf(said);
+  return [...wordsOf(line)].filter((word) => yours.has(word)).length >= 2;
+}
+
+// Takes the thoughts out of a reply, given line by line.
+export class Thoughts {
+  dropped = false;
+  #open = false; // inside <think>, which can go on for many lines
+  #next = false; // the mark stood alone, so the thought is on the next line
+
+  // Returns what is left of the line. In something spoken, [thinking] is a way to say it.
+  push(line, { voice = false } = {}) {
+    if (this.#open || THOUGHT.test(line)) {
+      this.dropped = true;
+      if (!THOUGHT.test(line)) return "";
+      this.#open = this.#next = false;
+      return line.replace(THOUGHT, "").trimStart();
+    }
+    if (this.#next && line.trim()) {
+      this.#next = false;
+      return "";
+    }
+    const mark = line.match(THINKS)?.[0];
+    if (!mark || (voice && !mark.includes("<"))) return line;
+    this.dropped = true;
+    if (mark.includes("<")) this.#open = true;
+    else this.#next = !line.slice(mark.length).trim();
+    return "";
+  }
+}
+
 export function tidy(text, { voice = false } = {}) {
   if (!text || text.includes("```")) return text;
+  const thoughts = new Thoughts();
   let clean = text
     .split("\n")
+    .flatMap((line) => {
+      const left = thoughts.push(line, { voice });
+      return left || !line ? [left] : [];
+    })
     .filter((line) => !BARE.test(line))
     .join("\n")
     .replace(NOISE, " ")
@@ -52,10 +107,14 @@ export function saidBefore(text, by, before) {
 export function tidyChats(chats) {
   for (const chat of Object.values(chats)) {
     if (!Array.isArray(chat?.log)) continue;
+    let said = "";
+    const thoughts = new Thoughts();
     chat.log = chat.log.filter((m) => {
+      if (m.role === "user") said = m.text ?? "";
       if (m.quote?.by && m.quote.text) m.quote.text = tidy(m.quote.text);
       if (m.role !== "assistant" || !m.text) return true;
-      m.text = tidy(m.text, { voice: Boolean(m.voice) });
+      if (!m.voice && isNote(m.text, said)) return false;
+      m.text = tidy(thoughts.push(m.text, { voice: Boolean(m.voice) }), { voice: Boolean(m.voice) });
       return Boolean(m.text || m.file || m.voice);
     });
     chat.log = chat.log.filter((m, i, all) =>

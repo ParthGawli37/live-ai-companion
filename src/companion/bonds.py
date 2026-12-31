@@ -89,7 +89,8 @@ doesn't count as a message: {form} It says how {who} honestly feels about their 
 is below 0 if it was rude, dismissive, lazy or against what {who} stands for, 0 if it was nothing \
 special, and above 0 if it pleased {who}. Did they just mention something lasting about \
 themselves, such as family, work, plans or tastes, that isn't remembered yet? Then also add \
-{memory})"""
+{memory} They read everything else you write, so never write your thoughts or notes about them \
+there.)"""
 
 # Only for the original, adult characters whose file says `romance = true`, and never in a group.
 ROMANCE = """\

@@ -1,7 +1,7 @@
 // Run with `node --test tests/manners.test.mjs`. pytest runs it too when Node is installed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Lists, afterName, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, tidy, tidyChats } from "../src/companion/static/manners.js";
+import { Lists, Thoughts, afterName, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, isNote, most, tidy, tidyChats } from "../src/companion/static/manners.js";
 import { Turns } from "../src/companion/static/turns.js";
 
 test("marks a model leaks into its text are taken out", () => {
@@ -135,4 +135,31 @@ test("a mark after a name does not hide who speaks", () => {
   assert.equal(afterName("Note (see below): x"), "Note (see below): x");
   const turns = new Turns([{ id: "bruce", name: "Bruce" }, { id: "tony", name: "Tony" }]);
   assert.deepEqual(turns.take("Tony (voice): hey"), { by: "tony", to: undefined, text: "[voice] hey" });
+});
+
+const ASKED = "Tell me what you thought, and By the way my name is Parth";
+
+test("thoughts are taken out, on one line or many", () => {
+  const all = (...lines) => { const t = new Thoughts(); return lines.map((l) => t.push(l)); };
+  assert.deepEqual(all("[thinking] he said tell me what I thought", "so about the text"), ["", "so about the text"]);
+  assert.deepEqual(all("[thinking]", "he's nice", "hey"), ["", "", "hey"]);
+  assert.deepEqual(all("<think>", "one", "two", "</think>hey", "you"), ["", "", "", "hey", "you"]);
+  assert.deepEqual(all("(thinking) hm (/thinking) hey"), ["hey"]);
+  assert.equal(new Thoughts().push("[thinking] hm, maybe", { voice: true }), "[thinking] hm, maybe");
+  for (const text of ["thinking about you", "I was thinking: pizza?", "*thinking* pizza", "[1] think"]) assert.deepEqual(all(text), [text]);
+});
+
+test("a note about you is not a message", () => {
+  assert.ok(isNote("he told me his name is Parth", ASKED));
+  assert.ok(isNote("Okay, the user wants a joke", "hi"));
+  assert.ok(!isNote("he told me his name is Parth", "my brother is called Parth, what's his name again"));
+  assert.ok(!isNote("he said what?", ASKED));
+  assert.ok(!isNote("they said it might rain", ASKED));
+  assert.ok(!isNote("and hey Parth, that's a solid name", ASKED));
+});
+
+test("saved thoughts and notes go", () => {
+  const say = (text) => ({ role: "assistant", text });
+  const { dafne } = tidyChats({ dafne: { log: [{ role: "user", text: ASKED }, say("[thinking] he said tell me what I thought"), say("so about the text first"), say("he told me his name is Parth")] } });
+  assert.deepEqual(dafne.log.map((m) => m.text), [ASKED, "so about the text first"]);
 });

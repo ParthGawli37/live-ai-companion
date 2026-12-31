@@ -6,7 +6,7 @@ import { addressOf, cannotSee, documentsIn, fileOf, forgetFiles, isPicture, keep
 import { closeGallery, openGallery, toSave, toShare } from "./gallery.js";
 import { deleteGroup, editGroup, groups } from "./groups.js";
 import { addPictures, pictureCard, sendWaiting, startWaiting, turnPictures, withWaiting } from "./library.js";
-import { CALM_FOR, HELPS_FOR, Lists, afterName, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
+import { CALM_FOR, HELPS_FOR, Lists, Thoughts, afterName, asksForHelp, asksToGoOn, asksToStop, freshStart, gap, isNote, most, saidBefore, tidy, tidyChats, typingFor } from "./manners.js";
 import { PIN_FOR, askWhere, copyOf, findQuoted, pin, pinned, quoteOf, react, reactAs, reactionRow, signs, toHistory, trim, unsend, whoReacted } from "./messages.js";
 import { redrawReactors, showReactors, summary } from "./reactors.js";
 import { ahead } from "./ahead.js";
@@ -1194,6 +1194,15 @@ async function reply(id, nudge = null) {
       ? turns.take(line)
       : { text: line.replace(new RegExp(`^${RegExp.escape?.(name) ?? name}:(?:\\s+|$)`), "") };
     if (!turn) return;
+    if (takeVoice(turn.text) === null) {
+      turn.text = thoughts.push(turn.text);
+      if (isNote(turn.text, said)) {
+        marks.found.push({ kind: "remember", body: turn.text, before: "" });
+        turn.text = "";
+        thoughts.dropped = true;
+      }
+      if (!turn.text) return;
+    }
     for (const text of splitShared(turn.text)) await say({ ...turn, text });
   }
   async function say(turn) {
@@ -1284,6 +1293,7 @@ async function reply(id, nudge = null) {
   // In a group all lines up to the next name are one message.
   const lists = new Lists(turns ? (line) => !turns.starts(line) : undefined);
   const marks = new Marks();
+  const thoughts = new Thoughts();
   let said = "";
   let problem = "";
   let photo = false;
@@ -1368,7 +1378,14 @@ async function reply(id, nudge = null) {
   run.controller = null;
   run.typing = false;
   run.recording = run.opening = false;
+  // It only thought aloud, so it gets one more chance to answer.
+  if (!nudge && !problem && !sent && thoughts.dropped && !run.again) {
+    run.again = true;
+    return reply(id);
+  }
+  run.again = false;
   // Nobody asked for a message that was going to come unprompted, so its failure stays quiet.
+  if (!problem && !sent && thoughts.dropped) problem = "No answer came. Send your message again.";
   run.problem = nudge ? "" : problem;
   if (!nudge && !problem) settle(id, marks.found, spoke, said);
   changed(id);

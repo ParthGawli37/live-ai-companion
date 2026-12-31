@@ -3,7 +3,7 @@ import * as inApp from "./in-app.js";
 import { chat, events } from "./app.js";
 import { Marks } from "./bonds.js";
 import { el } from "./format.js";
-import { tidy } from "./manners.js";
+import { Thoughts, isNote, tidy } from "./manners.js";
 import { captions, edges, getSpeech, naturalSeconds, playSpeed, soFar, spoken, takeSentences, withFeeling } from "./speech.js";
 import { RATE, TurnDetector, wav } from "./vad.js";
 
@@ -390,13 +390,14 @@ class Call {
     let last = null; // who spoke last, and when they were done
     const feelings = {}; // of each person in this answer
     const said = chat.newWords();
+    const thoughts = new Thoughts();
     const marks = new Marks(); // hidden lines, which are never spoken
 
     const turns = chat.turns();
     const say = (sentence) => {
       const turn = turns ? turns.take(sentence) : { by: this.members[0].id, text: sentence };
-      const text = tidy(turn?.text, { voice: true });
-      if (!text) return;
+      const text = tidy(thoughts.push(turn?.text ?? "", { voice: true }), { voice: true });
+      if (!text || isNote(captions(text), said)) return;
       const { by } = turn;
       if (!captions(text)) return void (feelings[by] = withFeeling(text, feelings[by])[1]);
       const [acted, feeling] = withFeeling(text, feelings[by]);

@@ -59,6 +59,8 @@
   <link rel="modulepreload" href="reactors.js">
   <link rel="modulepreload" href="settings.js">
   <link rel="modulepreload" href="people.js">
+  <link rel="modulepreload" href="lookup.js">
+  <link rel="modulepreload" href="who.js">
   <link rel="modulepreload" href="agent.js">
   <link rel="modulepreload" href="meeting.js">
   <link rel="modulepreload" href="meeting-plan.js">
@@ -197,7 +199,15 @@
             <button id="person-choose" type="button" class="plain">Choose a picture</button>
             <button id="person-no-picture" type="button" class="plain">Remove</button>
           </div>
+          <div id="person-pictures">
+            <h2>Pictures</h2>
+            <div class="photos"><label class="own"><svg aria-hidden="true"><use href="#i-camera"/></svg>Upload<input id="person-own" type="file" accept="image/*" multiple></label></div>
+            <p id="person-pictures-hint" role="status"></p>
+          </div>
           <label>Name<input name="name" type="text" maxlength="40" required autocomplete="off"></label>
+          <button id="person-research" type="button" class="main">Fill in for me</button>
+          <p class="next">Type a name and press the button. It looks them up, lets you pick who you mean, and fills in the rest. Or write it all yourself.</p>
+          <p id="person-found" role="status"></p>
           <label>Based on
             <select name="based_on">
               <option value="nobody">Nobody, I made them up</option>
@@ -207,7 +217,6 @@
           </label>
           <label id="person-real">Their full name<input name="inspired_by" type="text" maxlength="300" autocomplete="off"></label>
           <label id="person-source">Which film, show or book<input name="character_from" type="text" maxlength="300" autocomplete="off"></label>
-          <button id="person-research" type="button" class="plain" hidden>Research & fill character profile</button>
           <label>How they talk<textarea name="speech" rows="3" maxlength="4000" required placeholder="Fast and dry. Short sentences. Teases people, never says sorry."></textarea></label>
           <label>How they think<textarea name="thinking" rows="3" maxlength="4000" placeholder="One habit per line. Questions the plan first. Wants proof."></textarea></label>
           <details>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -248,7 +249,8 @@ def pictures(folders: Iterable[Path]) -> dict[str, Picture]:
     """The profile pictures by personality id: musk.jpg is the picture for musk.toml.
 
     A picture in a later folder replaces an earlier one. Credits come from `_pictures.toml` in
-    the picture's own folder, so a replaced picture never keeps the old credit.
+    the picture's own folder, so a replaced picture never keeps the old credit. One found in the app
+    has its credit in a file of its own (see cast.py).
     """
     found: dict[str, Picture] = {}
     for folder in folders:
@@ -258,8 +260,21 @@ def pictures(folders: Iterable[Path]) -> dict[str, Picture]:
             credits = {}
         for path in sorted(folder.glob("[!_]*")):
             if path.suffix.lower() in PICTURE_TYPES:
-                found[path.stem] = Picture(path, credits.get(path.stem))
+                credit = credits.get(path.stem) or read_credit(folder, path.stem)
+                found[path.stem] = Picture(path, credit)
     return found
+
+
+def credit_file(folder: Path, id: str) -> Path:
+    return folder / f"_credit-{id}.json"
+
+
+def read_credit(folder: Path, id: str) -> dict[str, str] | None:
+    try:
+        credit = json.loads(credit_file(folder, id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return credit if isinstance(credit, dict) else None
 
 
 def card_pictures(folders: Iterable[Path]) -> dict[str, Picture]:

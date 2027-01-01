@@ -1,15 +1,20 @@
 package io.github.parthgawli37.talkverse;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
@@ -17,6 +22,8 @@ import java.io.OutputStream;
  * own voice, and save, open and share files. static/in-app.js is the other half. Nothing here gives the page any data.
  */
 class Bridge {
+    private static final int MOST_PASTED = 20_000_000; // bytes
+
     protected final MainActivity app;
     protected final WebView web;
     private TextToSpeech voice;
@@ -73,6 +80,31 @@ class Bridge {
             waiting = null;
             if (voice != null) voice.stop();
         });
+    }
+
+    /** The picture that was copied last, in Chrome for example, as a data address. Empty when it is no picture. */
+    @JavascriptInterface
+    public String pasted() {
+        try {
+            ClipData copied = app.getSystemService(ClipboardManager.class).getPrimaryClip();
+            for (int i = 0; copied != null && i < copied.getItemCount(); i++) {
+                Uri at = copied.getItemAt(i).getUri();
+                String type = at == null ? null : app.getContentResolver().getType(at);
+                if (type == null || !type.startsWith("image/")) continue;
+                try (InputStream from = app.getContentResolver().openInputStream(at)) {
+                    ByteArrayOutputStream picture = new ByteArrayOutputStream();
+                    byte[] part = new byte[65536];
+                    for (int got; (got = from.read(part)) > 0; ) {
+                        picture.write(part, 0, got);
+                        if (picture.size() > MOST_PASTED) return "";
+                    }
+                    return "data:" + type + ";base64," + Base64.encodeToString(picture.toByteArray(), Base64.NO_WRAP);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // The app it was copied in no longer gives it. The page says what to do.
+        }
+        return "";
     }
 
     // A file comes in parts: fileStart, filePart as often as needed, then one of the others.

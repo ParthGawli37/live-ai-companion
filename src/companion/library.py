@@ -33,6 +33,20 @@ Use = Literal["profile", "status", "both"]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
+Words = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+Link = Annotated[str, StringConstraints(pattern=r"^(https://\S*)?$", max_length=600)]
+
+
+class Credit(BaseModel):
+    """Whose photo it is, as its licence asks to say."""
+
+    title: Words
+    author: Words
+    license: Words
+    license_link: Link = ""
+    link: Link = ""
+
+
 class Saved(BaseModel):
     """One picture. `id` is also the name of its files."""
 
@@ -41,6 +55,7 @@ class Saved(BaseModel):
     note: Note = ""
     model: bool = False  # a drawing that new Status pictures may be made after
     checked: bool = False  # it was looked at for that, or the user decided
+    credit: Credit | None = None
 
 
 class Shelf(BaseModel):
@@ -81,6 +96,7 @@ class NewSaved(BaseModel):
     face: str  # the square for the profile, in the same form
     use: Use = "both"
     note: Note = ""
+    credit: Credit | None = None
     show: bool = False  # put it on the profile at once
 
 
@@ -199,7 +215,9 @@ class Library:
                 return {"id": new.id}
             if len(shelf.pictures) >= MOST:
                 raise HTTPException(409, f"There is room for {MOST} pictures. Remove some first.")
-            saved = Saved(id=new.id or secrets.token_hex(6), use=new.use, note=new.note)
+            saved = Saved(
+                id=new.id or secrets.token_hex(6), use=new.use, note=new.note, credit=new.credit
+            )
             write(self._path(person, saved.id, "whole"), whole)
             write(self._path(person, saved.id, "face"), face)
             shelf.pictures.append(saved)

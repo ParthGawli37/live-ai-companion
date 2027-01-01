@@ -97,6 +97,17 @@ Keys you saved in Sentinel for NVIDIA, Groq or OpenRouter are found automaticall
 
 To add Gemini, or to use a different key here, create a `.env` file (see `.env.example`) in the project folder, or in `.companion` if you use the one-word start. Keys in `.env` win over Sentinel's.
 
+## Add a contact without typing it all
+
+Open **New contact**, type a name and press **Fill in for me**. You get a list of everyone with that name, real and fictional, with their picture and the film or show they are from. Add the film or show to narrow it. Tap the right one, and how they talk, think and text, their accent, voice and own mind are filled in. Read it through, because an AI writes it, and change what you like before you save.
+
+Photos of them appear under **Pictures**. Tap the ones you want, press **Upload** for your own, or use both: with more than one, they take turns as the profile picture. **Frame the face** moves and zooms the one that shows. **Choose a picture**, and **Change picture** on someone's page, can also find photos, draw a character, or paste a picture you copied in your browser.
+
+- **Where it looks:** Wikipedia, Wikidata, Wikiquote and Wikimedia Commons, straight from your browser. Only the name and the film or show go there. What is found goes to the chat service you chose, in one request.
+- **Limits:** the photos found are only ones with a free licence, and their makers are named under **Photo credits** in Settings. Few characters have any, so upload, paste or draw those. Nobody real is ever drawn, and nobody real under 18 is looked up. Parts of an article about private life, health or politics are left out.
+
+The code is in `src/companion/research.py` and `static/lookup.js`.
+
 ## Voice calls
 
 Press the phone at the top of a chat and talk. It answers aloud, and stops when you talk over it. What was said is added to the chat. Headphones make interrupting more reliable.

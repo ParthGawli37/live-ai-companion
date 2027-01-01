@@ -21,13 +21,14 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from companion.bonds import top_level
 from companion.files import decode_picture, write
-from companion.library import Choice, Library
+from companion.library import Choice, Credit, Library
 from companion.mind import LONGEST, PLACES, Mind, enough, fill_prompt, read_filled
 from companion.personalities import (
     DELETED,
     Personality,
     Picture,
     card_pictures,
+    credit_file,
     deleted,
     pictures,
     read_all,
@@ -66,6 +67,7 @@ class Draft(BaseModel):
     # Their agent. Without it, what is saved stays. Empty places are worked out afterwards.
     mind: dict[Literal[tuple(PLACES)], Place] | None = None
     picture: str | None = None  # a new JPEG picture in base64, or "" to remove the present one
+    picture_credit: Credit | None = None  # whose photo it is, when it was found in the app
 
     @model_validator(mode="after")
     def says_who_it_is(self) -> Draft:
@@ -181,14 +183,14 @@ class Cast:
     def add(self, draft: Draft) -> str:
         self._check_name(draft.name)
         id = self._free_id(draft.name)
-        self._save(id, draft.fields(), draft.picture)
+        self._save(id, draft.fields(), draft.picture, draft.picture_credit)
         return id
 
     def change(self, id: str, draft: Draft) -> None:
         # Anything written by hand that the form does not show, such as examples, is kept.
         fields = {**self._read_own(id), **draft.fields()}
         self._check_name(draft.name, but=id)
-        self._save(id, fields, draft.picture)
+        self._save(id, fields, draft.picture, draft.picture_credit)
         if draft.picture is not None:
             self._library.choose(id, Choice(shown="", switch=False))
 
@@ -261,17 +263,26 @@ class Cast:
         except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
             raise HTTPException(409, f"{id}.toml has a mistake: {exc}") from exc
 
-    def _save(self, id: str, fields: Mapping[str, object], picture: str | None) -> None:
+    def _save(
+        self,
+        id: str,
+        fields: Mapping[str, object],
+        picture: str | None,
+        credit: Credit | None = None,
+    ) -> None:
         image = decode_picture(picture) if picture else None
         if picture is not None:
             self._remove_pictures(id)
         if image:
+            if credit:
+                write(credit_file(self._own, id), credit.model_dump_json().encode())
             write(self._own / f"{id}.jpg", image)
         write(self._own / f"{id}.toml", as_toml(fields).encode())
 
     def _remove_pictures(self, id: str) -> None:
         while (found := pictures((self._own,)).get(id)) is not None:
             found.path.unlink()
+        credit_file(self._own, id).unlink(missing_ok=True)
 
     def _set_deleted(self, ids: list[str]) -> None:
         note = "# People deleted in the app, one name of a file per line.\n"

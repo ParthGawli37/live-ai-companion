@@ -667,6 +667,42 @@ button.quote { width: 100%; border-width: 0 0 0 3px; text-align: left; }
 #picture-picker canvas:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
 #picture-picker .zoom { display: flex; align-items: center; gap: 0.8rem; width: 100%; font-weight: 600; }
 #picture-picker .zoom input { flex: 1; accent-color: var(--lamp); }
+#picture-picker .ways { justify-content: center; margin-bottom: 1rem; }
+#picture-picker .elsewhere { margin-top: 0.9rem; font-size: 0.9rem; text-align: center; }
+#picture-picker .photos:not(:empty) { max-height: 40dvh; margin-bottom: 1rem; overflow-y: auto; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 0.5rem; }
+.photos :is(button, .own) { position: relative; overflow: hidden; aspect-ratio: 1; border: 0; border-radius: 0.8rem; background: var(--hover); cursor: pointer; }
+.photos img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.photos button[aria-pressed="true"] { outline: 3px solid var(--lamp); outline-offset: -3px; }
+.photos button[aria-pressed="true"] img { opacity: 0.75; }
+.photos button[aria-pressed="true"]::after { content: "✓"; position: absolute; right: 0.3rem; bottom: 0.3rem; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--lamp); color: light-dark(#fff, #111); font-weight: 700; font-size: 0.9rem; }
+.photos button:focus-visible, .photos .own:focus-within { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.photos .loading { opacity: 0.5; }
+.photos .own { display: grid; place-content: center; justify-items: center; gap: 0.3rem; border: 2px dashed var(--line); background: none; font-size: 0.85rem; font-weight: 600; }
+.photos .own svg { width: 1.4rem; height: 1.4rem; }
+.photos .own input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#person-pictures { display: grid; gap: 0.6rem; }
+#person-pictures p { color: var(--soft); font-size: 0.9rem; }
+#person-found:not(:empty) { padding: 0.7rem 0.9rem; border-radius: 0.8rem; background: var(--hover); color: var(--ink); }
+:is(#person-found, #picture-picker) a { color: inherit; }
+#who-is-it { width: min(30rem, calc(100vw - 2rem)); max-height: 92dvh; padding: 1.4rem; border: 0; border-radius: 1.2rem; background: var(--list); color: var(--ink); }
+#who-is-it[open] { display: flex; flex-direction: column; gap: 0.9rem; }
+#who-is-it h2 { outline: 0; font-size: 1.2rem; font-weight: 600; }
+#who-is-it form { display: grid; gap: 0.7rem; }
+#who-is-it label { display: grid; gap: 0.3rem; font-size: 0.93rem; font-weight: 600; }
+#who-is-it input { width: 100%; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--list); color: var(--ink); font: inherit; font-weight: 400; }
+#who-is-it .hint { color: var(--soft); font-size: 0.9rem; }
+#who-is-it .people { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#who-is-it .who { display: flex; align-items: center; gap: 0.9rem; width: 100%; padding: 0.6rem; border: 0; border-radius: 0.8rem; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+#who-is-it .who:hover { background: var(--hover); }
+#who-is-it .avatar { flex: none; width: 3.2rem; height: 3.2rem; }
+#who-is-it .words { display: grid; gap: 0.1rem; min-width: 0; }
+#who-is-it .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; }
+#who-is-it .tag { padding: 0.05rem 0.5rem; border: 1px solid var(--line); border-radius: 1rem; color: var(--soft); font-size: 0.78rem; }
+#who-is-it .from { font-size: 0.92rem; }
+#who-is-it small { color: var(--soft); font-size: 0.87rem; }
+#who-is-it .buttons { justify-content: flex-end; }
+#who-is-it [hidden] { display: none; }
 #picture-editor { width: min(27rem, calc(100vw - 2rem)); padding: 1.5rem 1.6rem; border: 0; border-radius: 1.2rem; background: var(--list); color: var(--ink); }
 #picture-editor h2 { margin-bottom: 1rem; font-size: 1.2rem; font-weight: 600; }
 #picture-editor > img { display: block; max-width: 100%; max-height: 38dvh; margin: 0 auto; border-radius: 0.8rem; }

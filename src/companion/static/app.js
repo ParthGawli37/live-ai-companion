@@ -131,6 +131,7 @@ function outside(text, address) {
 function drawCredits() {
   const credited = [...people].sort(byName).flatMap((p) => [
     ...(p.picture_credit ? [{ name: p.name, picture_credit: p.picture_credit }] : []),
+    ...(p.library?.pictures ?? []).filter(({ credit }) => credit).map(({ credit }) => ({ name: p.name, picture_credit: credit })),
     ...p.shots.map(({ credit }) => ({ name: `${p.name}, on a card`, picture_credit: credit })),
   ]);
   $("credits").hidden = !credited.length;
@@ -2072,6 +2073,7 @@ const minds = {
 
 const personEvents = {
   draw: face,
+  route: chosenRoute,
   async saved(id) {
     await loadPeople();
     closeDrawer();

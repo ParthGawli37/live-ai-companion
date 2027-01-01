@@ -1,17 +1,26 @@
 // The panel to add a person or change one you added, and deleting and bringing back anyone.
 import { el } from "./format.js";
 import { back, go, sure, toast } from "./panels.js";
-import { pickPicture } from "./picture.js";
+import { keepPictures } from "./library.js";
+import { photoFile, photosOf, readAbout } from "./lookup.js";
+import { cut, photoButtons, pickPicture } from "./picture.js";
+import { chooseWho } from "./who.js";
 
 const $ = (id) => document.getElementById(id);
 const form = $("person-form");
 const field = form.elements;
 const PLACES = ["notices", "reasons", "plans", "decides", "debates", "wants", "misses"]; // as in mind.py
 const SIDE = 400; // pictures are saved as squares of this many pixels
+const TEXTS = ["summary", "speech", "accent", "texting", "sound"]; // what is filled in, besides the lists
 
 let editing = null;
 let handlers = {};
 let picture = null; // a new picture as a data address, "" to remove the present one, null for no change
+let credit = null; // whose photo that is, when it was found here
+let chosen = []; // pictures ticked or uploaded for them: { file (a promise), face, credit, node }
+let who = null; // whom the boxes were filled in for, for finding photos
+let filling = 0; // changes when what is still being looked up no longer matters
+let filled = ""; // what was filled in, to tell it from what the person wrote
 
 // Sends a change to the app and turns a refusal into a readable message.
 export async function ask(method, path, body) {
@@ -70,6 +79,7 @@ function drawPicture() {
   const shown = picture ?? editing?.picture ?? "";
   handlers.draw($("person-picture"), { id: editing?.id ?? "new", name: field.name.value.trim() || "?", picture: shown });
   $("person-no-picture").hidden = !shown;
+  $("person-choose").textContent = worn() ? "Frame the face" : shown ? "Change picture" : "Choose a picture";
 }
 
 function drawBasis() {
@@ -78,7 +88,6 @@ function drawBasis() {
   $("person-source").hidden = basis !== "character";
   field.inspired_by.required = basis !== "nobody";
   field.character_from.required = basis === "character";
-  $("person-research").hidden = basis !== "character" || Boolean(editing);
   $("person-real").firstChild.textContent = basis === "character" ? "Character's full name" : "Their full name";
 }
 
@@ -86,9 +95,13 @@ function drawBasis() {
 export async function editPerson(person, on) {
   editing = person;
   handlers = on;
-  picture = null;
+  picture = credit = who = null;
+  filling += 1;
+  filled = "";
+  clearPictures();
+  busy(false);
   form.reset();
-  $("person-hint").textContent = "";
+  $("person-hint").textContent = $("person-found").textContent = "";
   $("person-save").textContent = person ? "Save" : "Add contact";
   $("person-title").textContent = person ? "Edit contact" : "New contact";
   if (person) {
@@ -129,71 +142,242 @@ export async function shrink(file) {
 
 export const originalPicture = (person) => ask("DELETE", `${path(person.id)}/picture`);
 
+// ---- Their pictures ----
+
+// Found photos and the person's own are next to each other. Every ticked one is kept, and the first is
+// the profile picture, unless another is chosen for that.
+const tray = $("person-pictures").querySelector(".photos");
+
+// The ticked picture that is on the profile.
+const worn = () => chosen.find((one) => picture && one.face === picture);
+
+function clearPictures() {
+  chosen = [];
+  tray.querySelectorAll("button").forEach((node) => node.remove());
+  $("person-pictures-hint").textContent = "";
+}
+
+function tick(one, on) {
+  one.node.setAttribute("aria-pressed", on);
+  chosen = chosen.filter((other) => other !== one);
+  if (on) chosen.push(one);
+  const count = chosen.length;
+  $("person-pictures-hint").textContent = count > 1 ? `${count} pictures chosen. They take turns as the profile picture.` : "";
+}
+
+// Puts one on the profile. Its face is its middle until it is framed by hand.
+async function wear(one) {
+  const mine = filling;
+  one.face ??= (await cut(await one.file)).face;
+  if (mine !== filling || !chosen.includes(one)) return;
+  picture = one.face;
+  credit = one.credit ?? null;
+  drawPicture();
+}
+
+async function toggle(one) {
+  const on = !chosen.includes(one);
+  const shown = worn() === one;
+  tick(one, on);
+  try {
+    if (on) {
+      one.file ??= photoFile(one.photo);
+      await one.file;
+      if (!picture && !editing?.picture) await wear(one);
+    } else if (shown) {
+      picture = credit = null;
+      if (chosen[0]) await wear(chosen[0]);
+      else drawPicture();
+    }
+  } catch (error) {
+    one.file = null;
+    tick(one, false);
+    $("person-pictures-hint").textContent = error.message;
+  }
+}
+
+function showPhotos(list) {
+  for (const node of tray.querySelectorAll("button.found:not([aria-pressed=true])")) node.remove();
+  const nodes = photoButtons(list, (photo, node) => toggle(node.one));
+  for (const [i, node] of nodes.entries()) {
+    node.className = "found";
+    node.setAttribute("aria-pressed", false);
+    node.one = { node, photo: list[i], credit: list[i].credit };
+  }
+  tray.append(...nodes);
+  return nodes;
+}
+
+// Puts a picture of the person's own next to the upload button.
+function addOwn(one, address, name) {
+  const node = el("button", "mine");
+  node.type = "button";
+  const image = Object.assign(el("img"), { src: address, alt: name });
+  one.node = node;
+  image.addEventListener("error", () => {
+    if (chosen.includes(one)) toggle(one);
+    node.remove();
+    $("person-pictures-hint").textContent = "One picture could not be opened. Try JPG or PNG.";
+  });
+  node.append(image);
+  node.addEventListener("click", () => toggle(one));
+  tray.querySelector(".own").after(node);
+}
+
+$("person-own").addEventListener("change", async ({ target }) => {
+  const files = [...target.files];
+  target.value = "";
+  for (const file of files) {
+    const one = { file: Promise.resolve(file) };
+    addOwn(one, URL.createObjectURL(file), file.name);
+    await toggle(one);
+  }
+});
+
 $("person-choose").addEventListener("click", async () => {
-  const [chosen] = await pickPicture(field.name.value.trim() || "your contact");
-  if (!chosen) return;
-  picture = chosen.face;
+  const name = field.name.value.trim();
+  // The picture that is there is framed. Without one, it is chosen first.
+  const there = worn();
+  const basis = field.based_on.value;
+  const source = basis === "character" ? field.character_from.value.trim() : "";
+  const them = { kind: basis, name: field.inspired_by.value.trim() || name, source, about: field.summary.value.trim() };
+  const same = who?.name === them.name && who.kind === them.kind;
+  const [framed] = await pickPicture(name || "your contact", {
+    files: there ? [await there.file] : [],
+    who: them.name ? { ...(same ? who : them), route: handlers.route?.() } : null,
+  });
+  if (!framed) return;
+  if (there) {
+    there.face = framed.face;
+  } else {
+    const one = { file: framed.picture, face: framed.face, credit: framed.credit };
+    addOwn(one, framed.face, "Your picture");
+    tick(one, true);
+    credit = framed.credit ?? null;
+  }
+  picture = framed.face;
   drawPicture();
 });
 $("person-no-picture").addEventListener("click", () => {
+  const there = worn();
+  if (there) tick(there, false);
   picture = "";
+  credit = null;
   drawPicture();
 });
 field.based_on.addEventListener("change", drawBasis);
 field.name.addEventListener("input", drawPicture);
 
+// ---- Filling in the boxes ----
+
+// What is in the boxes that get filled, to see whether the person wrote there.
+const written = () => JSON.stringify([...TEXTS, "thinking", ...PLACES].map((name) => field[name].value.trim()));
+const EMPTY = written();
+
+const named = (text, most) => text.replace(/[:\[\]\s]+/g, " ").trim().slice(0, most).trim();
+
+async function draftOf(one) {
+  const body = {
+    name: one.name.slice(0, 300),
+    kind: one.kind,
+    source: (one.source ?? "").slice(0, 300),
+    about: (one.about ?? "").slice(0, 300),
+    notes: one.notes.map(({ title, text }) => ({ title: title.slice(0, 300), text })),
+    route: handlers.route?.() ?? null,
+  };
+  return ask("POST", "/research", body);
+}
+
+function fill(draft, one) {
+  for (const name of TEXTS) field[name].value = draft[name].slice(0, field[name].maxLength);
+  field.thinking.value = draft.thinking.join("\n").slice(0, field.thinking.maxLength);
+  for (const place of PLACES) field[place].value = draft.mind[place] ?? "";
+  field.posts.value = draft.posts;
+  field.sex.value = one.sex || draft.voice;
+  filled = written();
+  showCounts();
+}
+
+function sayWhere(one, problem) {
+  const hint = $("person-found");
+  const from = one.notes.map(({ title, url }) => {
+    const link = Object.assign(el("a", "", title.split(",")[0]), { href: url, target: "_blank", rel: "noreferrer" });
+    return link;
+  });
+  hint.replaceChildren(from.length ? "Filled in from " : "No page about them was found, so this is only what the AI knows. ");
+  from.forEach((link, i) => hint.append(...(i ? [" and ", link] : [link])));
+  hint.append(`${from.length ? ". " : ""}An AI wrote it, so read it through and change what you like.${problem ? ` ${problem}` : ""}`);
+}
+
+function busy(on) {
+  const button = $("person-research");
+  button.disabled = $("person-save").disabled = on;
+  button.textContent = on ? "Filling in…" : "Fill in for me";
+}
+
 $("person-research").addEventListener("click", async () => {
   const name = field.name.value.trim();
-  const source = field.character_from.value.trim();
-  if (!name || !source) {
-    $("person-hint").textContent = "Enter the character name and the exact film or series first.";
+  const work = field.based_on.value === "character" ? field.character_from.value.trim() : "";
+  const hint = $("person-found");
+  if (!name) {
+    hint.textContent = "";
+    field.name.reportValidity();
     return;
   }
-  const button = $("person-research");
-  button.disabled = true;
-  button.textContent = "Researching…";
-  $("person-hint").textContent = "Looking up source material and drafting a profile. Review every field before saving.";
+  const picked = await chooseWho(name, work);
+  if (!picked) return;
+  const now = written();
+  if (now !== EMPTY && now !== filled && !(await sure("Replace what is in the boxes?", `What is there now about how they talk and think is replaced by what is found about ${picked.name}.`, "Replace"))) return;
+
+  const mine = (filling += 1);
+  busy(true);
+  hint.textContent = `Reading about ${picked.name}…`;
   try {
-    const response = await fetch("/api/personalities/research", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, source }),
-    });
-    const profile = await response.json();
-    if (!response.ok) throw new Error(profile.detail || "Character research failed.");
-    for (const key of ["name", "inspired_by", "character_from", "summary", "speech", "accent", "texting"]) {
-      if (profile[key] !== undefined && field[key]) field[key].value = profile[key] ?? "";
+    const one = picked.id ? await readAbout(picked) : picked;
+    if (mine !== filling) return;
+    who = one;
+    // Photos of whoever was looked up before are not of this one.
+    for (const old of chosen.filter(({ photo }) => photo)) {
+      if (worn() === old) picture = credit = null;
+      tick(old, false);
     }
-    field.based_on.value = "character";
-    field.thinking.value = Array.isArray(profile.thinking) ? profile.thinking.join("\n") : "";
-    field.sound.value = profile.voice || "";
+    field.name.value = named(one.name, field.name.maxLength);
+    field.based_on.value = one.kind;
+    field.inspired_by.value = one.name.slice(0, field.inspired_by.maxLength);
+    field.character_from.value = one.kind === "character" ? one.source.slice(0, field.character_from.maxLength) : "";
     drawBasis();
     drawPicture();
     showCounts();
-    const sources = profile.sources ?? [];
-    const hint = $("person-hint");
-    hint.replaceChildren(document.createTextNode(
-      sources.length
-        ? "Draft generated. Research references: "
-        : "Draft generated from available model knowledge; no matching research reference was found. "
-    ));
-    sources.forEach((item, index) => {
-      if (index) hint.append(document.createTextNode("; "));
-      const link = document.createElement("a");
-      link.href = item.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = item.title;
-      hint.append(link);
-    });
-    hint.append(document.createTextNode(". Verify the portrayal and edit anything inaccurate before saving."));
+    const photos = one.id ? addPhotos(one, mine) : Promise.resolve();
+    const draft = await draftOf(one);
+    if (mine !== filling) return;
+    fill(draft, one);
+    await photos;
+    if (mine !== filling) return;
+    sayWhere(one, one.kind === "character" && !one.source ? "Write which film, show or book they are from." : "");
   } catch (error) {
-    $("person-hint").textContent = error.message;
+    if (mine === filling) hint.textContent = error.message;
   } finally {
-    button.disabled = false;
-    button.textContent = "Research & fill character profile";
+    if (mine === filling) busy(false);
   }
 });
+
+// Shows the photos there are. The first one of someone real goes on the profile, if nothing is there.
+// For a character it is left to the person, because those photos are often of something else.
+async function addPhotos(one, mine) {
+  const say = (text) => ($("person-pictures-hint").textContent = text);
+  let list = [];
+  try {
+    list = await photosOf(one);
+  } catch {
+    // The same as none.
+  }
+  if (mine !== filling) return;
+  const nodes = showPhotos(list);
+  if (!nodes.length) return void say("No free photos were found. Upload your own, or press Choose a picture to draw or paste one.");
+  if (one.kind === "person" && !picture && !editing?.picture) await toggle(nodes[0].one);
+  if (chosen.length < 2) say("Tap the ones you want to keep, and upload your own next to them.");
+}
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -205,11 +389,18 @@ form.addEventListener("submit", async (event) => {
   draft.thinking = text("thinking").split("\n").filter((line) => line.trim());
   draft.mind = Object.fromEntries(PLACES.map((place) => [place, text(place)]));
   if (picture !== null) draft.picture = picture.split(",")[1] ?? "";
+  if (picture && credit) draft.picture_credit = credit;
+  const kept = chosen;
   $("person-save").disabled = true;
   try {
     const id = editing ? (await ask("PUT", path(editing.id), draft), editing.id) : (await ask("POST", "", draft)).id;
     back();
     await handlers.saved(id);
+    // Only one is simply the profile picture. More go into their pictures, where they take turns.
+    if (kept.length > 1 || (kept.length && kept[0].face !== picture)) {
+      const files = await Promise.all(kept.map(async (one) => ({ file: await one.file, face: one.face, credit: one.credit, show: Boolean(picture) && one.face === picture })));
+      await keepPictures({ id }, files);
+    }
   } catch (error) {
     $("person-hint").textContent = error.message;
   } finally {

@@ -79,10 +79,16 @@ export function withWaiting(people) {
 
 // Asks for pictures and adds them.
 export async function addPictures(person, { files, several = true, show = false } = {}) {
-  const chosen = await pickPicture(person.name, { files, several });
-  const all = chosen.map(({ file, picture, face }) => ({
-    id: newId(), person: person.id, use: show ? "profile" : "both", show, face,
-    address: file ? URL.createObjectURL(file) : face, make: () => (file ? cut(file) : picture.then((blob) => ({ picture: blob, face }))),
+  const who = { kind: isReal(person) ? "person" : person.character_from ? "character" : "nobody", source: person.character_from, name: person.inspired_by || person.name, about: person.inspired_by ? "" : person.summary };
+  await keepPictures(person, await pickPicture(person.name, { files, several, who }), { show });
+}
+
+// The same for pictures that were chosen already, as pickPicture gives them. One with `show` goes on
+// the profile.
+export async function keepPictures(person, chosen, { show = false } = {}) {
+  const all = chosen.map(({ file, picture, face, credit, ...one }) => ({
+    id: newId(), person: person.id, use: show ? "profile" : "both", show: one.show ?? show, face, credit,
+    address: face ?? URL.createObjectURL(file), make: () => (file && face ? cut(file).then((made) => ({ ...made, face })) : file ? cut(file) : picture.then((blob) => ({ picture: blob, face }))),
   }));
   if (!all.length) return;
   for (const one of all) waiting.set(one.id, one);
@@ -132,7 +138,7 @@ async function sendSome() {
     room -= picture.length + face.length;
     if ((room < 0 && mine.length) || mine.length === 20) break;
     mine.push(one);
-    pictures.push({ id: one.id, picture, face, use: one.use, show: one.show });
+    pictures.push({ id: one.id, picture, face, use: one.use, show: one.show, credit: one.credit });
   }
   const response = await fetch(`/api/library/${encodeURIComponent(mine[0].person)}/several`, {
     method: "POST",

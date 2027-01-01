@@ -151,6 +151,8 @@ test("thoughts are taken out, on one line or many", () => {
 
 test("a note about you is not a message", () => {
   assert.ok(isNote("he told me his name is Parth", ASKED));
+  assert.ok(isNote("he told me his name is Parth", "Hi, I am Parth"));
+  assert.ok(!isNote("he told me his name is Bob", "Hi, I am Parth"));
   assert.ok(isNote("Okay, the user wants a joke", "hi"));
   assert.ok(!isNote("he told me his name is Parth", "my brother is called Parth, what's his name again"));
   assert.ok(!isNote("he said what?", ASKED));

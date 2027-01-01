@@ -137,7 +137,9 @@ def rewards_of(person: Personality, entry: Mapping | None = None) -> dict:
     if place["shape"] not in SHAPES:
         raise ValueError(f"unknown shape: {place['shape']}")
     # Their own habits of thinking make the powers of someone who has none written down.
-    habits = [person.thinking[i % len(person.thinking)] for i in range(len(POWERS))]
+    # A habit can also be a long text, of which the first sentence is enough here.
+    first = [re.split(r"(?<=[.!?])\s", habit)[0][:300] for habit in person.thinking]
+    habits = [first[i % len(first)] for i in range(len(POWERS))]
     made = [
         f"{emoji} | {title} | Anything you want {person.name}'s take on | "
         f"Works on it this way: {habit.replace('|', '/').rstrip('.')}"

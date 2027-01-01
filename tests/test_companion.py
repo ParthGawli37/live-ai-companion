@@ -28,6 +28,7 @@ from companion.personalities import (
     pictures,
     read_all,
 )
+from companion.rewards import rewards_of
 from companion.router import Router, recent
 from companion.server import build, create_app, is_older
 from companion.status import read_posts, status_messages
@@ -879,3 +880,17 @@ def test_an_older_server_is_noticed(monkeypatch):
     assert not running(httpx.Response(200, json={"version": build()}))
     assert running(httpx.Response(200, json={"version": "other"}))
     assert running(httpx.Response(404, json={"detail": "Not Found"}))  # from before this check
+
+
+def test_how_they_think_can_be_one_long_text_or_many_lines(cast):
+    client, own = cast
+    long = "Independent and curious. " + "Wants affection, attention and a real connection. " * 30
+    for name, thinking in (("Long", [long]), ("Many", ["a habit"] * 60)):
+        made = client.post(
+            "/api/personalities", json={"name": name, "speech": "Sweet.", "thinking": thinking}
+        )
+        assert made.status_code == 201, made.text
+        person = read_all([own])[0][made.json()["id"]]
+        assert person.thinking == tuple(line.strip() for line in thinking)
+    powers = rewards_of(read_all([own])[0]["long"])["powers"]
+    assert powers[0]["does"] == "Works on it this way: Independent and curious"

@@ -29,8 +29,17 @@ export async function ask(method, path, body) {
   if (typeof detail === "string") throw new Error(detail);
   const [problem] = detail ?? [];
   if (problem?.type === "value_error") throw new Error(problem.msg.replace("Value error, ", ""));
-  const where = field[problem?.loc?.at(-1)]?.labels?.[0]?.firstChild.textContent.trim();
-  throw new Error(where ? `"${where}" cannot be saved like this. Shorten or change it.` : "That could not be saved.");
+  throw new Error(why(problem, response.status));
+}
+
+// Names the box that is wrong, and how. The place of a problem can end in the number of a line.
+function why(problem, status) {
+  const name = problem?.loc?.findLast((step) => typeof step === "string");
+  const where = field[name === "voice" ? "sound" : name]?.labels?.[0]?.firstChild.textContent.trim();
+  if (!where) return `That could not be saved, because of a fault in the app (${status}). Nothing you wrote is lost. Try again.`;
+  const most = problem.ctx?.max_length;
+  if (problem.type === "string_too_long") return `"${where}" is too long. It can have ${most} letters.`;
+  return `"${where}" cannot be saved like this. Shorten or change it.`;
 }
 
 const path = (id) => `/${encodeURIComponent(id)}`;

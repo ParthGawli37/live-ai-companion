@@ -57,7 +57,8 @@ class Draft(BaseModel):
     character_from: Line = ""
     summary: Line = ""
     speech: Annotated[Text, Field(min_length=1)]
-    thinking: Annotated[list[Line], Field(max_length=20)] = []
+    # One habit per line, or one long text: whatever fits in the box of the form.
+    thinking: Annotated[list[Text], Field(max_length=2000)] = []
     accent: Text = ""
     texting: Text = ""
     voice: Line = ""

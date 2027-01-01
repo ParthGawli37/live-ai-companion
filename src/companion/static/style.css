@@ -263,6 +263,8 @@ aside h1 { flex: 1; font-size: 1.1rem; font-weight: 600; }
 .page :is(input[type="text"], input[type="password"], select, textarea):focus { outline: 2px solid var(--lamp); background: var(--list); }
 .page select option { background: var(--list); }
 .page summary { color: var(--lamp); font-weight: 600; cursor: pointer; }
+.fields .count { color: var(--soft); font-size: 0.8rem; font-weight: 400; text-align: end; }
+.fields .count.full { color: var(--ink); font-weight: 600; }
 .page details .fields { margin-top: 0.8rem; }
 .page > .main { justify-self: start; }
 

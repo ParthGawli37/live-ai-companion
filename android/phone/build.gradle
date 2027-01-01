@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.parthgawli37.talkverse.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6 // one higher for every version that is given out
-        versionName = "1.5"
+        versionCode = 7 // one higher for every version that is given out
+        versionName = "1.6"
         ndk { abiFilters.addAll(kinds) }
     }
     sourceSets.main {

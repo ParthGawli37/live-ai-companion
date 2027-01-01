@@ -42,6 +42,28 @@ function why(problem, status) {
   return `"${where}" cannot be saved like this. Shorten or change it.`;
 }
 
+// Under every box: how many letters it has, and how many it can have.
+const counts = new Map();
+for (const box of form.querySelectorAll("[maxlength]")) {
+  const count = el("small", "count");
+  count.id = `person-count-${box.name}`;
+  count.setAttribute("aria-hidden", "true"); // the label around it would read it out as part of the name
+  box.setAttribute("aria-describedby", count.id);
+  box.after(count);
+  box.addEventListener("input", () => showCount(box));
+  counts.set(box, count);
+}
+
+function showCount(box) {
+  const { maxLength: most, value } = box;
+  const letters = `${value.length.toLocaleString("en")} of ${most.toLocaleString("en")} letters`;
+  // Six letters a word, with its space.
+  const words = `${value.split(/\s+/).filter(Boolean).length} of about ${Math.round(most / 600) * 100} words`;
+  counts.get(box).textContent = most < 1000 ? letters : `${words}, ${letters}`;
+  counts.get(box).classList.toggle("full", value.length >= most);
+}
+const showCounts = () => [...counts.keys()].forEach(showCount);
+
 const path = (id) => `/${encodeURIComponent(id)}`;
 
 function drawPicture() {
@@ -88,6 +110,7 @@ export async function editPerson(person, on) {
   }
   drawBasis();
   drawPicture();
+  showCounts();
   go("person");
 }
 
@@ -146,6 +169,7 @@ $("person-research").addEventListener("click", async () => {
     field.sound.value = profile.voice || "";
     drawBasis();
     drawPicture();
+    showCounts();
     const sources = profile.sources ?? [];
     const hint = $("person-hint");
     hint.replaceChildren(document.createTextNode(
